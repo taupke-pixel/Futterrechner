@@ -1078,6 +1078,29 @@ function restZusammensetzung(cat){
   return p.zeilen2.map(z=>({ ...(z.it.type ? { type:z.it.type } : { name:z.it.name }), kg:z.ist+Math.max(0,z.diff) }));
 }
 
+// Restmischung genau aufs Zielgewicht (Fritz 28.11.): zu viel im Rest wird nicht herausgeholt (Summe bleibt), die übrigen
+// Futter kommen wie vorgeschrieben dazu, das größte Futter der Ration (z. B. Mais) füllt bis Zielgewicht + Wasser auf.
+// Nur wenn Rest im Wagen ist. Ergebnis: { it: Futter der Ration, soll: neue Soll-Menge, ration: Soll laut Ration } oder null.
+function restAuffuellen(){
+  const r=data.restbullen, bull=data[restZiel()].items, ziel=num(r.ziel)||0;
+  let lauf=(num(r.rest)||0) + (restQuellen().length>1 ? (num(r.rest2)||0) : 0);
+  if(!(ziel>0) || !(lauf>0)) return null;
+  const fueller=bull.filter(b=>!b.type && b.kg>0).sort((a,b)=>b.kg-a.kg)[0];
+  if(!fueller) return null;
+  let wasser=0, f=null;
+  restMischungZeilen().forEach(({it, ist})=>{
+    if(it.type && !bull.some(b=>b.type===it.type && b.kg>0)){ if(it.type==="wasser") wasser+=ist; return; }
+    const b=bull.find(b=>(it.type && b.type) ? it.type===b.type : b.name===it.name);
+    // Wasser der Ration steckt schon im Zielgewicht (Ziel = Tiere × Ration); nur Wasser aus dem Rest kommt obendrauf
+    const soll=b ? b.kg*(r.anz || ziel/(b.kg||1)) : 0, dazu=Math.max(0, soll-ist);
+    if(b===fueller) f={ ist, soll, dazu };
+    lauf+=dazu;
+  });
+  if(!f) return null;
+  const neu=Math.max(0, f.dazu-(lauf-(ziel+wasser)));
+  if(Math.abs(neu-f.dazu)<0.05) return null;
+  return { it:fueller, soll:f.ist+neu, ration:f.soll };
+}
 let restbullenEnde=null;   // Endsumme der Tabelle inkl. Wasser aus dem Rest (für „abladen bis … kg“, Fritz 27.11.)
 function buildRestBullen(){
   let el=document.getElementById("calc");
@@ -1091,6 +1114,7 @@ let lauf = rest + (quellen.length>1 ? (data.restbullen.rest2||0) : 0);
   
 
 let bull = data[restZiel()].items;
+const auff = restAuffuellen();   // Auffüllen bis Zielgewicht (Fritz 28.11.)
 
 restMischungZeilen().forEach(({it, ist, nurZiel})=>{
 
@@ -1117,6 +1141,8 @@ let bullItem = bull.find(b=>{
 let soll = bullItem
   ? bullItem.kg * (data.restbullen.anz || ziel / (bullItem.kg||1))
   : 0;
+const aufgefuellt = auff && bullItem===auff.it;
+if(aufgefuellt) soll = auff.soll;
 
 let diff = soll - ist;
 
@@ -1132,7 +1158,8 @@ if(it.type==="wasser")
 zeit=`<span class="wasser">${fmt(Math.abs(diff)/globalCfg.wasserKg)}</span>`;
 
 
-  lauf += diff;
+  // Zu viel im Rest wird nicht herausgeholt → Summe bleibt gleich (= was die Waage zeigt), Zeile rot (Fritz 28.11.)
+  lauf += Math.max(0, diff);
 let summe = lauf;
   
 
@@ -1147,7 +1174,7 @@ let summe = lauf;
 
 rows += `
 <tr${nurZiel ? ' class="rest-nur-ziel"' : ''}>
-<td>${name}</td>
+<td>${name}${aufgefuellt ? `<div class="rest-auffuellen" style="font-size:11px;font-weight:normal;color:#2e7d4f">bis Zielgewicht aufgefüllt (Ration ${auff.ration.toFixed(0)})</div>` : ""}</td>
 <td>${ist.toFixed(1)}</td>
 <td>${soll.toFixed(1)}</td>
 <td>${zeit}</td>
@@ -1285,6 +1312,7 @@ function saveRestBullenHistory(){
 let bull = data[restZiel()].items;
 
 let ziel = data.restbullen.ziel;
+const auff = restAuffuellen();   // wie in der Tabelle: Auffüllen bis Zielgewicht (Fritz 28.11.)
 
 restMischungZeilen().forEach(({it, ist})=>{
 
@@ -1301,6 +1329,7 @@ restMischungZeilen().forEach(({it, ist})=>{
   let soll = bullItem
     ? bullItem.kg * (data.restbullen.anz || ziel / (bullItem.kg||1))
     : 0;
+  if(auff && bullItem===auff.it) soll = auff.soll;
 
   let diff = soll - ist;
 

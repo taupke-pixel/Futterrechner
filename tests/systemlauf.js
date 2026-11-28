@@ -100,11 +100,11 @@ async function main() {
       const vor = await lager();
       const r = await T.evaluate(() => {
         // Erwartung unabhängig von der App nachrechnen: Soll laut Bullenration minus vorhanden aus den Resten
-        const bull = data[restZiel()].items, erwartet = [];
+        const bull = data[restZiel()].items, erwartet = [], auff = restAuffuellen();   // Mais füllt bis Zielgewicht auf (Fritz 28.11., einzeln geprüft in restmischung.js)
         restMischungZeilen().forEach(({ it, ist }) => {
           if ((it.type === "agf" || it.type === "mlf" || it.type === "wasser") && !bull.some(b => b.type === it.type && b.kg > 0)) return;
           const b = bull.find(b => (it.type && b.type) ? it.type === b.type : b.name === it.name);
-          const soll = b ? b.kg * (data.restbullen.anz || data.restbullen.ziel / (b.kg || 1)) : 0;
+          const soll = auff && b === auff.it ? auff.soll : b ? b.kg * (data.restbullen.anz || data.restbullen.ziel / (b.kg || 1)) : 0;
           if (soll - ist > 0) erwartet.push(+(soll - ist).toFixed(6));
         });
         const n = historyData.length; saveRestBullenHistory(); const e = historyData[0];
