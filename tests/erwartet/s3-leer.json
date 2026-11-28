@@ -1232,7 +1232,9 @@
     "rest": 100,
     "ziel": 0,
     "anz": 0,
-    "collapsed": false
+    "collapsed": false,
+    "restWert": "100|0",
+    "restTag": "05.10.2026"
    },
    "bullen": {
     "anz": 10,
@@ -1404,7 +1406,7 @@
   },
   "historyData": [
    {
-    "id": "1791172800000k4fok",
+    "id": "1791172800000xu3vj",
     "datum": "05.10.2026",
     "kategorie": "restbullen",
     "tiere": 0,
@@ -1414,7 +1416,7 @@
     "futter": []
    },
    {
-    "id": "1791172800000o38jz",
+    "id": "1791172800000oy543",
     "datum": "05.10.2026",
     "kategorie": "kuehe",
     "tiere": 100,
@@ -1635,7 +1637,9 @@
     "rest": 100,
     "ziel": 0,
     "anz": 0,
-    "collapsed": false
+    "collapsed": false,
+    "restWert": "100|0",
+    "restTag": "05.10.2026"
    },
    "bullen": {
     "anz": 10,
@@ -1807,7 +1811,7 @@
   },
   "historyData": [
    {
-    "id": "1791172800000k4fok",
+    "id": "1791172800000xu3vj",
     "datum": "05.10.2026",
     "kategorie": "restbullen",
     "tiere": 0,
@@ -1817,7 +1821,7 @@
     "futter": []
    },
    {
-    "id": "1791172800000o38jz",
+    "id": "1791172800000oy543",
     "datum": "05.10.2026",
     "kategorie": "kuehe",
     "tiere": 100,
