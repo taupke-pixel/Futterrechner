@@ -1078,28 +1078,31 @@ function restZusammensetzung(cat){
   return p.zeilen2.map(z=>({ ...(z.it.type ? { type:z.it.type } : { name:z.it.name }), kg:z.ist+Math.max(0,z.diff) }));
 }
 
-// Restmischung genau aufs Zielgewicht (Fritz 28.11.): zu viel im Rest wird nicht herausgeholt (Summe bleibt), die übrigen
-// Futter kommen wie vorgeschrieben dazu, das größte Futter der Ration (z. B. Mais) füllt bis Zielgewicht + Wasser auf.
-// Nur wenn Rest im Wagen ist. Ergebnis: { it: Futter der Ration, soll: neue Soll-Menge, ration: Soll laut Ration } oder null.
+// Restmischung genau aufs Zielgewicht (Fritz 28.11.): zu viel im Rest wird nicht herausgeholt (Summe bleibt).
+// Kraft/Ergänzer/Mineral (alles unter 1 kg je Tier) kommen voll dazu; alle Grundfutter (ab 1 kg je Tier) bekommen
+// denselben Faktor auf ihr Soll, so dass die Waage am Ende Zielgewicht + Wasser aus dem Rest zeigt – am dichtesten an der Ration.
+// Nur wenn Rest im Wagen ist. Ergebnis: Map Futter der Ration → angepasstes Soll, oder null.
 function restAuffuellen(){
   const r=data.restbullen, bull=data[restZiel()].items, ziel=num(r.ziel)||0;
-  let lauf=(num(r.rest)||0) + (restQuellen().length>1 ? (num(r.rest2)||0) : 0);
-  if(!(ziel>0) || !(lauf>0)) return null;
-  const fueller=bull.filter(b=>!b.type && b.kg>0).sort((a,b)=>b.kg-a.kg)[0];
-  if(!fueller) return null;
-  let wasser=0, f=null;
+  const rest=(num(r.rest)||0) + (restQuellen().length>1 ? (num(r.rest2)||0) : 0);
+  if(!(ziel>0) || !(rest>0)) return null;
+  let wasser=0, fest=0; const grund=[];
   restMischungZeilen().forEach(({it, ist})=>{
     if(it.type && !bull.some(b=>b.type===it.type && b.kg>0)){ if(it.type==="wasser") wasser+=ist; return; }
-    const b=bull.find(b=>(it.type && b.type) ? it.type===b.type : b.name===it.name);
     // Wasser der Ration steckt schon im Zielgewicht (Ziel = Tiere × Ration); nur Wasser aus dem Rest kommt obendrauf
-    const soll=b ? b.kg*(r.anz || ziel/(b.kg||1)) : 0, dazu=Math.max(0, soll-ist);
-    if(b===fueller) f={ ist, soll, dazu };
-    lauf+=dazu;
+    const b=bull.find(b=>(it.type && b.type) ? it.type===b.type : b.name===it.name);
+    const soll=b ? b.kg*(r.anz || ziel/(b.kg||1)) : 0;
+    if(b && !b.type && b.kg>=1) grund.push({ b, ist, soll }); else fest+=Math.max(0, soll-ist);
   });
-  if(!f) return null;
-  const neu=Math.max(0, f.dazu-(lauf-(ziel+wasser)));
-  if(Math.abs(neu-f.dazu)<0.05) return null;
-  return { it:fueller, soll:f.ist+neu, ration:f.soll };
+  if(!grund.length) return null;
+  const summe=k=>rest+fest+grund.reduce((s,g)=>s+Math.max(0, k*g.soll-g.ist),0), zielWaage=ziel+wasser;
+  if(Math.abs(summe(1)-zielWaage)<0.05) return null;
+  let lo=0, hi=1;
+  if(summe(1)<zielWaage){ hi=2; while(summe(hi)<zielWaage && hi<64) hi*=2; }
+  if(summe(0)>=zielWaage) hi=0;
+  for(let n=0; n<60 && hi>0; n++){ const m=(lo+hi)/2; if(summe(m)<zielWaage) lo=m; else hi=m; }
+  const m=new Map(); grund.forEach(g=>m.set(g.b, hi*g.soll));
+  return m;
 }
 let restbullenEnde=null;   // Endsumme der Tabelle inkl. Wasser aus dem Rest (für „abladen bis … kg“, Fritz 27.11.)
 function buildRestBullen(){
@@ -1141,8 +1144,7 @@ let bullItem = bull.find(b=>{
 let soll = bullItem
   ? bullItem.kg * (data.restbullen.anz || ziel / (bullItem.kg||1))
   : 0;
-const aufgefuellt = auff && bullItem===auff.it;
-if(aufgefuellt) soll = auff.soll;
+if(auff && auff.has(bullItem)) soll = auff.get(bullItem);
 
 let diff = soll - ist;
 
@@ -1174,7 +1176,7 @@ let summe = lauf;
 
 rows += `
 <tr${nurZiel ? ' class="rest-nur-ziel"' : ''}>
-<td>${name}${aufgefuellt ? `<div class="rest-auffuellen" style="font-size:11px;font-weight:normal;color:#2e7d4f">bis Zielgewicht aufgefüllt (Ration ${auff.ration.toFixed(0)})</div>` : ""}</td>
+<td>${name}</td>
 <td>${ist.toFixed(1)}</td>
 <td>${soll.toFixed(1)}</td>
 <td>${zeit}</td>
@@ -1329,7 +1331,7 @@ restMischungZeilen().forEach(({it, ist})=>{
   let soll = bullItem
     ? bullItem.kg * (data.restbullen.anz || ziel / (bullItem.kg||1))
     : 0;
-  if(auff && bullItem===auff.it) soll = auff.soll;
+  if(auff && auff.has(bullItem)) soll = auff.get(bullItem);
 
   let diff = soll - ist;
 
