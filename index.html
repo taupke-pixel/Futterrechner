@@ -5124,7 +5124,9 @@ function zusammenKarteHtml(){
     </div>
     <div class="cat-body">
       <div>${n1}: <input type="number" class="zusammen-anz1" value="${data.kuehe.anz}" style="width:70px" oninput="data.kuehe.anz=num(this.value);save()" onblur="buildCalc()"> Tiere${hm ? zusammenHmTiere(hm.g1,"kuehe") : ""}</div>
+      ${zusammenZielFeld(1, p)}
       <div style="margin-top:4px">${n2}: <input type="number" class="zusammen-anz2" value="${data.kuehe2.anz}" style="width:70px" oninput="data.kuehe2.anz=num(this.value);save()" onblur="buildCalc()"> Tiere${hm ? zusammenHmTiere(hm.g2,"kuehe2") : ""}</div>
+      ${zusammenZielFeld(2, p)}
       ${hm ? fmVorschlagRestHtml(hm.g1,"kuehe",n1)+fmVorschlagRestHtml(hm.g2,"kuehe2",n2) : ""}
       ${hm && (!hm.g1 || !hm.g2) ? `<div class="zusammen-hm-hinweis" style="font-size:12px;color:#b36b00;margin-top:4px">Für die Tierzahlen aus dem Herdenmanager im Reiter „Fressmenge“ je eine Futtergruppe mit Mischung „${n1}“ und „${n2}“ anlegen.</div>` : ""}
       ${anteil}${warnung}
@@ -5152,6 +5154,33 @@ function zusammenGesamtBearbeiten(){
   input.focus();
   input.onblur=()=>zusammenZielgewicht(num(input.value));
   input.onkeydown=e=>{ if(e.key==="Enter") input.blur(); };
+}
+// Zielgewicht je Gruppe (Wunsch Fritz 29.11., Vorlage 7e71ffb): Eingabe → nur die Tierzahl DIESER Gruppe wird daraus berechnet
+// (Zielgewicht ÷ kg je Tier dieser Gruppe, auf 0,1 Tiere gerundet), die andere Gruppe bleibt; Tabelle und Abladen rechnen neu.
+// Gruppe 1 = was Stall 1 bekommt (plan1), Gruppe 2 = was Gruppe 2 bekommt, wenn wie geplant abgeladen (plan2Gewollt).
+// Die Eingabe bleibt im Feld stehen, solange sie zur Tierzahl passt (nur auf diesem Gerät, wird nicht gespeichert).
+var zusammenZielMerk={};   // var: die Karte kann schon vor dieser Zeile gebaut werden
+function zusammenGruppenKg(p, nr){ return nr===1 ? p.plan1 : p.plan2Gewollt; }
+function zusammenKgJeTier(nr){
+  const k = nr===1 ? "kuehe" : "kuehe2", alt=data[k].anz;
+  data[k].anz=1; let kg=0; try{ kg=zusammenGruppenKg(zusammenPlan(), nr); } finally { data[k].anz=alt; }
+  return kg;
+}
+function zusammenZielFeld(nr, p){
+  const ist=zusammenGruppenKg(p, nr), m=zusammenZielMerk[nr];
+  // passt die gemerkte Eingabe nicht mehr (Tierzahl von Hand geändert …), Feld wieder leer
+  if(typeof m==="number" && Math.abs(m-ist) > zusammenKgJeTier(nr)*0.05+0.5) delete zusammenZielMerk[nr];
+  const wert = typeof zusammenZielMerk[nr]==="number" ? zusammenZielMerk[nr] : "";
+  return `<div class="zusammen-ziel zusammen-ziel-gruppe${nr}" style="margin-top:4px;font-size:14px;color:#555">Zielgewicht (kg) <input type="number" class="zusammen-ziel${nr}" value="${wert}" placeholder="${Math.round(ist)}" style="width:90px" onchange="zusammenZielGruppe(${nr},this.value)"></div>`;
+}
+function zusammenZielGruppe(nr, wert){
+  const k = nr===1 ? "kuehe" : "kuehe2";
+  if(String(wert).trim()===""){ delete zusammenZielMerk[nr]; buildCalc(); return; }
+  const kg=num(wert), jeTier=zusammenKgJeTier(nr);
+  if(!(kg>0) || !(jeTier>0)){ delete zusammenZielMerk[nr]; buildCalc(); return; }
+  data[k].anz=Math.round(kg/jeTier*10)/10;
+  zusammenZielMerk[nr]=kg;
+  save(); buildCalc();
 }
 function zusammenZielgewicht(kg){
   const alt=zusammenPlan(), gesamt=alt.grund.reduce((s,g)=>s+g.kg,0)+alt.zugabe.reduce((s,z)=>s+z.kg,0);
