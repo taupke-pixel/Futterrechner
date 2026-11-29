@@ -49,7 +49,10 @@ async function main() {
     await pruefe("Wasser in der Kuh-Ration (5 kg/Tier): Menge und Zeit wie bei AGF/MLF", async () => {
       await page.evaluate(() => showTab("settings"));
       const i = await page.evaluate(() => data.kuehe.items.findIndex(x => x.type === "wasser"));
-      await page.fill(`#settings input[oninput*="data['kuehe'].items[${i}].kg"]`, "5");
+      // Design Fritz 29.11.: Zeilen mit 0 kg sind ausgeblendet – wie von Hand über „+ Futter“ einblenden
+      const feld = page.locator(`#settings input[oninput*="data['kuehe'].items[${i}].kg"]`);
+      for (let n = 0; n < 30 && !(await feld.isVisible()); n++) await page.locator("#edit-kuehe ~ .futter-plus").first().click();
+      await feld.fill("5");
       await page.evaluate(() => showTab("calc"));
       await page.waitForFunction(() => [...document.querySelectorAll(".cat-kuehe + .cat-body td")].some(td => td.textContent.trim() === "Wasser"), null, { timeout: 15000 });
       const z = await zeileImRechner("kuehe", "Wasser");

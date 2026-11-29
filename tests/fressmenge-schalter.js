@@ -62,6 +62,9 @@ async function main() {
       assert.strictEqual(await A.locator("#settings #fm-tierzahlHM, #module #fm-tierzahlHM").count(), 0, "Unterschalter in den Einstellungen");
       await A.click("#fm-tab");
       assert(await A.locator("#fressmenge").isVisible());
+      // Design Fritz 29.11.: „Einrichtung“ startet eingeklappt – wie von Hand aufklappen
+      assert.strictEqual(await A.evaluate(() => fmEinrichtungZu), true, "Einrichtung sollte eingeklappt starten");
+      await A.click("#fressmenge .history-header >> text=Einrichtung");
       assert(!(await A.locator("#settings").isVisible()));
       for (const k of ["tierzahlHM", "regen", "hitze", "rationsvergleich"]) assert(await A.locator("#fm-" + k).isChecked(), k);
       assert(!(await A.locator("#fm-erweitert").isVisible()));
@@ -151,7 +154,7 @@ async function main() {
       const H = await neueSeite(360);
       await H.goto(`http://localhost:${PORT}/?emulator=1`);
       await zugang.warteAufApp(H, "emulator");
-      await H.evaluate(() => { fmHauptschalter(true); fmErweitertZu = false; showTab("fressmenge"); });
+      await H.evaluate(() => { fmHauptschalter(true); fmErweitertZu = false; fmEinrichtungZu = false; showTab("fressmenge"); });
       const b = await H.evaluate(() => ({ seite: document.documentElement.scrollWidth, box: document.getElementById("fressmenge").scrollWidth, fenster: innerWidth }));
       assert(b.seite <= b.fenster && b.box <= b.fenster, JSON.stringify(b));
     });

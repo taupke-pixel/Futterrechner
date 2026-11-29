@@ -90,6 +90,7 @@ async function main() {
       await T.goto(`http://localhost:${PORT}/?emulator=1&testversion=1`);
       await zugang.warteAufApp(T, "emulator");
       await T.click("#fm-tab");
+      await T.evaluate(() => { if (fmEinrichtungZu) { fmEinrichtungZu = false; fmBauen(); } });   // Design Fritz 29.11.: Einrichtung startet eingeklappt
       assert((await T.textContent("#fm-hm-stand")).includes("Noch nicht verbunden"));
       assert.strictEqual(anfragen.length, 0);
     });
@@ -208,6 +209,7 @@ async function main() {
     await pruefe("Nach dem Neuladen ist alles noch da (im Gerät gemerkt)", async () => {
       await T.reload(); await zugang.warteAufApp(T, "emulator", true);
       await T.click("#fm-tab");
+      await T.evaluate(() => { if (fmEinrichtungZu) { fmEinrichtungZu = false; fmBauen(); } });   // Design Fritz 29.11.: Einrichtung startet eingeklappt
       await T.waitForFunction(() => document.querySelector('.fm-gruppe[data-karte="kuehe"]'));
       assert((await kopf(T, "kuehe")).includes("85 Tiere"));
     });

@@ -51,6 +51,13 @@ async function main() {
       assert.strictEqual(await page.locator("#app-update").count(), 0);
       const letzte = await page.evaluate(() => { const k = [...document.querySelectorAll("#calc .category")]; return k[k.length - 1].id; });
       assert.strictEqual(letzte, "timer-kasten");
+      // Design Fritz 29.11.: startet eingeklappt, Restzeit im Kopf; für die folgenden Schritte aufklappen
+      assert.strictEqual(await page.locator("#timer-kasten.collapsed").count(), 1, "Timer soll eingeklappt starten");
+      assert.strictEqual((await page.textContent("#timer-kopf-zeit")).trim(), "08:00");
+      assert(await page.locator("#timer-kopf-zeit").isVisible());
+      await page.click("#timer-kasten .cat-header");
+      assert(await page.locator("#timer-box").isVisible());
+      assert(!(await page.locator("#timer-kopf-zeit").isVisible()), "aufgeklappt: Zeit nur in der großen Anzeige");
     });
 
     await pruefe("Zeit einstellen: 2 Min 30 Sek, +1 Min → 03:30", async () => {

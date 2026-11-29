@@ -96,6 +96,29 @@ async function main() {
       assert.strictEqual(await stand(page), vorher);
     });
 
+    await pruefe("Design Fritz 29.11.: abgewählte Gruppe fehlt in den Einstellungen, Häkchen holt sie zurück; 0-kg-Zeilen erst über „+ Futter“, auf 0 getippt bleibt stehen", async () => {
+      await page.evaluate(() => showTab("settings"));
+      assert(!(await page.locator("#edit-kaelber").isVisible()), "Kälber sollten in den Einstellungen fehlen");
+      assert(await page.locator("#edit-kuehe").isVisible());
+      await haken(page, "Kälber").click();
+      assert(await page.locator("#edit-kaelber").isVisible(), "Kälber wieder eingeschaltet");
+      await haken(page, "Kälber").click();
+      assert(!(await page.locator("#edit-kaelber").isVisible()));
+      // letzte Futterzeile der Kühe auf 0 (nur Anzeige, nicht gespeichert) → ausgeblendet, „+ Futter“ zeigt sie wieder
+      const alt = await page.evaluate(() => { const i = data.kuehe.items.length - 1, kg = data.kuehe.items[i].kg; data.kuehe.items[i].kg = 0; buildSettings(); return { i, kg }; });
+      const zeile = () => page.locator(`#settings .sort-row:has(input[type=number][oninput*="data['kuehe'].items[${alt.i}]"])`);
+      assert(!(await zeile().isVisible()), "0-kg-Zeile sollte ausgeblendet sein");
+      const plus = page.locator("#edit-kuehe ~ .futter-plus").first();
+      assert(/\+ Futter \(\d+ leere ausgeblendet\)/.test(await plus.innerText()), await plus.innerText());
+      for (let n = 0; n < 30 && !(await zeile().isVisible()); n++) await plus.click();
+      assert(await zeile().isVisible(), "„+ Futter“ zeigt die leere Zeile");
+      const feld = zeile().locator("input[type=number]");
+      await feld.fill("5"); await feld.fill("0");
+      assert(await zeile().isVisible(), "gerade auf 0 getippte Zeile darf nicht verschwinden");
+      await feld.fill(String(alt.kg));
+      assert.strictEqual(await page.evaluate(i => data.kuehe.items[i].kg, alt.i), alt.kg);
+    });
+
     await pruefe("Umbenennen: Häkchen zeigt sofort den neuen Namen", async () => {
       await page.evaluate(() => showTab("settings"));
       await page.click("#edit-kuehe");

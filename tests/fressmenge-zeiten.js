@@ -299,6 +299,9 @@ async function main() {
         const karte = () => [...document.querySelectorAll("#calc .category")].find(c => c.querySelector(".cat-kuehe") && c.offsetParent !== null);
         delete fmZu["regen:kuehe"]; buildCalc();
         const zu = karte().querySelector(".fm-regen-waage").textContent, kastenLern = karte().querySelectorAll(".fm-wetter-vorschlag").length;
+        // Design Fritz 29.11.: an trockenen Tagen (gestern + heute unter „Regen ab“) keine Regen-Zeile
+        fmTag(heute).wetter = { tmax: 9, rh: 85, regen: 0 }; buildCalc(); const trocken = karte().querySelectorAll(".fm-regen-waage").length;
+        fmTag(heute).wetter = { tmax: 9, rh: 85, regen: 8.5 }; buildCalc();
         fmZu["regen:kuehe"] = false; buildCalc();
         const felder = [...karte().querySelectorAll(".fm-regen-kg")].map(f => f.placeholder);
         const f = karte().querySelector(".fm-regen-kg"); f.value = "848"; fmRegenWaage("kuehe", +f.dataset.i, f);
@@ -315,9 +318,10 @@ async function main() {
         const e = historyData[0];
         fmCfg.tagesZuschlag.datum = "2000-01-01"; buildCalc();
         const morgen = data.kuehe.items.slice(0, 4).map(i => i.kg);
-        return { zu, kastenLern, felder, probe, waageWeg, text, nach, hist: e.futter.map(x => [x.name, Math.round(x.kg * 10) / 10]), gesamt: Math.round(e.gesamt * 10) / 10, morgen, lern: fmRegenLernText() };
+        return { zu, trocken, kastenLern, felder, probe, waageWeg, text, nach, hist: e.futter.map(x => [x.name, Math.round(x.kg * 10) / 10]), gesamt: Math.round(e.gesamt * 10) / 10, morgen, lern: fmRegenLernText() };
       });
-      assert(r.zu.includes("Wegen Regen mehr geladen?") && r.zu.includes("(2 von 5)"), r.zu);
+      assert(r.zu.includes("lernt noch: 2 von 5 Regentagen"), r.zu);   // Design Fritz 29.11.: zugeklappt nur eine kleine Zeile
+      assert.strictEqual(r.trocken, 0, "trockener Tag: keine Regen-Zeile");
       assert.strictEqual(r.kastenLern, 0, "Lernphase: kein Kasten");
       assert.deepStrictEqual(r.felder, ["800", "600"]);
       assert.deepStrictEqual(r.probe && { p: r.probe.p, mm: r.probe.mm }, { p: 6, mm: 8.5 });

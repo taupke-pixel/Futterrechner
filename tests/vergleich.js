@@ -46,7 +46,7 @@ async function schnappschuss(page) {
     // Ebenso das neue dritte Futter (Elemente mit Klasse „drittes-futter“) – alles andere streng
     const ohneNeues = id => {
       const c = document.getElementById(id).cloneNode(true);
-      c.querySelectorAll(".rest-info, .drittes-futter, #restquellen-wahl, #kategorien-wahl, #timer-kasten, #app-update, .gruppe2, #kuehe2-modus, #alte-jahre-loeschen, [onclick*=\"kategorien['kuehe2']\"]").forEach(e => e.remove());
+      c.querySelectorAll(".design-neu, .rest-info, .drittes-futter, #restquellen-wahl, #kategorien-wahl, #timer-kasten, #app-update, .gruppe2, #kuehe2-modus, #alte-jahre-loeschen, [onclick*=\"kategorien['kuehe2']\"]").forEach(e => e.remove());
       return c.textContent;
     };
     const text = id => norm(ohneNeues(id));
