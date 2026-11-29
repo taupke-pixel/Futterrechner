@@ -308,6 +308,24 @@ async function main() {
       assert.strictEqual(r.typen[r.typen.length - 1], "wasser", r.typen.join(", "));
     });
 
+    await pruefe("Salz (15 g je Kuh) wird bei Gruppe 2 dazugegeben, wenn nur die halbe Grundmischung passt (Karten 27.11.)", async () => {
+      const r = await page.evaluate(() => {
+        const alt = JSON.stringify([data.kuehe, data.kuehe2]);
+        kuehe2ModusSetzen("zusammen");
+        const karte = (werte) => werte.map(([name, kg, type]) => type ? { name, kg, type } : { name, kg });
+        data.kuehe.items = karte([["Stroh", 0.2], ["Schnitt 5", 13], ["Schnitt 2", 11], ["Ergänzer", 3, "agf"], ["Salz", 0.015], ["Mais", 23], ["Wasser", 2, "wasser"]]);
+        data.kuehe2.items = karte([["Stroh", 0.2], ["Schnitt 5", 15], ["Schnitt 2", 5.5], ["Ergänzer", 3.25, "agf"], ["Kraft", 4, "mlf"], ["Salz", 0.015], ["Mais", 30], ["Wasser", 2, "wasser"]]);
+        data.kuehe.anz = 55; data.kuehe2.anz = 34; data.kuehe2.zusVoll = null; data.kuehe2.zusRest = null;
+        const p = zusammenPlan(), z = p.zeilen2.find(z => z.it.name === "Salz"), stroh = p.zeilen2.find(z => z.it.name === "Stroh");
+        [data.kuehe, data.kuehe2] = JSON.parse(alt); kuehe2ModusSetzen("normal"); save();
+        return { f: p.f, ist: z.ist, soll: z.soll, diff: z.diff, strohDiff: stroh.diff };
+      });
+      assert(Math.abs(r.f - 0.5) < 1e-9, "Anteil Grundmischung 0,5: " + r.f);
+      assert(Math.abs(r.soll - 0.51) < 1e-6 && Math.abs(r.ist - 0.255) < 1e-6, JSON.stringify(r));
+      assert(Math.abs(r.diff - 0.255) < 1e-6, "Salz dazu 0,255 kg: " + JSON.stringify(r));
+      assert(Math.abs(r.strohDiff - 3.4) < 1e-6, "Stroh dazu 3,4 kg (wie bisher): " + r.strohDiff);
+    });
+
     await pruefe("„Rest der Kühe-Mischung + Zugabe“ unverändert (eigene Karte mit Restmischung)", async () => {
       await page.evaluate(() => { kuehe2ModusSetzen("aufwerten"); showTab("calc"); buildCalc(); });
       assert.strictEqual(await page.locator(".zusammen-karte").count(), 0);
