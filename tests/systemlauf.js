@@ -104,7 +104,7 @@ async function main() {
         restMischungZeilen().forEach(({ it, ist }) => {
           if ((it.type === "agf" || it.type === "mlf" || it.type === "wasser") && !bull.some(b => b.type === it.type && b.kg > 0)) return;
           const b = bull.find(b => (it.type && b.type) ? it.type === b.type : b.name === it.name);
-          const soll = auff && auff.has(b) ? auff.get(b) : b ? b.kg * (data.restbullen.anz || data.restbullen.ziel / (b.kg || 1)) : 0;
+          const soll = auff && auff.has(b) ? auff.get(b) : b ? b.kg * (data.restbullen.anz || data.restbullen.ziel / bull.reduce((s, x) => s + (x.kg > 0 ? x.kg : 0), 0)) : 0;   // ohne Tierzahl: Ziel ÷ Ration je Tier (Fritz 29.11.)
           if (soll - ist > 0) erwartet.push(+(soll - ist).toFixed(6));
         });
         const n = historyData.length; saveRestBullenHistory(); const e = historyData[0];

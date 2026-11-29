@@ -1065,11 +1065,15 @@ function restZusammensetzung(cat){
     const frei={ agf:e.agf||0, mlf:e.mlf||0, wasser:e.wasser||0 };
     const namenTyp=n=>{ const it=alle.find(i=>i.type && futterName(i)===n); return it ? it.type : null; };
     const istName=n=>alle.some(i=>!i.type && i.name===n);
+    // Futter seit dem Speichern umbenannt (überall, auch in der Ration der Restmischung): neuen Namen nehmen (Fritz 29.11.)
+    const umb=data.kuehe2.zusNamen||{}, nochDa=n=>RESTMISCHUNG_ZIELE.some(c=>data[c] && data[c].items.some(i=>!i.type && i.name===n));
+    const neuName=n=>{ if(nochDa(n)) return null; const k=Object.keys(umb).filter(x=>umb[x] && umb[x].alt===n && istName(x)); return k.length===1 ? k[0] : null; };
     return e.futter.map(f=>{
       // Typ über den Namen – oder (falls umbenannt) über die Summe, die beim Speichern je Typ gemerkt wurde
       let t=namenTyp(f.name);
       if(!t && !istName(f.name)) t=["mlf","agf","wasser"].find(x=>frei[x]>0 && Math.abs(frei[x]-f.kg)<1e-6) || null;
       if(t){ frei[t]=Math.max(0,frei[t]-f.kg); return { type:t, kg:f.kg }; }
+      if(!istName(f.name)){ const n=neuName(f.name); if(n) return { name:n, kg:f.kg }; }
       return { name:f.name, kg:f.kg };
     });
   }
@@ -1078,6 +1082,11 @@ function restZusammensetzung(cat){
   return p.zeilen2.map(z=>({ ...(z.it.type ? { type:z.it.type } : { name:z.it.name }), kg:z.ist+Math.max(0,z.diff) }));
 }
 
+// Restmischung ohne Tierzahl (z. B. kleines Zielgewicht): Tiere = Zielgewicht ÷ Ration je Tier, als Bruchzahl (Fritz 29.11.)
+function restZielTiere(){
+  const pro=data[restZiel()].items.reduce((s,b)=>s+(b.kg>0?b.kg:0),0);
+  return pro>0 ? (num(data.restbullen.ziel)||0)/pro : 0;
+}
 // Restmischung genau aufs Zielgewicht (Fritz 28.11.): zu viel im Rest wird nicht herausgeholt (Summe bleibt).
 // Kraft/Ergänzer/Mineral (alles unter 1 kg je Tier) kommen voll dazu; alle Grundfutter (ab 1 kg je Tier) bekommen
 // denselben Faktor auf ihr Soll, so dass die Waage am Ende Zielgewicht + Wasser aus dem Rest zeigt – am dichtesten an der Ration.
@@ -1086,22 +1095,25 @@ function restAuffuellen(){
   const r=data.restbullen, bull=data[restZiel()].items, ziel=num(r.ziel)||0;
   const rest=(num(r.rest)||0) + (restQuellen().length>1 ? (num(r.rest2)||0) : 0);
   if(!(ziel>0) || !(rest>0)) return null;
+  // Regen-Zuschlag heute übernommen: aufs Zielgewicht mit der normalen Ration rechnen, der Zuschlag kommt danach
+  // obendrauf auf das, was dazugeladen wird – Stroh u. a. bleiben wie ohne Regen (Fritz 29.11.)
+  const regen = typeof fmRegenFaktoren==="function" ? fmRegenFaktoren(restZiel()) : null;
   let wasser=0, fest=0; const grund=[];
   restMischungZeilen().forEach(({it, ist})=>{
     if(it.type && !bull.some(b=>b.type===it.type && b.kg>0)){ if(it.type==="wasser") wasser+=ist; return; }
     // Wasser der Ration steckt schon im Zielgewicht (Ziel = Tiere × Ration); nur Wasser aus dem Rest kommt obendrauf
     const b=bull.find(b=>(it.type && b.type) ? it.type===b.type : b.name===it.name);
-    const soll=b ? b.kg*(r.anz || ziel/(b.kg||1)) : 0;
-    if(b && !b.type && b.kg>=1) grund.push({ b, ist, soll }); else fest+=Math.max(0, soll-ist);
+    const soll=b ? b.kg*(r.anz || restZielTiere()) : 0;
+    if(b && !b.type && b.kg>=1){ const f=(regen && regen.get(b)) || 1; grund.push({ b, ist, soll:soll/f, f }); } else fest+=Math.max(0, soll-ist);
   });
   if(!grund.length) return null;
   const summe=k=>rest+fest+grund.reduce((s,g)=>s+Math.max(0, k*g.soll-g.ist),0), zielWaage=ziel+wasser;
-  if(Math.abs(summe(1)-zielWaage)<0.05) return null;
+  if(!grund.some(g=>g.f!==1) && Math.abs(summe(1)-zielWaage)<0.05) return null;
   let lo=0, hi=1;
   if(summe(1)<zielWaage){ hi=2; while(summe(hi)<zielWaage && hi<64) hi*=2; }
   if(summe(0)>=zielWaage) hi=0;
   for(let n=0; n<60 && hi>0; n++){ const m=(lo+hi)/2; if(summe(m)<zielWaage) lo=m; else hi=m; }
-  const m=new Map(); grund.forEach(g=>m.set(g.b, hi*g.soll));
+  const m=new Map(); grund.forEach(g=>{ const s=hi*g.soll; m.set(g.b, g.f!==1 && s>g.ist ? g.ist+(s-g.ist)*g.f : s); });
   return m;
 }
 let restbullenEnde=null;   // Endsumme der Tabelle inkl. Wasser aus dem Rest (für „abladen bis … kg“, Fritz 27.11.)
@@ -1142,7 +1154,7 @@ let bullItem = bull.find(b=>{
 });
 
 let soll = bullItem
-  ? bullItem.kg * (data.restbullen.anz || ziel / (bullItem.kg||1))
+  ? bullItem.kg * (data.restbullen.anz || restZielTiere())   // ohne Tierzahl: aus Zielgewicht ÷ Ration (Fritz 29.11.)
   : 0;
 if(auff && auff.has(bullItem)) soll = auff.get(bullItem);
 
@@ -1329,7 +1341,7 @@ restMischungZeilen().forEach(({it, ist})=>{
   });
 
   let soll = bullItem
-    ? bullItem.kg * (data.restbullen.anz || ziel / (bullItem.kg||1))
+    ? bullItem.kg * (data.restbullen.anz || restZielTiere())   // ohne Tierzahl: aus Zielgewicht ÷ Ration (Fritz 29.11.)
     : 0;
   if(auff && auff.has(bullItem)) soll = auff.get(bullItem);
 
@@ -1987,7 +1999,7 @@ Thüringen
         
         <div>
           ${it.type ? `<input type="text" class="name-fest" value="${name}" readonly title="Name nur oben bei AGF / MLF änderbar">` : `<input type="text" value="${name}" oninput="
-            data['${cat}'].items[${i}].name=this.value;save();
+            futterNameMerken('${cat}',${i},this.value);data['${cat}'].items[${i}].name=this.value;save();
             buildCalc();
           ">`}
 
@@ -4819,6 +4831,9 @@ function zusammenPlan(){
   // Gruppe 2 hat ihre komplette Ration je Kuh (Wunsch Fritz 26.11.): dasselbe Futter zweimal → Mengen zusammenzählen
   const k1=data.kuehe.items.filter(i=>i.kg>0), k2=[];
   data.kuehe2.items.filter(i=>i.kg>0).forEach(i=>{ const x=k2.find(y=>gleich(y,i)); if(x) x.kg+=i.kg; else k2.push(i.type ? { type:i.type, kg:i.kg } : { name:i.name, kg:i.kg }); });
+  // Regen-Zuschlag heute bei Kühe übernommen: Gruppe 2 bekommt auf dieselben Futter denselben Zuschlag (Fritz 29.11.)
+  const regen = typeof fmRegenFaktoren==="function" ? fmRegenFaktoren("kuehe") : null;
+  if(regen) regen.forEach((fa,a)=>{ const x=a.kg>0 && k2.find(y=>gleich(y,a)); if(x) x.kg*=fa; });
   const s1=num(data.kuehe.anz)||0, s2=num(data.kuehe2.anz)||0;
   // Anteil Grundmischung je Tier der Gruppe 2: so viel, wie bei JEDEM Futter der Grundmischung in ihre Ration passt
   let f = k1.length ? Infinity : 0, engpass=null;
@@ -4854,7 +4869,22 @@ function zusammenPlan(){
   });
   const zugabe=zeilen2.filter(z=>z.diff>0).map(z=>({ it:z.it, kg:z.diff }));
   const zuViel=zeilen2.filter(z=>z.diff<0).map(z=>({ it:z.it, kg:z.diff }));
-  return { s1, s2, f, fGenau, voll, engpass, fehlt, proTier1, grund, G, zugabe, zuViel, zeilen2, rest2:R, geplant, echt, menge1:G-R, faktor2, plan1, plan2:k2.reduce((x,b)=>x+b.kg,0)*s2 };
+  // Gewollte Menge Gruppe 2, wenn wie geplant abgeladen: bei „Volle Grundmischung“ inkl. der gewollten Mehrmenge (Fritz 29.11.)
+  const plan2Gewollt=alle.reduce((s,it)=>{ const a=k1.find(x=>gleich(x,it)), b=k2.find(x=>gleich(x,it));
+    return s+Math.max(a && proTier1>0 ? geplant*a.kg/proTier1 : 0, b ? b.kg*s2 : 0); },0);
+  return { s1, s2, f, fGenau, voll, engpass, fehlt, proTier1, grund, G, zugabe, zuViel, zeilen2, rest2:R, geplant, echt, menge1:G-R, faktor2, plan1, plan2:k2.reduce((x,b)=>x+b.kg,0)*s2, plan2Gewollt };
+}
+// Umbenennen merken (nur bei „zusammen mischen“): der Rest von Gruppe 2 steht in der History noch unter dem alten Namen.
+// Gemerkt wird neuer Name → ursprünglicher Name (auch beim Tippen Buchstabe für Buchstabe), 2 Tage lang (Fritz 29.11.)
+function futterNameMerken(cat, i, neu){
+  const it=data[cat] && data[cat].items[i];
+  if(!kuehe2Zusammen() || !it || it.type || it.name===neu) return;
+  const tag=n=>{ const x=new Date(); x.setDate(x.getDate()-n); return String(x.getDate()).padStart(2,"0")+"."+String(x.getMonth()+1).padStart(2,"0")+"."+x.getFullYear(); };
+  const m=data.kuehe2.zusNamen=data.kuehe2.zusNamen||{}, alt=it.name, ur=m[alt] ? m[alt].alt : alt;
+  if(ur===neu) delete m[neu]; else m[neu]={ alt:ur, tag:tag(0) };
+  // Zwischenstände beim Tippen und Altes aufräumen: nur Namen behalten, die es noch gibt (außer dem gerade geänderten)
+  const gibt=n=>n===neu || RESTMISCHUNG_ZIELE.some(c=>data[c] && data[c].items.some(x=>x!==it && !x.type && x.name===n));
+  Object.keys(m).forEach(n=>{ if(!gibt(n) || (m[n].tag!==tag(0) && m[n].tag!==tag(1))) delete m[n]; });
 }
 function zusammenVoll(an){ data.kuehe2.zusVoll = an ? true : null; save(); buildCalc(); }
 function zusammenZeit(it, kg){
@@ -4944,7 +4974,9 @@ function zusammenSpeichern(){
   if(p.echt!==null){
     const tol=fmWert("waageToleranz");
     if(e1.gesamt-p.plan1>tol) e1.mehr=e1.gesamt-p.plan1;
-    if(e2.gesamt-p.plan2>tol) e2.mehr=e2.gesamt-p.plan2;
+    // „Volle Grundmischung“: die gewollte Mehrmenge ist kein „verladen“ (Fritz 29.11.)
+    const plan2 = p.voll ? p.plan2Gewollt : p.plan2;
+    if(e2.gesamt-plan2>tol) e2.mehr=e2.gesamt-plan2;
   }
   historyData.unshift(e2); historyData.unshift(e1);
   data.kuehe2.zusRest=null; data.kuehe2.zusRestTag=null; data.kuehe2.zusAnpassen=null;
@@ -6053,7 +6085,7 @@ function fmRechnerErgaenzen(){
     }
     // Restmischung: mit der Endsumme der Tabelle abladen – Wasser aus dem Rest ist Zusatzgewicht und zählt mit –
     // dazu nasses Futter/Tageszuschlag wie bisher (Fritz 27.11.)
-    const gesamt = k==="restbullen" ? (restbullenEnde!==null ? restbullenEnde : num(data.restbullen.ziel)) + num(data.restbullen.ziel)*(fmRestWaageFaktor()-1) : parseFloat((document.getElementById("total-"+k)||{dataset:{}}).dataset.val);
+    const gesamt = k==="restbullen" ? fmRestAbladenGesamt() : parseFloat((document.getElementById("total-"+k)||{dataset:{}}).dataset.val);
     const html=fmAbladenHtml(g, gesamt);
     if(!html) return;
     const total=body.querySelector(".total");
@@ -7749,8 +7781,23 @@ function fmRestNassWasser(){
 function fmRestWaageFaktor(){
   const ziel=num(data.restbullen.ziel)||0; if(!(ziel>0) || !fmAn()) return 1;
   const t=fmCfg.tagesZuschlag, l=t && t.datum===fmIso(new Date()) ? (t.karten||{})[restZiel()] : null;
-  const zuschlag=(l||[]).reduce((s,x)=>s+(x.nachher-x.vorher),0)*(num(data.restbullen.anz)||0);
+  const zuschlag=(l||[]).reduce((s,x)=>s+(x.nachher-x.vorher),0)*(num(data.restbullen.anz)||restZielTiere());
   return (ziel+fmRestNassWasser()+Math.max(0,zuschlag))/ziel;
+}
+// „abladen bis“ der Restmischung (Fritz 29.11.): mit Rest = Endsumme der Tabelle (Regen-Zuschlag steckt dort schon drin)
+// + Regenwasser im Rest (wie Spalte „Summe“); ohne Rest wie bisher Zielgewicht + Regenwasser + Zuschlag
+function fmRestAbladenGesamt(){
+  if(restbullenEnde!==null) return restbullenEnde + fmRestNassWasser();
+  return num(data.restbullen.ziel) + num(data.restbullen.ziel)*(fmRestWaageFaktor()-1);
+}
+// Regen-Zuschlag, der heute für Karte k übernommen wurde: Map Futter → Faktor (nass ÷ normal), sonst null (Fritz 29.11.)
+function fmRegenFaktoren(k){
+  if(!fmAn()) return null;
+  const t=fmCfg.tagesZuschlag, l=t && t.art==="regen" && t.datum===fmIso(new Date()) ? (t.karten||{})[k] : null;
+  if(!l || !l.length || !data[k]) return null;
+  const m=new Map();
+  l.forEach(x=>{ const it=fmZuschlagZeile(data[k].items,x); if(it && x.vorher>0 && x.nachher>x.vorher) m.set(it, x.nachher/x.vorher); });
+  return m.size ? m : null;
 }
 function fmRestNassWaage(){
   const w=fmRestNassWasser(); if(!w) return;
