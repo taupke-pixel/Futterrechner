@@ -271,7 +271,7 @@
   },
   {
    "schritt": "kuehe-gespeichert",
-   "rechner": "Kühe▲ Tiere: FutterkgSummeZeit – Gesamt: 0.0 kg kilo Gespeichert Färsen▲ Tiere: FutterkgSummeZeit – Gesamt: 0.0 kg kilo Speichern Bullen▲ Tiere: FutterkgSummeZeit – Gesamt: 0.0 kg kilo Speichern Restmischung Bullen ▲ Restmischung vorhanden (kg) Zielgewicht Bullenration (kg) Bullen (Anzahl) Futter Ist kg Soll kg Zeit Summe – Speichern Trockensteher▲ Tiere: FutterkgSummeZeit – Gesamt: 0.0 kg kilo Speichern Kälber▲ Tiere: FutterkgSummeZeit – Gesamt: 0.0 kg kilo Speichern",
+   "rechner": "Kühe▲ Tiere: FutterkgSummeZeit – Gesamt: 0.0 kg kilo Speichern Färsen▲ Tiere: FutterkgSummeZeit – Gesamt: 0.0 kg kilo Speichern Bullen▲ Tiere: FutterkgSummeZeit – Gesamt: 0.0 kg kilo Speichern Restmischung Bullen ▲ Restmischung vorhanden (kg) Zielgewicht Bullenration (kg) Bullen (Anzahl) Futter Ist kg Soll kg Zeit Summe – Speichern Trockensteher▲ Tiere: FutterkgSummeZeit – Gesamt: 0.0 kg kilo Speichern Kälber▲ Tiere: FutterkgSummeZeit – Gesamt: 0.0 kg kilo Speichern",
    "rechnerFelder": [
     "100",
     "30",
@@ -390,7 +390,7 @@
     "MLF",
     "0"
    ],
-   "history": "▼ Tageslog ▼ Kühe ▼ 2026 Jahressumme Gesamt: 0.0 kg ▼ 10.2026 Monatssumme Gesamt: 0.0 kg ▼ 01.10 - 07.10 Wochensumme Gesamt: 0.0 kg 05.10.2026 Tiere: 100 Gesamt: 0.0 kg ▼ Bullen ▼ Färsen ▼ Kälber ▼ Trockensteher ▼ Restmischung Bullen ▶ 05.10.2026 Kühe Keine Einzelwerte gespeichert Tiere: 100 Gesamt: 0.0 kg Löschen Lagerbestand AGF Bestand: 0.0 kg Ø Verbrauch: 0.0 kg/Tag Reicht noch ca. 999.0 Tage Bestellen bis: - MLF Bestand: 0.0 kg Ø Verbrauch: 0.0 kg/Tag Reicht noch ca. 999.0 Tage Bestellen bis: - Lieferungen AGF MLF Lieferung speichern Warnstufen AGF Orange AGF Rot MLF Orange MLF Rot Backup erstellen Backup laden",
+   "history": "▼ Tageslog ▼ Kühe ▼ Bullen ▼ Färsen ▼ Kälber ▼ Trockensteher ▼ Restmischung Bullen Lagerbestand AGF Bestand: 0.0 kg Ø Verbrauch: 0.0 kg/Tag Reicht noch ca. 999.0 Tage Bestellen bis: - MLF Bestand: 0.0 kg Ø Verbrauch: 0.0 kg/Tag Reicht noch ca. 999.0 Tage Bestellen bis: - Lieferungen AGF MLF Lieferung speichern Warnstufen AGF Orange AGF Rot MLF Orange MLF Rot Backup erstellen Backup laden",
    "historyFelder": [
     "agf",
     "",
@@ -405,7 +405,7 @@
   },
   {
    "schritt": "bullen-gespeichert",
-   "rechner": "Kühe▲ Tiere: FutterkgSummeZeit – Gesamt: 0.0 kg kilo Gespeichert Färsen▲ Tiere: FutterkgSummeZeit – Gesamt: 0.0 kg kilo Speichern Bullen▲ Tiere: FutterkgSummeZeit – Gesamt: 0.0 kg kilo Gespeichert Restmischung Bullen ▲ Restmischung vorhanden (kg) Zielgewicht Bullenration (kg) Bullen (Anzahl) Futter Ist kg Soll kg Zeit Summe – Speichern Trockensteher▲ Tiere: FutterkgSummeZeit – Gesamt: 0.0 kg kilo Speichern Kälber▲ Tiere: FutterkgSummeZeit – Gesamt: 0.0 kg kilo Speichern",
+   "rechner": "Kühe▲ Tiere: FutterkgSummeZeit – Gesamt: 0.0 kg kilo Speichern Färsen▲ Tiere: FutterkgSummeZeit – Gesamt: 0.0 kg kilo Speichern Bullen▲ Tiere: FutterkgSummeZeit – Gesamt: 0.0 kg kilo Speichern Restmischung Bullen ▲ Restmischung vorhanden (kg) Zielgewicht Bullenration (kg) Bullen (Anzahl) Futter Ist kg Soll kg Zeit Summe – Speichern Trockensteher▲ Tiere: FutterkgSummeZeit – Gesamt: 0.0 kg kilo Speichern Kälber▲ Tiere: FutterkgSummeZeit – Gesamt: 0.0 kg kilo Speichern",
    "rechnerFelder": [
     "100",
     "30",
@@ -524,7 +524,7 @@
     "MLF",
     "0"
    ],
-   "history": "▼ Tageslog ▼ Kühe ▼ 2026 Jahressumme Gesamt: 0.0 kg ▼ 10.2026 Monatssumme Gesamt: 0.0 kg ▼ 01.10 - 07.10 Wochensumme Gesamt: 0.0 kg 05.10.2026 Tiere: 100 Gesamt: 0.0 kg ▼ Bullen ▼ 2026 Jahressumme Gesamt: 0.0 kg ▼ 10.2026 Monatssumme Gesamt: 0.0 kg ▼ 01.10 - 07.10 Wochensumme Gesamt: 0.0 kg 05.10.2026 Tiere: 10 Gesamt: 0.0 kg ▼ Färsen ▼ Kälber ▼ Trockensteher ▼ Restmischung Bullen ▶ 05.10.2026 Bullen Keine Einzelwerte gespeichert Tiere: 10 Gesamt: 0.0 kg Löschen Kühe Keine Einzelwerte gespeichert Tiere: 100 Gesamt: 0.0 kg Löschen Lagerbestand AGF Bestand: 0.0 kg Ø Verbrauch: 0.0 kg/Tag Reicht noch ca. 999.0 Tage Bestellen bis: - MLF Bestand: 0.0 kg Ø Verbrauch: 0.0 kg/Tag Reicht noch ca. 999.0 Tage Bestellen bis: - Lieferungen AGF MLF Lieferung speichern Warnstufen AGF Orange AGF Rot MLF Orange MLF Rot Backup erstellen Backup laden",
+   "history": "▼ Tageslog ▼ Kühe ▼ Bullen ▼ Färsen ▼ Kälber ▼ Trockensteher ▼ Restmischung Bullen Lagerbestand AGF Bestand: 0.0 kg Ø Verbrauch: 0.0 kg/Tag Reicht noch ca. 999.0 Tage Bestellen bis: - MLF Bestand: 0.0 kg Ø Verbrauch: 0.0 kg/Tag Reicht noch ca. 999.0 Tage Bestellen bis: - Lieferungen AGF MLF Lieferung speichern Warnstufen AGF Orange AGF Rot MLF Orange MLF Rot Backup erstellen Backup laden",
    "historyFelder": [
     "agf",
     "",
@@ -539,7 +539,7 @@
   },
   {
    "schritt": "restmischung-gespeichert",
-   "rechner": "Kühe▲ Tiere: FutterkgSummeZeit – Gesamt: 0.0 kg kilo Gespeichert Färsen▲ Tiere: FutterkgSummeZeit – Gesamt: 0.0 kg kilo Speichern Bullen▲ Tiere: FutterkgSummeZeit – Gesamt: 0.0 kg kilo Gespeichert Restmischung Bullen ▲ Restmischung vorhanden (kg) Zielgewicht Bullenration (kg) Bullen (Anzahl) Futter Ist kg Soll kg Zeit Summe – Gespeichert Trockensteher▲ Tiere: FutterkgSummeZeit – Gesamt: 0.0 kg kilo Speichern Kälber▲ Tiere: FutterkgSummeZeit – Gesamt: 0.0 kg kilo Speichern",
+   "rechner": "Kühe▲ Tiere: FutterkgSummeZeit – Gesamt: 0.0 kg kilo Speichern Färsen▲ Tiere: FutterkgSummeZeit – Gesamt: 0.0 kg kilo Speichern Bullen▲ Tiere: FutterkgSummeZeit – Gesamt: 0.0 kg kilo Speichern Restmischung Bullen ▲ Restmischung vorhanden (kg) Zielgewicht Bullenration (kg) Bullen (Anzahl) Futter Ist kg Soll kg Zeit Summe – Gespeichert Trockensteher▲ Tiere: FutterkgSummeZeit – Gesamt: 0.0 kg kilo Speichern Kälber▲ Tiere: FutterkgSummeZeit – Gesamt: 0.0 kg kilo Speichern",
    "rechnerFelder": [
     "100",
     "30",
@@ -658,7 +658,7 @@
     "MLF",
     "0"
    ],
-   "history": "▼ Tageslog ▼ Kühe ▼ 2026 Jahressumme Gesamt: 0.0 kg ▼ 10.2026 Monatssumme Gesamt: 0.0 kg ▼ 01.10 - 07.10 Wochensumme Gesamt: 0.0 kg 05.10.2026 Tiere: 100 Gesamt: 0.0 kg ▼ Bullen ▼ 2026 Jahressumme Gesamt: 0.0 kg ▼ 10.2026 Monatssumme Gesamt: 0.0 kg ▼ 01.10 - 07.10 Wochensumme Gesamt: 0.0 kg 05.10.2026 Tiere: 10 Gesamt: 0.0 kg ▼ Färsen ▼ Kälber ▼ Trockensteher ▼ Restmischung Bullen ▼ 2026 Jahressumme Gesamt: 0.0 kg ▼ 10.2026 Monatssumme Gesamt: 0.0 kg ▼ 01.10 - 07.10 Wochensumme Gesamt: 0.0 kg 05.10.2026 Tiere: 0 Gesamt: 0.0 kg ▶ 05.10.2026 Restmischung Bullen Keine Einzelwerte gespeichert Tiere: 0 Gesamt: 0.0 kg Löschen Bullen Keine Einzelwerte gespeichert Tiere: 10 Gesamt: 0.0 kg Löschen Kühe Keine Einzelwerte gespeichert Tiere: 100 Gesamt: 0.0 kg Löschen Lagerbestand AGF Bestand: 0.0 kg Ø Verbrauch: 0.0 kg/Tag Reicht noch ca. 999.0 Tage Bestellen bis: - MLF Bestand: 0.0 kg Ø Verbrauch: 0.0 kg/Tag Reicht noch ca. 999.0 Tage Bestellen bis: - Lieferungen AGF MLF Lieferung speichern Warnstufen AGF Orange AGF Rot MLF Orange MLF Rot Backup erstellen Backup laden",
+   "history": "▼ Tageslog ▼ Kühe ▼ Bullen ▼ Färsen ▼ Kälber ▼ Trockensteher ▼ Restmischung Bullen ▼ 2026 Jahressumme Gesamt: 0.0 kg ▼ 10.2026 Monatssumme Gesamt: 0.0 kg ▼ 01.10 - 07.10 Wochensumme Gesamt: 0.0 kg 05.10.2026 Tiere: 0 Gesamt: 0.0 kg ▶ 05.10.2026 Restmischung Bullen Keine Einzelwerte gespeichert Tiere: 0 Gesamt: 0.0 kg Löschen Lagerbestand AGF Bestand: 0.0 kg Ø Verbrauch: 0.0 kg/Tag Reicht noch ca. 999.0 Tage Bestellen bis: - MLF Bestand: 0.0 kg Ø Verbrauch: 0.0 kg/Tag Reicht noch ca. 999.0 Tage Bestellen bis: - Lieferungen AGF MLF Lieferung speichern Warnstufen AGF Orange AGF Rot MLF Orange MLF Rot Backup erstellen Backup laden",
    "historyFelder": [
     "agf",
     "",
@@ -673,7 +673,7 @@
   },
   {
    "schritt": "bullen-eintrag-geloescht",
-   "rechner": "Kühe▲ Tiere: FutterkgSummeZeit – Gesamt: 0.0 kg kilo Gespeichert Färsen▲ Tiere: FutterkgSummeZeit – Gesamt: 0.0 kg kilo Speichern Bullen▲ Tiere: FutterkgSummeZeit – Gesamt: 0.0 kg kilo Speichern Restmischung Bullen ▲ Restmischung vorhanden (kg) Zielgewicht Bullenration (kg) Bullen (Anzahl) Futter Ist kg Soll kg Zeit Summe – Gespeichert Trockensteher▲ Tiere: FutterkgSummeZeit – Gesamt: 0.0 kg kilo Speichern Kälber▲ Tiere: FutterkgSummeZeit – Gesamt: 0.0 kg kilo Speichern",
+   "rechner": "Kühe▲ Tiere: FutterkgSummeZeit – Gesamt: 0.0 kg kilo Speichern Färsen▲ Tiere: FutterkgSummeZeit – Gesamt: 0.0 kg kilo Speichern Bullen▲ Tiere: FutterkgSummeZeit – Gesamt: 0.0 kg kilo Speichern Restmischung Bullen ▲ Restmischung vorhanden (kg) Zielgewicht Bullenration (kg) Bullen (Anzahl) Futter Ist kg Soll kg Zeit Summe – Gespeichert Trockensteher▲ Tiere: FutterkgSummeZeit – Gesamt: 0.0 kg kilo Speichern Kälber▲ Tiere: FutterkgSummeZeit – Gesamt: 0.0 kg kilo Speichern",
    "rechnerFelder": [
     "100",
     "30",
@@ -792,7 +792,7 @@
     "MLF",
     "0"
    ],
-   "history": "▼ Tageslog ▼ Kühe ▼ 2026 Jahressumme Gesamt: 0.0 kg ▼ 10.2026 Monatssumme Gesamt: 0.0 kg ▼ 01.10 - 07.10 Wochensumme Gesamt: 0.0 kg 05.10.2026 Tiere: 100 Gesamt: 0.0 kg ▼ Bullen ▼ Färsen ▼ Kälber ▼ Trockensteher ▼ Restmischung Bullen ▼ 2026 Jahressumme Gesamt: 0.0 kg ▼ 10.2026 Monatssumme Gesamt: 0.0 kg ▼ 01.10 - 07.10 Wochensumme Gesamt: 0.0 kg 05.10.2026 Tiere: 0 Gesamt: 0.0 kg ▶ 05.10.2026 Restmischung Bullen Keine Einzelwerte gespeichert Tiere: 0 Gesamt: 0.0 kg Löschen Kühe Keine Einzelwerte gespeichert Tiere: 100 Gesamt: 0.0 kg Löschen Lagerbestand AGF Bestand: 0.0 kg Ø Verbrauch: 0.0 kg/Tag Reicht noch ca. 999.0 Tage Bestellen bis: - MLF Bestand: 0.0 kg Ø Verbrauch: 0.0 kg/Tag Reicht noch ca. 999.0 Tage Bestellen bis: - Lieferungen AGF MLF Lieferung speichern Warnstufen AGF Orange AGF Rot MLF Orange MLF Rot Backup erstellen Backup laden",
+   "history": "▼ Tageslog ▼ Kühe ▼ Bullen ▼ Färsen ▼ Kälber ▼ Trockensteher ▼ Restmischung Bullen ▼ 2026 Jahressumme Gesamt: 0.0 kg ▼ 10.2026 Monatssumme Gesamt: 0.0 kg ▼ 01.10 - 07.10 Wochensumme Gesamt: 0.0 kg 05.10.2026 Tiere: 0 Gesamt: 0.0 kg ▶ 05.10.2026 Restmischung Bullen Keine Einzelwerte gespeichert Tiere: 0 Gesamt: 0.0 kg Löschen Lagerbestand AGF Bestand: 0.0 kg Ø Verbrauch: 0.0 kg/Tag Reicht noch ca. 999.0 Tage Bestellen bis: - MLF Bestand: 0.0 kg Ø Verbrauch: 0.0 kg/Tag Reicht noch ca. 999.0 Tage Bestellen bis: - Lieferungen AGF MLF Lieferung speichern Warnstufen AGF Orange AGF Rot MLF Orange MLF Rot Backup erstellen Backup laden",
    "historyFelder": [
     "agf",
     "",
@@ -807,7 +807,7 @@
   },
   {
    "schritt": "taschenrechner",
-   "rechner": "Kühe▲ Tiere: FutterkgSummeZeit – Gesamt: 0.0 kg kilo Gespeichert Färsen▲ Tiere: FutterkgSummeZeit – Gesamt: 0.0 kg kilo Speichern Bullen▲ Tiere: FutterkgSummeZeit – Gesamt: 0.0 kg kilo Speichern Restmischung Bullen ▲ Restmischung vorhanden (kg) Zielgewicht Bullenration (kg) Bullen (Anzahl) Futter Ist kg Soll kg Zeit Summe – Gespeichert Trockensteher▲ Tiere: FutterkgSummeZeit – Gesamt: 0.0 kg kilo Speichern Kälber▲ Tiere: FutterkgSummeZeit – Gesamt: 0.0 kg kilo Speichern",
+   "rechner": "Kühe▲ Tiere: FutterkgSummeZeit – Gesamt: 0.0 kg kilo Speichern Färsen▲ Tiere: FutterkgSummeZeit – Gesamt: 0.0 kg kilo Speichern Bullen▲ Tiere: FutterkgSummeZeit – Gesamt: 0.0 kg kilo Speichern Restmischung Bullen ▲ Restmischung vorhanden (kg) Zielgewicht Bullenration (kg) Bullen (Anzahl) Futter Ist kg Soll kg Zeit Summe – Gespeichert Trockensteher▲ Tiere: FutterkgSummeZeit – Gesamt: 0.0 kg kilo Speichern Kälber▲ Tiere: FutterkgSummeZeit – Gesamt: 0.0 kg kilo Speichern",
    "rechnerFelder": [
     "100",
     "30",
@@ -926,7 +926,7 @@
     "MLF",
     "0"
    ],
-   "history": "▼ Tageslog ▼ Kühe ▼ 2026 Jahressumme Gesamt: 0.0 kg ▼ 10.2026 Monatssumme Gesamt: 0.0 kg ▼ 01.10 - 07.10 Wochensumme Gesamt: 0.0 kg 05.10.2026 Tiere: 100 Gesamt: 0.0 kg ▼ Bullen ▼ Färsen ▼ Kälber ▼ Trockensteher ▼ Restmischung Bullen ▼ 2026 Jahressumme Gesamt: 0.0 kg ▼ 10.2026 Monatssumme Gesamt: 0.0 kg ▼ 01.10 - 07.10 Wochensumme Gesamt: 0.0 kg 05.10.2026 Tiere: 0 Gesamt: 0.0 kg ▶ 05.10.2026 Restmischung Bullen Keine Einzelwerte gespeichert Tiere: 0 Gesamt: 0.0 kg Löschen Kühe Keine Einzelwerte gespeichert Tiere: 100 Gesamt: 0.0 kg Löschen Lagerbestand AGF Bestand: 0.0 kg Ø Verbrauch: 0.0 kg/Tag Reicht noch ca. 999.0 Tage Bestellen bis: - MLF Bestand: 0.0 kg Ø Verbrauch: 0.0 kg/Tag Reicht noch ca. 999.0 Tage Bestellen bis: - Lieferungen AGF MLF Lieferung speichern Warnstufen AGF Orange AGF Rot MLF Orange MLF Rot Backup erstellen Backup laden",
+   "history": "▼ Tageslog ▼ Kühe ▼ Bullen ▼ Färsen ▼ Kälber ▼ Trockensteher ▼ Restmischung Bullen ▼ 2026 Jahressumme Gesamt: 0.0 kg ▼ 10.2026 Monatssumme Gesamt: 0.0 kg ▼ 01.10 - 07.10 Wochensumme Gesamt: 0.0 kg 05.10.2026 Tiere: 0 Gesamt: 0.0 kg ▶ 05.10.2026 Restmischung Bullen Keine Einzelwerte gespeichert Tiere: 0 Gesamt: 0.0 kg Löschen Lagerbestand AGF Bestand: 0.0 kg Ø Verbrauch: 0.0 kg/Tag Reicht noch ca. 999.0 Tage Bestellen bis: - MLF Bestand: 0.0 kg Ø Verbrauch: 0.0 kg/Tag Reicht noch ca. 999.0 Tage Bestellen bis: - Lieferungen AGF MLF Lieferung speichern Warnstufen AGF Orange AGF Rot MLF Orange MLF Rot Backup erstellen Backup laden",
    "historyFelder": [
     "agf",
     "",
@@ -941,7 +941,7 @@
   },
   {
    "schritt": "nach-neuladen",
-   "rechner": "Kühe▲ Tiere: FutterkgSummeZeit – Gesamt: 0.0 kg kilo Gespeichert Färsen▲ Tiere: FutterkgSummeZeit – Gesamt: 0.0 kg kilo Speichern Bullen▲ Tiere: FutterkgSummeZeit – Gesamt: 0.0 kg kilo Speichern Restmischung Bullen ▲ Restmischung vorhanden (kg) Zielgewicht Bullenration (kg) Bullen (Anzahl) Futter Ist kg Soll kg Zeit Summe – Gespeichert Trockensteher▲ Tiere: FutterkgSummeZeit – Gesamt: 0.0 kg kilo Speichern Kälber▲ Tiere: FutterkgSummeZeit – Gesamt: 0.0 kg kilo Speichern",
+   "rechner": "Kühe▲ Tiere: FutterkgSummeZeit – Gesamt: 0.0 kg kilo Speichern Färsen▲ Tiere: FutterkgSummeZeit – Gesamt: 0.0 kg kilo Speichern Bullen▲ Tiere: FutterkgSummeZeit – Gesamt: 0.0 kg kilo Speichern Restmischung Bullen ▲ Restmischung vorhanden (kg) Zielgewicht Bullenration (kg) Bullen (Anzahl) Futter Ist kg Soll kg Zeit Summe – Gespeichert Trockensteher▲ Tiere: FutterkgSummeZeit – Gesamt: 0.0 kg kilo Speichern Kälber▲ Tiere: FutterkgSummeZeit – Gesamt: 0.0 kg kilo Speichern",
    "rechnerFelder": [
     "100",
     "30",
@@ -1060,7 +1060,7 @@
     "MLF",
     "0"
    ],
-   "history": "▼ Tageslog ▼ Kühe ▼ 2026 Jahressumme Gesamt: 0.0 kg ▼ 10.2026 Monatssumme Gesamt: 0.0 kg ▼ 01.10 - 07.10 Wochensumme Gesamt: 0.0 kg 05.10.2026 Tiere: 100 Gesamt: 0.0 kg ▼ Bullen ▼ Färsen ▼ Kälber ▼ Trockensteher ▼ Restmischung Bullen ▼ 2026 Jahressumme Gesamt: 0.0 kg ▼ 10.2026 Monatssumme Gesamt: 0.0 kg ▼ 01.10 - 07.10 Wochensumme Gesamt: 0.0 kg 05.10.2026 Tiere: 0 Gesamt: 0.0 kg ▶ 05.10.2026 Restmischung Bullen Keine Einzelwerte gespeichert Tiere: 0 Gesamt: 0.0 kg Löschen Kühe Keine Einzelwerte gespeichert Tiere: 100 Gesamt: 0.0 kg Löschen Lagerbestand AGF Bestand: 0.0 kg Ø Verbrauch: 0.0 kg/Tag Reicht noch ca. 999.0 Tage Bestellen bis: - MLF Bestand: 0.0 kg Ø Verbrauch: 0.0 kg/Tag Reicht noch ca. 999.0 Tage Bestellen bis: - Lieferungen AGF MLF Lieferung speichern Warnstufen AGF Orange AGF Rot MLF Orange MLF Rot Backup erstellen Backup laden",
+   "history": "▼ Tageslog ▼ Kühe ▼ Bullen ▼ Färsen ▼ Kälber ▼ Trockensteher ▼ Restmischung Bullen ▼ 2026 Jahressumme Gesamt: 0.0 kg ▼ 10.2026 Monatssumme Gesamt: 0.0 kg ▼ 01.10 - 07.10 Wochensumme Gesamt: 0.0 kg 05.10.2026 Tiere: 0 Gesamt: 0.0 kg ▶ 05.10.2026 Restmischung Bullen Keine Einzelwerte gespeichert Tiere: 0 Gesamt: 0.0 kg Löschen Lagerbestand AGF Bestand: 0.0 kg Ø Verbrauch: 0.0 kg/Tag Reicht noch ca. 999.0 Tage Bestellen bis: - MLF Bestand: 0.0 kg Ø Verbrauch: 0.0 kg/Tag Reicht noch ca. 999.0 Tage Bestellen bis: - Lieferungen AGF MLF Lieferung speichern Warnstufen AGF Orange AGF Rot MLF Orange MLF Rot Backup erstellen Backup laden",
    "historyFelder": [
     "agf",
     "",
@@ -1406,20 +1406,10 @@
   },
   "historyData": [
    {
-    "id": "1791172800000xu3vj",
+    "id": "1791172800000xgsts",
     "datum": "05.10.2026",
     "kategorie": "restbullen",
     "tiere": 0,
-    "gesamt": 0,
-    "agf": 0,
-    "mlf": 0,
-    "futter": []
-   },
-   {
-    "id": "1791172800000oy543",
-    "datum": "05.10.2026",
-    "kategorie": "kuehe",
-    "tiere": 100,
     "gesamt": 0,
     "agf": 0,
     "mlf": 0,
@@ -1463,18 +1453,12 @@
     "restbullen": true
    },
    "jahre": {
-    "kuehe_2026": true,
-    "bullen_2026": true,
     "restbullen_2026": true
    },
    "monate": {
-    "kuehe_2026_10": true,
-    "bullen_2026_10": true,
     "restbullen_2026_10": true
    },
    "wochen": {
-    "kuehe_2026_10_01.10 - 07.10": true,
-    "bullen_2026_10_01.10 - 07.10": true,
     "restbullen_2026_10_01.10 - 07.10": true
    }
   }
@@ -1811,20 +1795,10 @@
   },
   "historyData": [
    {
-    "id": "1791172800000xu3vj",
+    "id": "1791172800000xgsts",
     "datum": "05.10.2026",
     "kategorie": "restbullen",
     "tiere": 0,
-    "gesamt": 0,
-    "agf": 0,
-    "mlf": 0,
-    "futter": []
-   },
-   {
-    "id": "1791172800000oy543",
-    "datum": "05.10.2026",
-    "kategorie": "kuehe",
-    "tiere": 100,
     "gesamt": 0,
     "agf": 0,
     "mlf": 0,
@@ -1868,22 +1842,22 @@
     "restbullen": true
    },
    "jahre": {
-    "kuehe_2026": true,
     "restbullen_2026": true
    },
    "monate": {
-    "kuehe_2026_10": true,
     "restbullen_2026_10": true
    },
    "wochen": {
-    "kuehe_2026_10_01.10 - 07.10": true,
     "restbullen_2026_10_01.10 - 07.10": true
    }
   }
  },
- "meldungen": [],
+ "meldungen": [
+  "Nichts zu speichern – es sind keine Tiere bzw. keine Futtermengen eingetragen.",
+  "Nichts zu speichern – es sind keine Tiere bzw. keine Futtermengen eingetragen."
+ ],
  "zweitesGeraet": {
-  "rechner": "Kühe▲ Tiere: FutterkgSummeZeit – Gesamt: 0.0 kg kilo Gespeichert Färsen▲ Tiere: FutterkgSummeZeit – Gesamt: 0.0 kg kilo Speichern Bullen▲ Tiere: FutterkgSummeZeit – Gesamt: 0.0 kg kilo Speichern Restmischung Bullen ▲ Restmischung vorhanden (kg) Zielgewicht Bullenration (kg) Bullen (Anzahl) Futter Ist kg Soll kg Zeit Summe – Gespeichert Trockensteher▲ Tiere: FutterkgSummeZeit – Gesamt: 0.0 kg kilo Speichern Kälber▲ Tiere: FutterkgSummeZeit – Gesamt: 0.0 kg kilo Speichern",
+  "rechner": "Kühe▲ Tiere: FutterkgSummeZeit – Gesamt: 0.0 kg kilo Speichern Färsen▲ Tiere: FutterkgSummeZeit – Gesamt: 0.0 kg kilo Speichern Bullen▲ Tiere: FutterkgSummeZeit – Gesamt: 0.0 kg kilo Speichern Restmischung Bullen ▲ Restmischung vorhanden (kg) Zielgewicht Bullenration (kg) Bullen (Anzahl) Futter Ist kg Soll kg Zeit Summe – Gespeichert Trockensteher▲ Tiere: FutterkgSummeZeit – Gesamt: 0.0 kg kilo Speichern Kälber▲ Tiere: FutterkgSummeZeit – Gesamt: 0.0 kg kilo Speichern",
   "rechnerFelder": [
    "100",
    "30",
@@ -2002,7 +1976,7 @@
    "MLF",
    "0"
   ],
-  "history": "▼ Tageslog ▼ Kühe ▼ 2026 Jahressumme Gesamt: 0.0 kg ▼ 10.2026 Monatssumme Gesamt: 0.0 kg ▼ 01.10 - 07.10 Wochensumme Gesamt: 0.0 kg 05.10.2026 Tiere: 100 Gesamt: 0.0 kg ▼ Bullen ▼ Färsen ▼ Kälber ▼ Trockensteher ▼ Restmischung Bullen ▼ 2026 Jahressumme Gesamt: 0.0 kg ▼ 10.2026 Monatssumme Gesamt: 0.0 kg ▼ 01.10 - 07.10 Wochensumme Gesamt: 0.0 kg 05.10.2026 Tiere: 0 Gesamt: 0.0 kg ▶ 05.10.2026 Restmischung Bullen Keine Einzelwerte gespeichert Tiere: 0 Gesamt: 0.0 kg Löschen Kühe Keine Einzelwerte gespeichert Tiere: 100 Gesamt: 0.0 kg Löschen Lagerbestand AGF Bestand: 0.0 kg Ø Verbrauch: 0.0 kg/Tag Reicht noch ca. 999.0 Tage Bestellen bis: - MLF Bestand: 0.0 kg Ø Verbrauch: 0.0 kg/Tag Reicht noch ca. 999.0 Tage Bestellen bis: - Lieferungen AGF MLF Lieferung speichern Warnstufen AGF Orange AGF Rot MLF Orange MLF Rot Backup erstellen Backup laden",
+  "history": "▼ Tageslog ▼ Kühe ▼ Bullen ▼ Färsen ▼ Kälber ▼ Trockensteher ▼ Restmischung Bullen ▼ 2026 Jahressumme Gesamt: 0.0 kg ▼ 10.2026 Monatssumme Gesamt: 0.0 kg ▼ 01.10 - 07.10 Wochensumme Gesamt: 0.0 kg 05.10.2026 Tiere: 0 Gesamt: 0.0 kg ▶ 05.10.2026 Restmischung Bullen Keine Einzelwerte gespeichert Tiere: 0 Gesamt: 0.0 kg Löschen Lagerbestand AGF Bestand: 0.0 kg Ø Verbrauch: 0.0 kg/Tag Reicht noch ca. 999.0 Tage Bestellen bis: - MLF Bestand: 0.0 kg Ø Verbrauch: 0.0 kg/Tag Reicht noch ca. 999.0 Tage Bestellen bis: - Lieferungen AGF MLF Lieferung speichern Warnstufen AGF Orange AGF Rot MLF Orange MLF Rot Backup erstellen Backup laden",
   "historyFelder": [
    "agf",
    "",
