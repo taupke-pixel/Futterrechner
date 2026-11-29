@@ -4841,16 +4841,15 @@ function zusammenPlan(){
   const tol = typeof fmWert==="function" ? fmWert("waageToleranz") : 0;
   const plan1=G-geplant, faktor2 = (echt!==null && plan1>0 && data.kuehe2.zusAnpassen!==false && (G-R)-plan1>tol) ? Math.max(1, (G-R)/plan1) : 1;
   // Für Gruppe 2 je Futter: im Wagen (Rest × Anteil in der Grundmischung) gegen Soll (Ration × Tiere) – wie bei der Restmischung.
-  // Rundungsreste unter 20 g je Tier (bei kleinen Futtern unter 1/10 der Ration) zählen nicht. Positiv = dazu bzw. nachladen, negativ = schon zu viel im Wagen.
+  // Nur Rechenreste unter 0,000001 kg zählen nicht. Positiv = dazu bzw. nachladen, negativ = schon zu viel im Wagen.
   // Reihenfolge beim Dazumischen = Sortierung von Gruppe 2 (Wunsch Fritz 27.11.), danach Futter, die nur Stall 1 hat
   const alle0=[...k2, ...k1.filter(a=>!k2.some(b=>gleich(a,b)))];
   const alle=[...alle0.filter(i=>i.type!=="wasser"), ...alle0.filter(i=>i.type==="wasser")];   // Wasser immer zuletzt (Fritz 28.11.)
   const zeilen2=alle.map(it=>{
     const a=k1.find(x=>gleich(x,it)), b=k2.find(x=>gleich(x,it));
     const ist = a && proTier1>0 ? R*a.kg/proTier1 : 0, soll = b ? b.kg*s2*faktor2 : 0;
-    // Grenze je Futter: höchstens 20 g je Tier, aber nie mehr als 1/10 der Ration – sonst fiele kleines Futter wie Salz (15 g) ganz weg (Fritz 29.11.)
-    const grenze=Math.min(0.02, 0.1*((b||a).kg||0))*Math.max(1,s2);
-    let diff=soll-ist; if(Math.abs(diff) < grenze) diff=0;
+    // Nur winzige Rechenreste (Fließkomma) zählen nicht – jede echte Zugabe bleibt, auch Salz (Auftrag Fritz 29.11.)
+    let diff=soll-ist; if(Math.abs(diff) < 0.000001) diff=0;
     return { it, ist, soll, diff };
   });
   const zugabe=zeilen2.filter(z=>z.diff>0).map(z=>({ it:z.it, kg:z.diff }));

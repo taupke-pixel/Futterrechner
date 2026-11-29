@@ -308,22 +308,49 @@ async function main() {
       assert.strictEqual(r.typen[r.typen.length - 1], "wasser", r.typen.join(", "));
     });
 
-    await pruefe("Salz (15 g je Kuh) wird bei Gruppe 2 dazugegeben, wenn nur die halbe Grundmischung passt (Karten 27.11.)", async () => {
+    await pruefe("Auftrag Salzfehler 29.11.: 33,6 / 55,3 Kühe → Faktor 0,5, Grundmischung 3198,16875 kg, Abladen 1754,424, Rest 1443,74475, alle Zugaben wie Tabelle, Salz 0,41475 dazu (angezeigt, gespeichert, Lager)", async () => {
       const r = await page.evaluate(() => {
-        const alt = JSON.stringify([data.kuehe, data.kuehe2]);
+        const alt = JSON.stringify([data.kuehe, data.kuehe2, lagerData]), altH = historyData.slice();
         kuehe2ModusSetzen("zusammen");
         const karte = (werte) => werte.map(([name, kg, type]) => type ? { name, kg, type } : { name, kg });
         data.kuehe.items = karte([["Stroh", 0.2], ["Schnitt 5", 13], ["Schnitt 2", 11], ["Ergänzer", 3, "agf"], ["Salz", 0.015], ["Mais", 23], ["Wasser", 2, "wasser"]]);
         data.kuehe2.items = karte([["Stroh", 0.2], ["Schnitt 5", 15], ["Schnitt 2", 5.5], ["Ergänzer", 3.25, "agf"], ["Kraft", 4, "mlf"], ["Salz", 0.015], ["Mais", 30], ["Wasser", 2, "wasser"]]);
-        data.kuehe.anz = 55; data.kuehe2.anz = 34; data.kuehe2.zusVoll = null; data.kuehe2.zusRest = null;
-        const p = zusammenPlan(), z = p.zeilen2.find(z => z.it.name === "Salz"), stroh = p.zeilen2.find(z => z.it.name === "Stroh");
-        [data.kuehe, data.kuehe2] = JSON.parse(alt); kuehe2ModusSetzen("normal"); save();
-        return { f: p.f, ist: z.ist, soll: z.soll, diff: z.diff, strohDiff: stroh.diff };
+        data.kuehe.anz = 33.6; data.kuehe2.anz = 55.3; data.kuehe2.zusVoll = null; data.kuehe2.zusRest = null; data.kuehe2.zusRestTag = null;
+        const p = zusammenPlan();
+        const zeilen = {}; p.zeilen2.forEach(z => { zeilen[z.it.type || z.it.name] = { ist: z.ist, soll: z.soll, diff: z.diff }; });
+        showTab("calc"); buildCalc();
+        const karteText = document.querySelector(".zusammen-karte").innerText;
+        // Grenztests: echte Zugabe 0,1 / 0,4 kg und Rechenrest nahe null (über die Mais-Ration von Gruppe 2)
+        const mais = data.kuehe2.items.find(i => i.name === "Mais"), maisIst = zeilen.Mais.ist, grenz = {};
+        [["0.1", 0.1], ["0.4", 0.4], ["fastNull", 5e-7]].forEach(([k, plus]) => { mais.kg = (maisIst + plus) / 55.3; grenz[k] = zusammenPlan().zeilen2.find(z => z.it.name === "Mais").diff; });
+        mais.kg = 30;
+        // Speichern: History und Lager
+        historyData = historyData.filter(h => h.datum !== getToday());
+        const lagerVor = { agf: lagerData.agf.bestand, mlf: lagerData.mlf.bestand, wasser: lagerData.wasser.bestand };
+        zusammenSpeichern();
+        const heute = historyData.filter(h => h.datum === getToday()), e1 = heute.find(h => h.kategorie === "kuehe"), e2 = heute.find(h => h.kategorie === "kuehe2");
+        const kg = (e, n) => (e.futter.find(f => f.name === n) || {}).kg;
+        const erg = { f: p.f, portionen: p.G / p.proTier1, G: p.G, menge1: p.menge1, rest2: p.rest2, zeilen, karteText, grenz,
+          h1Salz: kg(e1, "Salz"), h2Salz: kg(e2, "Salz"), h2Schnitt2: kg(e2, "Schnitt 2"), h2Mais: kg(e2, "Mais"),
+          lagerAgf: lagerVor.agf - lagerData.agf.bestand, lagerMlf: lagerVor.mlf - lagerData.mlf.bestand, lagerWasser: lagerVor.wasser - lagerData.wasser.bestand,
+          e1agf: e1.agf, e2agf: e2.agf, e2mlf: e2.mlf };
+        const [k, k2, l] = JSON.parse(alt); data.kuehe = k; data.kuehe2 = k2; Object.assign(lagerData, l); historyData = altH;
+        kuehe2ModusSetzen("normal"); save(); saveHistoryStorage(); saveLagerStorage();
+        return erg;
       });
-      assert(Math.abs(r.f - 0.5) < 1e-9, "Anteil Grundmischung 0,5: " + r.f);
-      assert(Math.abs(r.soll - 0.51) < 1e-6 && Math.abs(r.ist - 0.255) < 1e-6, JSON.stringify(r));
-      assert(Math.abs(r.diff - 0.255) < 1e-6, "Salz dazu 0,255 kg: " + JSON.stringify(r));
-      assert(Math.abs(r.strohDiff - 3.4) < 1e-6, "Stroh dazu 3,4 kg (wie bisher): " + r.strohDiff);
+      const nah = (a, b, t, was) => assert(Math.abs(a - b) < 1e-6, `${t}: ${a} statt ${b}` + (was ? " " + was : ""));
+      nah(r.f, 0.5, "Faktor"); nah(r.portionen, 61.25, "Portionen"); nah(r.G, 3198.16875, "Grundmischung");
+      nah(r.menge1, 1754.424, "Abladen Stall 1"); nah(r.rest2, 1443.74475, "Rest im Wagen");
+      const tabelle = { "Stroh": [5.53, 11.06, 5.53], "Schnitt 5": [359.45, 829.5, 470.05], "Schnitt 2": [304.15, 304.15, 0], "mlf": [0, 221.2, 221.2],
+        "agf": [82.95, 179.725, 96.775], "Salz": [0.41475, 0.8295, 0.41475], "Mais": [635.95, 1659, 1023.05], "wasser": [55.3, 110.6, 55.3] };
+      Object.entries(tabelle).forEach(([n, [ist, soll, diff]]) => { const z = r.zeilen[n]; assert(z, "Zeile fehlt: " + n); nah(z.ist, ist, n + " im Wagen"); nah(z.soll, soll, n + " Soll"); nah(z.diff, diff, n + " Zugabe"); });
+      assert.strictEqual(r.zeilen["Schnitt 2"].diff, 0, "Schnitt 2: keine Zugabe");
+      assert(/Salz\s+0\.4\s/.test(r.karteText), "Salz-Zugabe steht in der Karte: " + r.karteText.slice(0, 600));
+      nah(r.grenz["0.1"], 0.1, "Grenztest 0,1 kg"); nah(r.grenz["0.4"], 0.4, "Grenztest 0,4 kg"); assert.strictEqual(r.grenz.fastNull, 0, "Rechenrest nahe null → 0");
+      nah(r.h1Salz, 0.504, "History Stall 1 Salz"); nah(r.h2Salz, 0.8295, "History Gruppe 2 Salz"); nah(r.h2Salz / 55.3, 0.015, "Salz je Kuh Gruppe 2");
+      nah(r.h2Schnitt2, 304.15, "History Gruppe 2 Schnitt 2"); nah(r.h2Mais, 1659, "History Gruppe 2 Mais");
+      nah(r.lagerAgf, r.e1agf + r.e2agf, "Lager AGF = History"); nah(r.e1agf, 100.8, "AGF Stall 1"); nah(r.e2agf, 179.725, "AGF Gruppe 2");
+      nah(r.lagerMlf, 221.2, "Lager MLF"); nah(r.e2mlf, 221.2, "MLF Gruppe 2"); nah(r.lagerWasser, 2 * 33.6 + 110.6, "Lager Wasser");
     });
 
     await pruefe("„Rest der Kühe-Mischung + Zugabe“ unverändert (eigene Karte mit Restmischung)", async () => {
