@@ -73,13 +73,13 @@ async function main() {
     await pruefe("F4: „Backup laden“ fragt vorher – Abbrechen lässt alles unverändert", async () => {
       const vorher = await p.evaluate(() => historyData.length);
       g.antworten.push(false);
-      await p.setInputFiles("#backupFile", { name: "leer.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify({ historyData: [] })) });
+      await p.setInputFiles("#backupFile", { name: "leer.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify({ ...S1.backup, historyData: [] })) });
       await p.waitForTimeout(1000);
       assert(g.meldungen.some(m => m.includes("ersetzen")), "keine Rückfrage");
       assert.strictEqual(await p.evaluate(() => historyData.length), vorher, "Daten wurden trotz Abbrechen ersetzt");
       // Dieselbe Datei nochmal wählen und bestätigen → wird geladen
       g.antworten.push(true);
-      await p.setInputFiles("#backupFile", { name: "leer.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify({ historyData: [] })) });
+      await p.setInputFiles("#backupFile", { name: "leer.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify({ ...S1.backup, historyData: [] })) });
       await p.waitForFunction(() => historyData.length === 0, null, { timeout: 10000 });
     });
 

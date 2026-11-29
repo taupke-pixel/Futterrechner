@@ -74,6 +74,9 @@ header{background:#2f3b45;color:#fff;padding:14px;text-align:center;font-size:22
 .timer-schnell button{flex:1;padding:10px 4px;font-size:16px;border:none;border-radius:10px;background:#eef1f4;cursor:pointer}
 .timer-alarm{background:#b30000;color:#fff;border-radius:12px;padding:14px;text-align:center;font-size:22px;font-weight:bold;margin-bottom:10px;animation:timerBlinken 1s infinite}
 .timer-alarm button{margin-top:10px;padding:12px 24px;font-size:18px;border:none;border-radius:10px;background:#fff;color:#b30000;font-weight:bold}
+#timer-alarm-mitte{position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);z-index:100000;box-sizing:border-box;width:min(340px,calc(100vw - 32px));background:#b30000;color:#fff;border-radius:16px;padding:20px 16px;text-align:center;box-shadow:0 8px 30px rgba(0,0,0,.45);animation:timerBlinken 1s infinite}
+#timer-alarm-mitte .timer-alarm-mitte-titel{font-size:22px;font-weight:bold;margin-bottom:14px}
+#timer-alarm-mitte button{display:block;width:100%;box-sizing:border-box;padding:18px 12px;font-size:24px;font-weight:bold;border:none;border-radius:12px;background:#fff;color:#b30000;cursor:pointer}
 .app-update{background:#2f80ed;color:#fff;border-radius:14px;padding:14px;margin-bottom:18px;font-size:17px;line-height:1.4}
 .app-update-knoepfe{display:flex;gap:8px;margin-top:10px}
 .app-update-knoepfe a,.app-update-knoepfe button{flex:1;padding:12px 6px;font-size:17px;border:none;border-radius:10px;background:#fff;color:#2f3b45;text-align:center;text-decoration:none;font-weight:bold}
@@ -700,6 +703,12 @@ function saveHistory(cat){
 
   });
 
+  // Fehler C (Fritz 29.11.): keine Tiere bzw. 0 kg → kein leerer Eintrag (Lager bleibt unverändert, es wurde 0 abgezogen)
+  if(!(eintrag.gesamt>0)){
+    alert("Nichts zu speichern – es sind keine Tiere bzw. keine Futtermengen eingetragen.");
+    return;
+  }
+
   historyData.unshift(eintrag);
 
   saveHistoryStorage();
@@ -1118,7 +1127,7 @@ function restAuffuellen(){
     // Wasser der Ration steckt schon im Zielgewicht (Ziel = Tiere × Ration); nur Wasser aus dem Rest kommt obendrauf
     const b=bull.find(b=>(it.type && b.type) ? it.type===b.type : b.name===it.name);
     const soll=b ? b.kg*(r.anz || restZielTiere()) : 0;
-    if(b && !b.type && b.kg>=1){ const f=(regen && regen.get(b)) || 1; grund.push({ b, ist, soll:soll/f, f }); } else fest+=Math.max(0, soll-ist);
+    if(b && !b.type && b.kg>=1){ const f=(regen && regen.get(b)) || 1; grund.push({ b, ist, soll:soll/f, f }); } else { const ff=(b && regen && regen.get(b)) || 1; fest+=Math.max(0, (ff<1 ? soll/ff : soll)-ist); }   // Hitze-Abzug: Ziel mit normaler Ration rechnen (Fritz 29.11.)
   });
   if(!grund.length) return null;
   const summe=k=>rest+fest+grund.reduce((s,g)=>s+Math.max(0, k*g.soll-g.ist),0), zielWaage=ziel+wasser;
@@ -1131,6 +1140,10 @@ function restAuffuellen(){
   return m;
 }
 let restbullenEnde=null;   // Endsumme der Tabelle inkl. Wasser aus dem Rest (für „abladen bis … kg“, Fritz 27.11.)
+// Fehler D2 (Fritz 29.11.): Restmischung „vorhanden“ kann nicht negativ sein → 0 und kurzer Hinweis
+function restNegativHinweis(feld){
+  if(num(feld.value)<0){ feld.value=0; alert("Die Restmischung kann nicht negativ sein – sie steht jetzt auf 0 kg."); }
+}
 function buildRestBullen(){
   let el=document.getElementById("calc");
   let quellen=restQuellen();
@@ -1175,7 +1188,9 @@ if(auff && auff.has(bullItem)) soll = auff.get(bullItem);
 let diff = soll - ist;
 
 let zeit = "-";
-  
+
+// Fehler D1 (Fritz 29.11.): schon zu viel im Rest (negative Differenz) → nichts laden, also keine Ladezeit
+if(diff>=0){
 if(it.type==="agf")
 zeit=`<span class="agf">${fmt(Math.abs(diff)/globalCfg.agfKg)}</span>`;
 
@@ -1184,6 +1199,7 @@ zeit=`<span class="mlf">${fmt(Math.abs(diff)/globalCfg.mlfKg)}</span>`;
 
 if(it.type==="wasser")
 zeit=`<span class="wasser">${fmt(Math.abs(diff)/globalCfg.wasserKg)}</span>`;
+}
 
 
   // Zu viel im Rest wird nicht herausgeholt → Summe bleibt gleich (= was die Waage zeigt), Zeile rot (Fritz 28.11.)
@@ -1224,15 +1240,15 @@ rows += `
       ${quellen.length>1 ? `Restmischung ${globalCfg[quellen[0]+"Name"]} vorhanden (kg)` : "Restmischung vorhanden (kg)"}
       <input type="number"
       value="${rest}"
-      oninput="data.restbullen.rest=num(this.value);"
-      onblur="save();buildCalc()">
+      oninput="data.restbullen.rest=Math.max(0,num(this.value));"
+      onblur="restNegativHinweis(this);save();buildCalc()">
       ${quellen.length>1 ? `
       <br><br>
       Restmischung ${globalCfg[quellen[1]+"Name"]} vorhanden (kg)
       <input type="number"
       value="${data.restbullen.rest2||0}"
-      oninput="data.restbullen.rest2=num(this.value);"
-      onblur="save();buildCalc()">` : ""}
+      oninput="data.restbullen.rest2=Math.max(0,num(this.value));"
+      onblur="restNegativHinweis(this);save();buildCalc()">` : ""}
 
       <br><br>
 
@@ -1464,7 +1480,22 @@ produkt === "agf"
 // Aufwerten: ein Teil der Kuh-Mischung bleibt im Wagen (vorhanden kg), dazu kommt, was die Ration dieser Gruppe mehr braucht
 // (z. B. Kraftfutter). Gespeichert wird NUR die Zugabe – die Kuh-Mischung selbst speichert die Gruppe Kühe (nichts doppelt).
 function kuehe2Aufwerten(){ return globalCfg.kuehe2Modus==="aufwerten"; }
-function kuehe2ModusSetzen(m){ globalCfg.kuehe2Modus = (m==="aufwerten" || m==="zusammen") ? m : "normal"; if(m==="zusammen"){ zusammenAbgleich(); save(); } saveGlobal(); buildSettings(); buildCalc(); }
+function kuehe2ModusSetzen(m){
+  const vorher = globalCfg.kuehe2Modus;
+  globalCfg.kuehe2Modus = (m==="aufwerten" || m==="zusammen") ? m : "normal";
+  // Gruppe 2 nur beim allerersten Einschalten von „zusammen“ mit der Grundmischung vorbelegen (Fehler A, Fritz 29.11.):
+  // nicht, wenn schon einmal abgeglichen, schon „zusammen“ war oder Gruppe 2 schon eine eigene Ration hat.
+  // Das Merkmal steht in data.kuehe2 und wird mit allen Geräten des Betriebs abgeglichen.
+  if(m==="zusammen" || vorher==="zusammen"){
+    // „schon eine Ration“ = Gruppe 2 hat schon eines der Futter der Kühe-Grundmischung mit Menge (eine reine Zugabe wie MLF zählt nicht)
+    const gleich=(x,y)=>(x.type||y.type) ? x.type===y.type : x.name===y.name;
+    const hatRation=data.kuehe.items.some(a=>a && a.kg>0 && data.kuehe2.items.some(b=>b && b.kg>0 && gleich(a,b)));
+    if(m==="zusammen" && vorher!=="zusammen" && !data.kuehe2.zusAbgeglichen && !hatRation) zusammenAbgleich();
+    if(!data.kuehe2.zusAbgeglichen) data.kuehe2.zusAbgeglichen = true;
+    save();
+  }
+  saveGlobal(); buildSettings(); buildCalc();
+}
 function kuehe2Einstellung(){
   return `<div id="kuehe2-modus" style="margin:4px 0 12px 0">
     Arbeitet als:
@@ -3328,6 +3359,11 @@ function exportBackup(){
   a.click();
 
 }
+  // Echtes Futterrechner-Backup? Muss die Rationen (data mit mindestens einer Gruppe samt Futterliste) enthalten (Fehler B)
+  function istFutterBackup(b){
+    return !!b && typeof b==="object" && !Array.isArray(b) && !!b.data && typeof b.data==="object" &&
+      Object.keys(b.data).some(k=>b.data[k] && Array.isArray(b.data[k].items));
+  }
   function importBackup(event){
 
   let file =
@@ -3347,8 +3383,13 @@ function exportBackup(){
 
   reader.onload = function(e){
 
-    let backup =
-    JSON.parse(e.target.result);
+    // Fehler B (Fritz 29.11.): kein JSON oder keine Futterdaten → nichts ersetzen, verständliche Meldung
+    let backup;
+    try{ backup = JSON.parse(e.target.result); }catch(x){ backup = null; }
+    if(!istFutterBackup(backup)){
+      alert("Diese Datei ist kein Futterrechner-Backup.\n\nEs wurde nichts geändert.");
+      return;
+    }
 
    data =
 backup.data || data;
@@ -3615,7 +3656,7 @@ function timerEinbauen(ort){
     el.insertAdjacentHTML("beforeend", `<div class="calc-box" id="timer-kasten" style="margin-top:14px"><b style="font-size:20px">⏱ Timer</b><div id="timer-box" style="margin-top:10px">${timerInhalt()}</div></div>`);
   }
 }
-function timerNeuZeichnen(){ const b=document.getElementById("timer-box"); if(b) b.innerHTML=timerInhalt(); const k=document.getElementById("timer-kopf-zeit"); if(k) k.textContent=timerKopfText(); }
+function timerNeuZeichnen(){ const b=document.getElementById("timer-box"); if(b) b.innerHTML=timerInhalt(); const k=document.getElementById("timer-kopf-zeit"); if(k) k.textContent=timerKopfText(); timerAlarmMitte(); }
 // Restzeit im Kopf der Timer-Karte, nur eingeklappt zu sehen (Fritz 29.11.)
 function timerKopfText(){ return (timer.alarm ? "⏰ " : "")+timerText(timerSekunden()); }
 function timerModus(m){
@@ -3699,6 +3740,17 @@ function timerTakt(){
   if(timer.modus==="countdown" && s<=0) timerAlarmAn();
 }
 setInterval(timerTakt,250);
+// Alarm-Knopf immer mitten im Bildschirm, egal wohin gescrollt ist (Wunsch Fritz 29.11.). Ruft denselben Aus-Knopf auf
+// (timerAlarmAus). Das Feld folgt nur timer.alarm: ist der Alarm aus – egal auf welchem Weg –, verschwindet es.
+function timerAlarmMitte(){
+  let el=document.getElementById("timer-alarm-mitte");
+  if(timer.alarm && !el && document.body){
+    el=document.createElement("div"); el.id="timer-alarm-mitte"; el.setAttribute("role","alertdialog");
+    el.innerHTML=`<div class="timer-alarm-mitte-titel">⏱ Timer – Zeit ist um!</div><button onclick="timerAlarmAus()">⏰ Alarm aus</button>`;
+    document.body.appendChild(el);
+  } else if(!timer.alarm && el) el.remove();
+}
+setInterval(timerAlarmMitte,250);
 
 // 🔐 ZUGANG: Anfrage neuer Betriebsleiter, Freigabe nur durch den Betreiber (Fritz)
 // Wer Betreiber ist, steht fest in der Datenbank (system/betreiber → Betrieb von Fritz). Alle Geräte dieses Betriebs
@@ -4848,9 +4900,11 @@ function zusammenPlan(){
   // Gruppe 2 hat ihre komplette Ration je Kuh (Wunsch Fritz 26.11.): dasselbe Futter zweimal → Mengen zusammenzählen
   const k1=data.kuehe.items.filter(i=>i.kg>0), k2=[];
   data.kuehe2.items.filter(i=>i.kg>0).forEach(i=>{ const x=k2.find(y=>gleich(y,i)); if(x) x.kg+=i.kg; else k2.push(i.type ? { type:i.type, kg:i.kg } : { name:i.name, kg:i.kg }); });
-  // Regen-Zuschlag heute bei Kühe übernommen: Gruppe 2 bekommt auf dieselben Futter denselben Zuschlag (Fritz 29.11.)
+  // Regen-Zuschlag bzw. Hitze-Abzug heute bei Kühe übernommen: Gruppe 2 bekommt auf dieselben Futter denselben Faktor (Fritz 29.11.)
   const regen = typeof fmRegenFaktoren==="function" ? fmRegenFaktoren("kuehe") : null;
   if(regen) regen.forEach((fa,a)=>{ const x=a.kg>0 && k2.find(y=>gleich(y,a)); if(x) x.kg*=fa; });
+  // Hitze-Abzug heute bei Kühe übernommen: gilt für die ganze Ration – Futter, die nur Gruppe 2 hat, bekommen denselben Abzug (Fritz 29.11.)
+  if(regen && fmCfg.tagesZuschlag.art==="hitze"){ const fa=1+(num(fmCfg.tagesZuschlag.prozent)||0)/100; k2.forEach(y=>{ if(![...regen.keys()].some(a=>gleich(a,y))) y.kg*=fa; }); }
   const s1=num(data.kuehe.anz)||0, s2=num(data.kuehe2.anz)||0;
   // Anteil Grundmischung je Tier der Gruppe 2: so viel, wie bei JEDEM Futter der Grundmischung in ihre Ration passt
   let f = k1.length ? Infinity : 0, engpass=null;
@@ -4917,7 +4971,10 @@ function zusammenRestEingeben(){
   if(a===null) return;
   const v=parseFloat(String(a).replace(",","."));
   if(String(a).trim()===""){ data.kuehe2.zusRest=null; }
-  else if(isNaN(v) || v<0){ alert("Bitte eine Zahl in kg eingeben."); return; }
+  else if(isNaN(v)){ alert("Bitte eine Zahl in kg eingeben."); return; }
+  // Fehler D3 (Fritz 29.11.): unplausible Werte nicht still kürzen, sondern Hinweis und nicht übernehmen
+  else if(v<0){ alert("Die Waage kann nicht weniger als 0 kg zeigen.\n\nDer Wert wurde nicht übernommen."); return; }
+  else if(v>p.G+(fmWert("waageToleranz")||0)){ alert(`${v.toFixed(1)} kg ist mehr als die ganze Grundmischung (${p.G.toFixed(1)} kg).\n\nDer Wert wurde nicht übernommen.`); return; }
   else data.kuehe2.zusRest=v;
   data.kuehe2.zusRestTag = data.kuehe2.zusRest===null ? null : getToday();   // gilt nur für heute (Fritz 27.11.)
   data.kuehe2.zusAnpassen=null;
@@ -7466,7 +7523,7 @@ importBackup=function(event){
   if(!ok || !datei) return ok;
   const r=new FileReader();
   r.onload=e=>{
-    let z=null; try{ z=JSON.parse(e.target.result).zusatz; }catch(x){}
+    let z=null; try{ const b=JSON.parse(e.target.result); if(istFutterBackup(b)) z=b.zusatz; }catch(x){}
     if(!z || typeof z!=="object") return;
     FM_BACKUP_SPEICHER.forEach(k=>{ if(z[k]!==undefined) try{ localStorage.setItem(k, JSON.stringify(z[k])); }catch(x){} });
     if(z.fressmenge && typeof z.fressmenge==="object") fmCfg=z.fressmenge;
@@ -7724,6 +7781,10 @@ function fmWetterKaesten(){
     } else if(v){
       const anz=num(karteK==="restbullen" ? data.restbullen.anz : data[k].anz)||0, teile=data[k].items.filter(v.passt).map(it=>{ const pr=v.prozentFuer ? v.prozentFuer(it) : v.prozent; return `${fmEsc(futterName(it))} ${pr>0?"+":"−"}${fmZahl(Math.abs(pr).toFixed(0))} % (${pr>0?"+":"−"}${Math.round(Math.abs(it.kg*anz*pr/100))} kg)`; });
       if(!teile.length) return;
+      // Fehler D4 (Fritz 29.11.): keine Tiere bzw. 0 kg betroffen → kein Vorschlag („+0 kg … übernehmen“)
+      // (bei „zusammen mischen“ zählen die Tiere von Gruppe 2 mit – der Zuschlag gilt auch für sie)
+      const anzMit = anz + (k==="kuehe" && kuehe2Zusammen() ? (num(data.kuehe2.anz)||0) : 0);
+      if(!(anzMit>0) || !data[k].items.filter(v.passt).some(it=>it.kg>0)) return;
       html=`${v.text} · ${v.art==="hitze" ? "Mischung "+(v.prozent>0?"+":"−")+fmZahl(Math.abs(v.prozent).toFixed(0))+" %" : teile.join(", ")} <button onclick="fmWetterUebernehmen('${k}')" style="font-size:13px">übernehmen</button>`;
     }
     if(!html) return;
@@ -7804,7 +7865,7 @@ function fmRestWaageFaktor(){
   const ziel=num(data.restbullen.ziel)||0; if(!(ziel>0) || !fmAn()) return 1;
   const t=fmCfg.tagesZuschlag, l=t && t.datum===fmIso(new Date()) ? (t.karten||{})[restZiel()] : null;
   const zuschlag=(l||[]).reduce((s,x)=>s+(x.nachher-x.vorher),0)*(num(data.restbullen.anz)||restZielTiere());
-  return (ziel+fmRestNassWasser()+Math.max(0,zuschlag))/ziel;
+  return (ziel+fmRestNassWasser()+(t && t.art==="hitze" ? zuschlag : Math.max(0,zuschlag)))/ziel;
 }
 // „abladen bis“ der Restmischung (Fritz 29.11.): mit Rest = Endsumme der Tabelle (Regen-Zuschlag steckt dort schon drin)
 // + Regenwasser im Rest (wie Spalte „Summe“); ohne Rest wie bisher Zielgewicht + Regenwasser + Zuschlag
@@ -7812,13 +7873,13 @@ function fmRestAbladenGesamt(){
   if(restbullenEnde!==null) return restbullenEnde + fmRestNassWasser();
   return num(data.restbullen.ziel) + num(data.restbullen.ziel)*(fmRestWaageFaktor()-1);
 }
-// Regen-Zuschlag, der heute für Karte k übernommen wurde: Map Futter → Faktor (nass ÷ normal), sonst null (Fritz 29.11.)
+// Regen-Zuschlag bzw. Hitze-Abzug (seit 29.11. „Hitze auch machen“), der heute für Karte k übernommen wurde: Map Futter → Faktor (übernommen ÷ normal), sonst null (Fritz 29.11.)
 function fmRegenFaktoren(k){
   if(!fmAn()) return null;
-  const t=fmCfg.tagesZuschlag, l=t && t.art==="regen" && t.datum===fmIso(new Date()) ? (t.karten||{})[k] : null;
+  const t=fmCfg.tagesZuschlag, l=t && (t.art==="regen" || t.art==="hitze") && t.datum===fmIso(new Date()) ? (t.karten||{})[k] : null;
   if(!l || !l.length || !data[k]) return null;
   const m=new Map();
-  l.forEach(x=>{ const it=fmZuschlagZeile(data[k].items,x); if(it && x.vorher>0 && x.nachher>x.vorher) m.set(it, x.nachher/x.vorher); });
+  l.forEach(x=>{ const it=fmZuschlagZeile(data[k].items,x); if(it && x.vorher>0 && (t.art==="hitze" ? x.nachher<x.vorher : x.nachher>x.vorher)) m.set(it, x.nachher/x.vorher); });
   return m.size ? m : null;
 }
 function fmRestNassWaage(){
@@ -8203,6 +8264,10 @@ function designLieferliste(){
     item.removeAttribute("style"); item.classList.add("liefer-zeile");
     b.className="liefer-loeschen"; b.textContent="🗑"; b.title="Lieferung löschen"; b.setAttribute("aria-label","Lieferung löschen");
     item.innerHTML=`<span class="design-neu">${teile.join(" · ")}</span>`; item.appendChild(b);
+    // Der kleine 🗑 fragt vorher (Fritz 29.11.): nur bei „Abbrechen“ passiert nichts, sonst derselbe Löschen-Knopf wie bisher
+    item.addEventListener("click", e=>{
+      if(e.target.closest(".liefer-loeschen") && !confirm("Lieferung wirklich löschen?")){ e.stopPropagation(); e.preventDefault(); }
+    }, true);
   });
 }
 const _buildHistoryVorDesign=buildHistory;

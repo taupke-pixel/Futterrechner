@@ -98,3 +98,28 @@ Speichern kleiner aus und das Bestelldatum käme zu spät. Ändern nur auf ausdr
 **Was passiert:** Das Leer-Datum wird ab „jetzt“ (mit Uhrzeit) gerechnet und die Resttage abgerundet. Fällt das Bestelldatum
 in die Vergangenheit, wird trotzdem das vergangene Datum angezeigt (kein Hinweis „sofort bestellen“).
 **Was sich ändern würde:** Optional Anzeige „sofort bestellen“, wenn das Datum vorbei ist. Rechnung bliebe gleich.
+
+---
+
+## Sieben Fehler vom 29.11.2026 (A–D4) – ✅ freigegeben und behoben 29.11.2026 (Zweig `fressmenge-test`, Test `tests/fehler-abcd.js`)
+
+| Nr. | Kurz | Status |
+|---|---|---|
+| A | „zusammen mischen“ aus- und wieder einschalten überschrieb die eigene Ration von Gruppe 2 | ✅ behoben 29.11.2026 – Vorbelegen nur noch beim allerersten Einschalten (Merkmal `data.kuehe2.zusAbgeglichen`, gilt für alle Geräte); nie, wenn Gruppe 2 schon eines der Futter der Kühe-Grundmischung mit Menge hat (reine Zugabe wie MLF zählt nicht) |
+| B | „Backup laden“: Datei ohne Futterdaten (z. B. `{}`) leerte History und Lieferungen, keine JSON-Datei → Seitenfehler | ✅ behoben 29.11.2026 – Meldung „Diese Datei ist kein Futterrechner-Backup.“, nichts wird ersetzt; echte Backups wie bisher |
+| C | Speichern bei 0 Tieren legte einen leeren 0-kg-Eintrag an | ✅ behoben 29.11.2026 – Hinweis „Nichts zu speichern …“, kein Eintrag |
+| D1 | Restmischung: Zeile mit zu viel im Rest zeigte trotzdem eine Ladezeit | ✅ behoben 29.11.2026 – dort steht „-“ |
+| D2 | Restmischung „vorhanden“ nahm negative Werte an | ✅ behoben 29.11.2026 – wird 0, mit Hinweis |
+| D3 | „Anders abgeladen?“: Werte über der ganzen Grundmischung wurden still gekürzt | ✅ behoben 29.11.2026 – Hinweis, Wert wird nicht übernommen (bis Waage-Toleranz über der Grundmischung wird angenommen); negativ → eigener Hinweis |
+| D4 | Regen-/Hitze-Vorschlag erschien bei 0 Tieren („+0 kg … übernehmen“) | ✅ behoben 29.11.2026 – kein Vorschlag bei 0 Tieren |
+
+Zusätzlich auf Wunsch von Fritz (29.11.2026): der kleine 🗑 in der Lieferliste fragt „Lieferung wirklich löschen?“.
+
+**Noch offen (nur gemeldet, nicht geändert):** Bei Gruppe 2 „Rest der Kuh-Mischung aufwerten“ (`kuehe2AufwertenHtml`) zeigt eine
+Zeile mit zu viel im Rest ebenfalls eine Ladezeit – gleicher Fehler wie D1, war nicht freigegeben.
+
+**Hitze-Abzug wie Regen (Freigabe Fritz 29.11. „Hitze auch machen“), nachgestellt in `tests/hitze-rest.js`:** Die Lücke bestand –
+in der Restmischung hob das Auffüllen aufs Zielgewicht den Hitze-Abzug wieder auf, „abladen bis“ ohne Rest zeigte das volle
+Zielgewicht, und bei „zusammen mischen“ kam der Abzug bei Gruppe 2 nicht an. Jetzt wie beim Regen: Ziel mit normaler Ration,
+Abzug nur auf das Dazugeladene; Gruppe 2 bekommt denselben Abzug; History = wirklich gefütterte (kleinere) Menge; „rückgängig“
+stellt alles wieder her. Tage ohne Hitze rechnen gleich.

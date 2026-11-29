@@ -240,7 +240,7 @@ async function main() {
         kuehe2ModusSetzen("normal");
         data.kuehe.items = [it({ name: "Stroh", kg: 0.2 }), it({ type: "agf", kg: 3 }), it({ type: "mlf", kg: 1 }), it({ name: "Mais", kg: 23 }), it({ name: "Futter 5" }), it({ type: "wasser", kg: 2 })];
         data.kuehe2.items = [it({ name: "Stroh", kg: 0.2 }), it({ type: "agf", kg: 3 }), it({ name: "Futter 3" }), it({ name: "Mais", kg: 30 }), it({ type: "mlf", kg: 4 }), it({ type: "wasser", kg: 2 })];
-        kuehe2ModusSetzen("zusammen");
+        kuehe2ModusSetzen("zusammen"); zusammenAbgleich();   // Tausch-Logik direkt prüfen (Umstellen gleicht seit Fehler A nur noch beim allerersten Mal ab)
         const t2 = data.kuehe2.items.map(i => (i.type || i.name) + " " + i.kg);
         const o = JSON.parse(alt); data.kuehe = o.k; data.kuehe2 = o.k2; globalCfg.mlfName = o.n; kuehe2ModusSetzen(o.m); save();
         return { t1, t2 };
