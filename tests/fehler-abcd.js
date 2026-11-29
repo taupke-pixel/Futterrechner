@@ -146,6 +146,32 @@ async function main() {
       assert.deepStrictEqual(r.neu, r.alt);
     });
 
+    // ---------- D1b: Gruppe 2 „aufwerten“ ----------
+    await pruefe("D1b: Gruppe 2 aufwerten mit zu viel AGF im Rest → vorher Ladezeit, jetzt „-“; zu wenig → Ladezeit wie bisher", async () => {
+      const r = await beide(async g => g.page.evaluate(() => {
+        const alt = JSON.stringify(data.kuehe2), modus = globalCfg.kuehe2Modus;
+        globalCfg.kuehe2Modus = "aufwerten";
+        data.kuehe2.items.forEach(i => i.kg = 0);
+        data.kuehe2.items.find(i => i.type === "agf").kg = 1; data.kuehe2.items.find(i => i.name === "Maissilage").kg = 25; data.kuehe2.anz = 10;
+        const zeilen = rest => { data.kuehe2.rest = rest; const d = document.createElement("div"); d.innerHTML = kuehe2AufwertenHtml();
+          return [...d.querySelectorAll("tr")].map(tr => [...tr.cells].map(c => c.textContent.trim())); };
+        const viel = zeilen(2000), wenig = zeilen(20);
+        data.kuehe2 = JSON.parse(alt); globalCfg.kuehe2Modus = modus;
+        return { viel, wenig };
+      }));
+      const agf = (z, n) => z.find(x => x[0] === n);
+      const n = "Kraftfutter AGF";
+      assert(r.alt.viel.length > 1, JSON.stringify(r.alt.viel));
+      assert(parseFloat(agf(r.alt.viel, n)[1]) > parseFloat(agf(r.alt.viel, n)[2]), "Testdaten: Rest hat mehr AGF als Soll");
+      assert(agf(r.alt.viel, n)[3].includes("min"), "vorher: Ladezeit angezeigt");
+      assert.strictEqual(agf(r.neu.viel, n)[3], "-", "jetzt keine Ladezeit");
+      assert.deepStrictEqual(r.neu.viel.map(z => z.filter((_, i) => i !== 3)), r.alt.viel.map(z => z.filter((_, i) => i !== 3)), "übrige Spalten gleich");
+      assert(agf(r.neu.wenig, n)[3].includes("min"));
+      // übrige Zeilen wie bisher – nur Zeilen mit Soll < Ist (z. B. MLF, das Gruppe 2 nicht hat) zeigen jetzt „-“
+      const norm = z => z.map(x => x.length > 3 && parseFloat(x[2]) < parseFloat(x[1]) ? [...x.slice(0, 3), "-", ...x.slice(4)] : x);
+      assert.deepStrictEqual(r.neu.wenig, norm(r.alt.wenig), "zu wenig im Rest: wie bisher");
+    });
+
     // ---------- D2 ----------
     await pruefe("D2: Restmischung „vorhanden“ −50 → vorher übernommen, jetzt 0 + Hinweis", async () => {
       const r = await beide(async g => {

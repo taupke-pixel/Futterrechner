@@ -1532,9 +1532,10 @@ function kuehe2AufwertenHtml(){
     const diff=soll-ist;
     lauf+=diff;
     let zeit="-";
-    if(it.type==="agf") zeit=`<span class="agf">${fmt(Math.abs(diff)/globalCfg.agfKg)}</span>`;
-    if(it.type==="mlf") zeit=`<span class="mlf">${fmt(Math.abs(diff)/globalCfg.mlfKg)}</span>`;
-    if(it.type==="wasser") zeit=`<span class="wasser">${fmt(Math.abs(diff)/globalCfg.wasserKg)}</span>`;
+    // wie D1 (Freigabe Fritz 29.11.): wird nichts geladen (Differenz ≤ 0), keine Ladezeit
+    if(diff>0 && it.type==="agf") zeit=`<span class="agf">${fmt(Math.abs(diff)/globalCfg.agfKg)}</span>`;
+    if(diff>0 && it.type==="mlf") zeit=`<span class="mlf">${fmt(Math.abs(diff)/globalCfg.mlfKg)}</span>`;
+    if(diff>0 && it.type==="wasser") zeit=`<span class="wasser">${fmt(Math.abs(diff)/globalCfg.wasserKg)}</span>`;
     rows+=`
 <tr>
 <td>${futterName(it)}</td>

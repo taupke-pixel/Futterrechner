@@ -115,8 +115,8 @@ in die Vergangenheit, wird trotzdem das vergangene Datum angezeigt (kein Hinweis
 
 Zusätzlich auf Wunsch von Fritz (29.11.2026): der kleine 🗑 in der Lieferliste fragt „Lieferung wirklich löschen?“.
 
-**Noch offen (nur gemeldet, nicht geändert):** Bei Gruppe 2 „Rest der Kuh-Mischung aufwerten“ (`kuehe2AufwertenHtml`) zeigt eine
-Zeile mit zu viel im Rest ebenfalls eine Ladezeit – gleicher Fehler wie D1, war nicht freigegeben.
+**D1b (auch behoben, Freigabe Fritz 29.11.):** Bei Gruppe 2 „Rest der Kuh-Mischung aufwerten“ (`kuehe2AufwertenHtml`) zeigte eine
+Zeile mit zu viel im Rest ebenfalls eine Ladezeit – gleicher Fehler wie D1. ✅ behoben 29.11.2026: wird nichts geladen (Differenz ≤ 0), steht dort „-“ (Test `tests/fehler-abcd.js`).
 
 **Hitze-Abzug wie Regen (Freigabe Fritz 29.11. „Hitze auch machen“), nachgestellt in `tests/hitze-rest.js`:** Die Lücke bestand –
 in der Restmischung hob das Auffüllen aufs Zielgewicht den Hitze-Abzug wieder auf, „abladen bis“ ohne Rest zeigte das volle
