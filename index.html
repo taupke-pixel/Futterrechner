@@ -5124,70 +5124,54 @@ function zusammenKarteHtml(){
     </div>
     <div class="cat-body">
       <div>${n1}: <input type="number" class="zusammen-anz1" value="${data.kuehe.anz}" style="width:70px" oninput="data.kuehe.anz=num(this.value);save()" onblur="buildCalc()"> Tiere${hm ? zusammenHmTiere(hm.g1,"kuehe") : ""}</div>
-      ${zusammenZielFeld(1, p)}
       <div style="margin-top:4px">${n2}: <input type="number" class="zusammen-anz2" value="${data.kuehe2.anz}" style="width:70px" oninput="data.kuehe2.anz=num(this.value);save()" onblur="buildCalc()"> Tiere${hm ? zusammenHmTiere(hm.g2,"kuehe2") : ""}</div>
-      ${zusammenZielFeld(2, p)}
       ${hm ? fmVorschlagRestHtml(hm.g1,"kuehe",n1)+fmVorschlagRestHtml(hm.g2,"kuehe2",n2) : ""}
       ${hm && (!hm.g1 || !hm.g2) ? `<div class="zusammen-hm-hinweis" style="font-size:12px;color:#b36b00;margin-top:4px">Für die Tierzahlen aus dem Herdenmanager im Reiter „Fressmenge“ je eine Futtergruppe mit Mischung „${n1}“ und „${n2}“ anlegen.</div>` : ""}
       ${anteil}${warnung}
       <table><tr><th>Futter</th><th>kg</th><th>Summe</th><th>Zeit</th></tr>${zeilen||"<tr><td colspan=4>–</td></tr>"}</table>
       <div class="zusammen-abladen" style="cursor:pointer" onclick="zusammenAbladenOeffnen()">${ablade1}${info}</div>
+      ${zusammenGruppeLeiste(1, p.plan1, "")}
       ${zug ? `<div style="font-weight:bold;margin-top:8px">${p.echt!==null&&p.echt<p.geplant?"Nachladen und dazumischen":"Dazumischen"} für ${einStall(hm && hm.g2, n2)}</div>
       <table>${zug}</table>` : ""}
       <div class="zusammen-rest" style="cursor:pointer" onclick="zusammenAbladenOeffnen()">${ablade2}</div>
-      <div class="total">
-        <span id="total-zusammen" data-val="${gesamt.toFixed(1)}" onclick="zusammenGesamtBearbeiten()">Gesamt: ${gesamt.toFixed(1)} kg</span>
-        <button class="kilo-btn ${kiloMode.zusammen?'active':''}" onclick="toggleKilo('zusammen')">kilo</button>
-        <button class="save-btn ${gespeichert?'saved':''}" ${gespeichert?'disabled':''} onclick="zusammenSpeichern()">${gespeichert?'Gespeichert':'Speichern'}</button>
-      </div>
+      ${zusammenGruppeLeiste(2, lauf2, `<button class="save-btn ${gespeichert?'saved':''}" ${gespeichert?'disabled':''} onclick="zusammenSpeichern()">${gespeichert?'Gespeichert':'Speichern'}</button>`)}
     </div>
   </div>`;
 }
 // Im Rechner: statt der beiden Karten die gemeinsame Karte (an der Stelle der Kühe-Karte)
-// Zielgewicht auch in der gemeinsamen Karte (wie „kilo“ in den anderen Karten): beide Tierzahlen im gleichen Verhältnis
-function zusammenGesamtBearbeiten(){
-  if(!kiloMode.zusammen) return;
-  const s=document.getElementById("total-zusammen"); if(!s || s.querySelector("input")) return;
+// Gesamt-Kilo je Gruppe (Wunsch Fritz 29.11.): nach dem Teil von Gruppe 1 und nach dem Teil von Gruppe 2 je eine Leiste wie die
+// Gesamt-Leiste der Einzelkarten. „kilo“ + Gesamt antippen → Gesamtgewicht dieser Gruppe eingeben; nur ihre Tierzahl wird daraus
+// berechnet (Gesamtgewicht ÷ kg je Tier, auf 0,1 Tiere gerundet), die andere Gruppe bleibt; Tabelle und Abladen rechnen neu.
+// Gruppe 1 = was Stall 1 bekommt (plan1), Gruppe 2 = was Gruppe 2 bekommt (wie geplant abgeladen: plan2Gewollt).
+function zusammenGruppeLeiste(nr, kg, extra){
+  const k="zusammen"+nr;
+  return `<div class="total zusammen-total${nr}">
+        <span id="total-${k}" data-val="${kg.toFixed(1)}" onclick="zusammenGruppeBearbeiten(${nr})">Gesamt: ${kg.toFixed(1)} kg</span>
+        <button class="kilo-btn ${kiloMode[k]?'active':''}" onclick="toggleKilo('${k}')">kilo</button>
+        ${extra}
+      </div>`;
+}
+function zusammenGruppeBearbeiten(nr){
+  const k="zusammen"+nr;
+  if(!kiloMode[k]) return;
+  const s=document.getElementById("total-"+k); if(!s || s.querySelector("input")) return;
   const v=parseFloat(s.dataset.val)||0;
-  s.innerHTML=`<input class="inline-total-input" id="edit-zusammen" type="number" value="${v}" step="0.1"> kg`;
-  const input=document.getElementById("edit-zusammen");
+  s.innerHTML=`<input class="inline-total-input" id="edit-${k}" type="number" value="${v}" step="0.1"> kg`;
+  const input=document.getElementById("edit-"+k);
   input.focus();
-  input.onblur=()=>zusammenZielgewicht(num(input.value));
+  input.onblur=()=>zusammenZielGruppe(nr, input.value);
   input.onkeydown=e=>{ if(e.key==="Enter") input.blur(); };
 }
-// Zielgewicht je Gruppe (Wunsch Fritz 29.11., Vorlage 7e71ffb): Eingabe → nur die Tierzahl DIESER Gruppe wird daraus berechnet
-// (Zielgewicht ÷ kg je Tier dieser Gruppe, auf 0,1 Tiere gerundet), die andere Gruppe bleibt; Tabelle und Abladen rechnen neu.
-// Gruppe 1 = was Stall 1 bekommt (plan1), Gruppe 2 = was Gruppe 2 bekommt, wenn wie geplant abgeladen (plan2Gewollt).
-// Die Eingabe bleibt im Feld stehen, solange sie zur Tierzahl passt (nur auf diesem Gerät, wird nicht gespeichert).
-var zusammenZielMerk={};   // var: die Karte kann schon vor dieser Zeile gebaut werden
 function zusammenGruppenKg(p, nr){ return nr===1 ? p.plan1 : p.plan2Gewollt; }
 function zusammenKgJeTier(nr){
   const k = nr===1 ? "kuehe" : "kuehe2", alt=data[k].anz;
   data[k].anz=1; let kg=0; try{ kg=zusammenGruppenKg(zusammenPlan(), nr); } finally { data[k].anz=alt; }
   return kg;
 }
-function zusammenZielFeld(nr, p){
-  const ist=zusammenGruppenKg(p, nr), m=zusammenZielMerk[nr];
-  // passt die gemerkte Eingabe nicht mehr (Tierzahl von Hand geändert …), Feld wieder leer
-  if(typeof m==="number" && Math.abs(m-ist) > zusammenKgJeTier(nr)*0.05+0.5) delete zusammenZielMerk[nr];
-  const wert = typeof zusammenZielMerk[nr]==="number" ? zusammenZielMerk[nr] : "";
-  return `<div class="zusammen-ziel zusammen-ziel-gruppe${nr}" style="margin-top:4px;font-size:14px;color:#555">Zielgewicht (kg) <input type="number" class="zusammen-ziel${nr}" value="${wert}" placeholder="${Math.round(ist)}" style="width:90px" onchange="zusammenZielGruppe(${nr},this.value)"></div>`;
-}
 function zusammenZielGruppe(nr, wert){
-  const k = nr===1 ? "kuehe" : "kuehe2";
-  if(String(wert).trim()===""){ delete zusammenZielMerk[nr]; buildCalc(); return; }
-  const kg=num(wert), jeTier=zusammenKgJeTier(nr);
-  if(!(kg>0) || !(jeTier>0)){ delete zusammenZielMerk[nr]; buildCalc(); return; }
+  const k = nr===1 ? "kuehe" : "kuehe2", kg=num(wert), jeTier=zusammenKgJeTier(nr);
+  if(String(wert).trim()==="" || !(kg>0) || !(jeTier>0)){ buildCalc(); return; }
   data[k].anz=Math.round(kg/jeTier*10)/10;
-  zusammenZielMerk[nr]=kg;
-  save(); buildCalc();
-}
-function zusammenZielgewicht(kg){
-  const alt=zusammenPlan(), gesamt=alt.grund.reduce((s,g)=>s+g.kg,0)+alt.zugabe.reduce((s,z)=>s+z.kg,0);
-  if(!(kg>0) || !(gesamt>0)){ buildCalc(); return; }
-  const f=kg/gesamt;
-  data.kuehe.anz=Math.round(num(data.kuehe.anz)*f*10)/10;
-  data.kuehe2.anz=Math.round(num(data.kuehe2.anz)*f*10)/10;
   save(); buildCalc();
 }
 function zusammenKarteEinbauen(){

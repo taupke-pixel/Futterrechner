@@ -100,24 +100,39 @@ async function main() {
       assert((await page.textContent(".zusammen-karte .save-btn")).includes("Gespeichert"));
     });
 
-    await pruefe("Zielgewicht je Gruppe (Wunsch Fritz 29.11.): Gruppe 1 ändert nur Tiere Gruppe 1, Gruppe 2 nur Gruppe 2; Abladen, History und Lager passen; „kilo“-Gesamt bleibt", async () => {
+    await pruefe("Gesamt-Kilo je Gruppe (Wunsch Fritz 29.11.): Leiste nach Gruppe 1 und nach Gruppe 2; „kilo“ Gruppe 1 ändert nur Tiere Gruppe 1, Gruppe 2 nur Gruppe 2; Abladen, History und Lager passen; keine gemeinsame kilo-Eingabe mehr", async () => {
       await heuteLeeren();
-      await page.evaluate(() => { showTab("calc"); buildCalc(); });
-      assert.strictEqual(await sichtbar(".zusammen-ziel1"), 1); assert.strictEqual(await sichtbar(".zusammen-ziel2"), 1);
-      assert.strictEqual(await page.inputValue(".zusammen-ziel1"), "", "startet leer");
-      assert.strictEqual(await page.getAttribute(".zusammen-ziel1", "placeholder"), String(Math.round(PLAN1)));
-      assert.strictEqual(await page.getAttribute(".zusammen-ziel2", "placeholder"), String(Math.round(S2 * (PRO1 + MLF))));
-      // Gruppe 1: 2207 kg → 2207 ÷ 49,7 = 44,4 Tiere, Gruppe 2 bleibt 47
-      await page.fill(".zusammen-ziel1", "2207"); await page.dispatchEvent(".zusammen-ziel1", "change");
-      let r = await page.evaluate(() => ({ a: data.kuehe.anz, b: data.kuehe2.anz, abl: document.querySelector(".zusammen-abladen").textContent, rest: document.querySelector(".zusammen-rest").textContent, f1: document.querySelector(".zusammen-ziel1").value }));
-      assert.deepStrictEqual([r.a, r.b, r.f1], [44.4, S2, "2207"], JSON.stringify(r));
+      // heutige Einträge auch in der Cloud löschen – sonst holt der Abgleich sie nach dem nächsten save() zurück
+      await page.evaluate(async () => { saveHistoryStorage(); await cloudSyncFertig(); kiloMode.zusammen1 = false; kiloMode.zusammen2 = false; showTab("calc"); buildCalc(); });
+      assert.strictEqual(await sichtbar(".zusammen-karte .zusammen-total1"), 1); assert.strictEqual(await sichtbar(".zusammen-karte .zusammen-total2"), 1);
+      assert.strictEqual(await page.locator(".zusammen-karte .total").count(), 2, "nur die beiden Gruppen-Leisten");
+      assert.strictEqual(await page.locator("#total-zusammen, .zusammen-ziel1, .zusammen-ziel2").count(), 0, "alte Eingaben weg");
+      // Reihenfolge: Leiste 1 direkt nach „abladen bis“, Leiste 2 nach dem Rest von Gruppe 2, Speichern in Leiste 2
+      const folge = await page.evaluate(() => [...document.querySelectorAll(".zusammen-karte .cat-body > *")].map(e => e.className.split(" ").find(c => /^zusammen-(abladen|rest|total1|total2)$/.test(c))).filter(Boolean));
+      assert.deepStrictEqual(folge, ["zusammen-abladen", "zusammen-total1", "zusammen-rest", "zusammen-total2"]);
+      assert.strictEqual(await page.locator(".zusammen-total2 .save-btn").count(), 1);
+      assert.strictEqual(await page.textContent("#total-zusammen1"), `Gesamt: ${PLAN1.toFixed(1)} kg`);
+      assert.strictEqual(await page.textContent("#total-zusammen2"), `Gesamt: ${(S2 * (PRO1 + MLF)).toFixed(1)} kg`);
+      // ohne „kilo“ passiert beim Antippen nichts
+      await page.click("#total-zusammen1"); assert.strictEqual(await page.locator("#edit-zusammen1").count(), 0);
+      // Gruppe 1: kilo, 2207 kg → 2207 ÷ 49,7 = 44,4 Tiere, Gruppe 2 bleibt 47
+      await page.click(".zusammen-total1 .kilo-btn"); await page.click("#total-zusammen1");
+      await page.fill("#edit-zusammen1", "2207"); await page.press("#edit-zusammen1", "Enter");
+      let r = await page.evaluate(() => ({ a: data.kuehe.anz, b: data.kuehe2.anz, abl: document.querySelector(".zusammen-abladen").textContent, g1: document.getElementById("total-zusammen1").textContent }));
+      assert.deepStrictEqual([r.a, r.b], [44.4, S2], JSON.stringify(r));
       assert(r.abl.includes(`abladen bis ${PLAN_REST.toFixed(0)} kg`) && r.abl.includes(`(${(44.4 * PRO1).toFixed(0)} kg`), r.abl);
-      // Gruppe 2: 2000 kg → 2000 ÷ 53,7 = 37,2 Tiere, Gruppe 1 bleibt 44,4
-      await page.fill(".zusammen-ziel2", "2000"); await page.dispatchEvent(".zusammen-ziel2", "change");
-      r = await page.evaluate(() => ({ a: data.kuehe.anz, b: data.kuehe2.anz, abl: document.querySelector(".zusammen-abladen").textContent, rest: document.querySelector(".zusammen-rest").textContent, f1: document.querySelector(".zusammen-ziel1").value, f2: document.querySelector(".zusammen-ziel2").value }));
-      assert.deepStrictEqual([r.a, r.b, r.f1, r.f2], [44.4, 37.2, "2207", "2000"], JSON.stringify(r));
+      assert.strictEqual(r.g1, `Gesamt: ${(44.4 * PRO1).toFixed(1)} kg`);
+      // Gruppe 2: kilo, 2000 kg → 2000 ÷ 53,7 = 37,2 Tiere, Gruppe 1 bleibt 44,4
+      await page.click(".zusammen-total2 .kilo-btn"); await page.click("#total-zusammen2");
+      await page.fill("#edit-zusammen2", "2000"); await page.press("#edit-zusammen2", "Enter");
+      r = await page.evaluate(() => ({ a: data.kuehe.anz, b: data.kuehe2.anz, abl: document.querySelector(".zusammen-abladen").textContent, rest: document.querySelector(".zusammen-rest").textContent, g2: document.getElementById("total-zusammen2").textContent }));
+      assert.deepStrictEqual([r.a, r.b], [44.4, 37.2], JSON.stringify(r));
       assert(r.abl.includes(`abladen bis ${(37.2 * PRO1).toFixed(0)} kg`) && r.abl.includes(`(${(44.4 * PRO1).toFixed(0)} kg`), r.abl);
       assert(r.rest.includes(`${(37.2 * (PRO1 + MLF)).toFixed(0)} kg`), r.rest);
+      assert.strictEqual(r.g2, `Gesamt: ${(37.2 * (PRO1 + MLF)).toFixed(1)} kg`);
+      // leere oder ungültige Eingabe ändert nichts
+      await page.click("#total-zusammen2"); await page.fill("#edit-zusammen2", ""); await page.press("#edit-zusammen2", "Enter");
+      assert.strictEqual(await page.evaluate(() => data.kuehe2.anz), 37.2);
       // Speichern: History und Lager mit den neuen Tierzahlen
       const lager = await page.evaluate(() => ({ agf: lagerData.agf.bestand, mlf: lagerData.mlf.bestand }));
       await page.click(".zusammen-karte .save-btn");
@@ -127,15 +142,9 @@ async function main() {
       const nach = await page.evaluate(() => ({ agf: lagerData.agf.bestand, mlf: lagerData.mlf.bestand }));
       assert(Math.abs((lager.agf - nach.agf) - 3.5 * (44.4 + 37.2)) < 1e-6, "Lager AGF");
       assert(Math.abs((lager.mlf - nach.mlf) - MLF * 37.2) < 1e-6, "Lager MLF");
-      // Tierzahl von Hand geändert → Feld wieder leer; leeres Feld ändert nichts
-      await page.evaluate(() => { data.kuehe.anz = 40; buildCalc(); });
-      assert.strictEqual(await page.inputValue(".zusammen-ziel1"), "");
-      await page.fill(".zusammen-ziel2", ""); await page.dispatchEvent(".zusammen-ziel2", "change");
-      assert.strictEqual(await page.evaluate(() => data.kuehe2.anz), 37.2);
-      assert.strictEqual(await page.locator(".zusammen-karte .kilo-btn").count(), 1, "kilo bleibt");
       await page.evaluate(l => { lagerData.agf.bestand = l.agf; lagerData.mlf.bestand = l.mlf; saveLagerStorage(); }, lager);
       await heuteLeeren();
-      await page.evaluate(([a, b]) => { data.kuehe.anz = a; data.kuehe2.anz = b; zusammenZielMerk = {}; save(); saveHistoryStorage(); buildCalc(); }, [S1, S2]);
+      await page.evaluate(([a, b]) => { data.kuehe.anz = a; data.kuehe2.anz = b; kiloMode.zusammen1 = false; kiloMode.zusammen2 = false; save(); saveHistoryStorage(); buildCalc(); }, [S1, S2]);
     });
 
     const R = 2000, fk = (G - R) / PLAN1;      // Stall 1 hat (G − 2000) statt PLAN1 bekommen
@@ -309,17 +318,9 @@ async function main() {
       assert.strictEqual(await page.locator(".zusammen-wie-kuehe").count(), 0, "graue Zeilen bei eigener Mischung");
     });
 
-    await pruefe("Gemeinsame Karte: „kilo“ + Gesamt antippen → Zielgewicht, beide Tierzahlen im gleichen Verhältnis", async () => {
+    await pruefe("Einzelkarten (Bullen, Trockensteher) bei „zusammen“: „kilo“ + Gesamt wie in der normalen App (die gemeinsame kilo-Eingabe für beide Gruppen gibt es nicht mehr, Wunsch Fritz 29.11.)", async () => {
       const alt = await page.evaluate(() => [data.kuehe.anz, data.kuehe2.anz, globalCfg.kuehe2Modus]);
-      await page.evaluate(() => { kuehe2ModusSetzen("zusammen"); data.kuehe.anz = 40; data.kuehe2.anz = 60; kiloMode.zusammen = false; showTab("calc"); buildCalc(); });
-      const vor = await page.evaluate(() => parseFloat(document.getElementById("total-zusammen").dataset.val));
-      await page.click(".zusammen-karte .kilo-btn");
-      await page.click("#total-zusammen");
-      await page.fill("#edit-zusammen", String(Math.round(vor * 1.1)));
-      await page.press("#edit-zusammen", "Enter");
-      const r = await page.evaluate(() => ({ a: data.kuehe.anz, b: data.kuehe2.anz, g: parseFloat(document.getElementById("total-zusammen").dataset.val) }));
-      assert(Math.abs(r.a / r.b - 40 / 60) < 0.01, JSON.stringify(r));
-      assert(Math.abs(r.g - vor * 1.1) < vor * 0.01, JSON.stringify(r) + " vor " + vor);
+      await page.evaluate(() => { kuehe2ModusSetzen("zusammen"); data.kuehe.anz = 40; data.kuehe2.anz = 60; showTab("calc"); buildCalc(); });
       // Einzelkarten (Bullen, Trockensteher): kilo + Gesamt wie in der normalen App
       for (const k of ["bullen", "trocken"]) {
         const altK = await page.evaluate(k => JSON.stringify(data[k]), k);
@@ -328,7 +329,7 @@ async function main() {
         assert.strictEqual(await page.evaluate(k => data[k].anz, k), 15, k);
         await page.evaluate(([k, a]) => { kiloMode[k] = false; data[k] = JSON.parse(a); save(); buildCalc(); }, [k, altK]);
       }
-      await page.evaluate(a => { kiloMode.zusammen = false; data.kuehe.anz = a[0]; data.kuehe2.anz = a[1]; kuehe2ModusSetzen(a[2]); save(); }, alt);
+      await page.evaluate(a => { data.kuehe.anz = a[0]; data.kuehe2.anz = a[1]; kuehe2ModusSetzen(a[2]); save(); }, alt);
     });
 
     await pruefe("Wasser steht bei Gruppe 2 immer zuletzt – auch wenn Kühe ein Futter haben, das Gruppe 2 fehlt, und anders abgeladen wurde", async () => {
