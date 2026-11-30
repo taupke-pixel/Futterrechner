@@ -4896,7 +4896,23 @@ showTab = function(t){
    3. für Gruppe 2 dazumischen, 4. Rest an Gruppe 2. Gespeichert wird wie bisher je Gruppe (zwei Einträge).
    Grundmischung = Kühe-Ration; Gruppe 2 bekommt davon den größten Anteil, der in ihre Ration passt, der Rest ist Zugabe. */
 function kuehe2Zusammen(){ return globalCfg.kuehe2Modus==="zusammen"; }
-function zusammenPlan(){
+// Getrennt speichern (Wunsch Fritz 30.11.): Stall 1 wird zuerst gespeichert, Gruppe 2 später mit eigener Uhrzeit.
+// Beim Speichern von Stall 1 wird der ganze Plan eingefroren (data.kuehe2.zusPlan, geht mit save() in die Cloud):
+// Der Wagen ist dann schon gemischt – bis Gruppe 2 gespeichert ist, bleibt ihr Teil genau so (Mengen, „abladen bis“,
+// „anders abgeladen“), auch nach Neuladen und auf dem zweiten Gerät. Gilt nur heute und nur, solange der Eintrag
+// von Stall 1 in der History steht (gelöscht → wieder normal rechnen).
+function zusammenPlanFest(){
+  const z=data.kuehe2 && data.kuehe2.zusPlan;
+  if(!z || !z.p || z.tag!==getToday() || !historyData.some(e=>e.id===z.id1 && e.kategorie==="kuehe" && e.datum===getToday())) return null;
+  const p=JSON.parse(JSON.stringify(z.p));
+  // Futter der Grundmischung wieder mit den Feldern der Kühe-Karte verbinden (für die Regen-Waage-Zeilen)
+  const gleich=(a,b)=>(a.type||b.type) ? a.type===b.type : a.name===b.name;
+  p.grund.forEach(g=>{ const x=data.kuehe.items.find(i=>i.kg>0 && gleich(i,g.it)); if(x) g.it=x; });
+  p.fest=true; p.festZeit=z.zeit;
+  return p;
+}
+function zusammenPlan(){ return zusammenPlanFest() || zusammenPlanRechnen(); }
+function zusammenPlanRechnen(){
   const gleich=(a,b)=>(a.type||b.type) ? a.type===b.type : a.name===b.name;
   // Gruppe 2 hat ihre komplette Ration je Kuh (Wunsch Fritz 26.11.): dasselbe Futter zweimal → Mengen zusammenzählen
   const k1=data.kuehe.items.filter(i=>i.kg>0), k2=[];
@@ -4958,7 +4974,12 @@ function futterNameMerken(cat, i, neu){
   const gibt=n=>n===neu || RESTMISCHUNG_ZIELE.some(c=>data[c] && data[c].items.some(x=>x!==it && !x.type && x.name===n));
   Object.keys(m).forEach(n=>{ if(!gibt(n) || (m[n].tag!==tag(0) && m[n].tag!==tag(1))) delete m[n]; });
 }
-function zusammenVoll(an){ data.kuehe2.zusVoll = an ? true : null; save(); buildCalc(); }
+function zusammenFestHinweis(){
+  if(!zusammenPlanFest()) return false;
+  alert(`${globalCfg.kueheName} ist heute schon gespeichert – der Plan für ${globalCfg.kuehe2Name} bleibt so, wie er beim Speichern war.\n\nZum Ändern den Eintrag „${globalCfg.kueheName}“ von heute in der History löschen und neu speichern.`);
+  return true;
+}
+function zusammenVoll(an){ if(zusammenFestHinweis()) return; data.kuehe2.zusVoll = an ? true : null; save(); buildCalc(); }
 function zusammenZeit(it, kg){
   if(it.type==="agf") return `<span class="agf">${fmt(kg/globalCfg.agfKg)}</span>`;
   if(it.type==="mlf") return `<span class="mlf">${fmt(kg/globalCfg.mlfKg)}</span>`;
@@ -4967,6 +4988,7 @@ function zusammenZeit(it, kg){
 }
 // „Anders abgeladen?“: was zeigt die Waage nach dem Abladen in Stall 1? (leer = wieder wie geplant)
 function zusammenRestEingeben(){
+  if(zusammenFestHinweis()) return;
   const p=zusammenPlan();
   const a=prompt(`Was zeigt die Waage nach dem Abladen bei ${globalCfg.kueheName}? (kg)\nGeplant: ${p.geplant.toFixed(0)} kg – leer lassen = wie geplant`, p.echt!==null ? String(Math.round(p.echt)) : "");
   if(a===null) return;
@@ -5028,9 +5050,40 @@ function zusammenEinstellungen(){
   const modus=document.getElementById("kuehe2-modus"); if(!modus) return;
   modus.insertAdjacentHTML("beforeend", `<div class="zusammen-hinweis" style="font-size:13px;color:#666;margin-top:4px">Hier die <b>komplette Ration je Kuh</b> für „${globalCfg.kuehe2Name}“ eintragen – auch die Futter der Grundmischung, gern in anderer Menge. Der Rechner ermittelt, wie viel Grundmischung von „${globalCfg.kueheName}“ passt und was dazugemischt wird.</div>`);
 }
-function zusammenSpeichern(){
+// nr = 1: nur Stall 1 (Kühe), friert den Plan ein · nr = 2: nur Gruppe 2 (erst nach Stall 1, außer Stall 1 hat 0 Tiere)
+// ohne nr: beide auf einmal wie früher. Mengen, Lager und „mehr“ sind in allen Fällen genau gleich, nur die Uhrzeit je Gruppe.
+function zusammenSpeichern(nr){
+  if(nr===1 || nr===2){
+    const cat = nr===1 ? "kuehe" : "kuehe2";
+    if(alreadySavedToday(cat)){ alert("Heute bereits gespeichert"); return; }
+    const p=zusammenPlan(), zeit=new Date().toISOString();
+    if(nr===2 && !alreadySavedToday("kuehe") && p.s1>0){ alert(`Erst Stall 1 speichern\n\n(Knopf „Speichern“ unter „${globalCfg.kueheName}“, nach dem Abladen)`); return; }
+    const {e1, e2}=zusammenEintraege(p, zeit, nr);
+    const e = nr===1 ? e1 : e2;
+    historyData.unshift(e);
+    if(nr===1) data.kuehe2.zusPlan={ tag:getToday(), id1:e.id, zeit, p:JSON.parse(JSON.stringify(p)) };
+    if(alreadySavedToday("kuehe") && alreadySavedToday("kuehe2")){ data.kuehe2.zusRest=null; data.kuehe2.zusRestTag=null; data.kuehe2.zusAnpassen=null; }
+    save();
+    saveHistoryStorage();
+    saveLagerStorage();
+    buildCalc();
+    buildHistory();
+    return;
+  }
   if(alreadySavedToday("kuehe") || alreadySavedToday("kuehe2")){ alert("Heute bereits gespeichert"); return; }
-  const p=zusammenPlan(), zeit=new Date().toISOString(), anteil1 = p.G>0 ? (p.G-p.rest2)/p.G : 0;
+  const p=zusammenPlan(), zeit=new Date().toISOString();
+  const {e1, e2}=zusammenEintraege(p, zeit);
+  historyData.unshift(e2); historyData.unshift(e1);
+  data.kuehe2.zusRest=null; data.kuehe2.zusRestTag=null; data.kuehe2.zusAnpassen=null;
+  save();
+  saveHistoryStorage();
+  saveLagerStorage();
+  buildCalc();
+  buildHistory();
+}
+// Einträge (und Lagerabzug) für Stall 1 und/oder Gruppe 2 aus einem Plan – nur = 1 bzw. 2: nur diese Gruppe
+function zusammenEintraege(p, zeit, nur){
+  const anteil1 = p.G>0 ? (p.G-p.rest2)/p.G : 0;
   const eintrag=(cat, tiere, liste)=>{
     const e={ id:Date.now()+Math.random().toString(36).substr(2,5), datum:getToday(), kategorie:cat, tiere, gesamt:0, agf:0, mlf:0, futter:[], zeit };
     liste.forEach(({it,kg})=>{
@@ -5043,23 +5096,17 @@ function zusammenSpeichern(){
     });
     return e;
   };
-  const e1=eintrag("kuehe", p.s1, p.grund.map(g=>({ it:g.it, kg:g.kg*anteil1 })));
-  const e2=eintrag("kuehe2", p.s2, p.zeilen2.map(z=>({ it:z.it, kg:z.ist+Math.max(0,z.diff) })));
+  const e1 = nur===2 ? null : eintrag("kuehe", p.s1, p.grund.map(g=>({ it:g.it, kg:g.kg*anteil1 })));
+  const e2 = nur===1 ? null : eintrag("kuehe2", p.s2, p.zeilen2.map(z=>({ it:z.it, kg:z.ist+Math.max(0,z.diff) })));
   // Mehr als geplant gefüttert (verladen): merken, damit die Reste-Auswertung den höheren Rest nicht als „zu viel übrig“ zählt
   if(p.echt!==null){
     const tol=fmWert("waageToleranz");
-    if(e1.gesamt-p.plan1>tol) e1.mehr=e1.gesamt-p.plan1;
+    if(e1 && e1.gesamt-p.plan1>tol) e1.mehr=e1.gesamt-p.plan1;
     // „Volle Grundmischung“: die gewollte Mehrmenge ist kein „verladen“ (Fritz 29.11.)
     const plan2 = p.voll ? p.plan2Gewollt : p.plan2;
-    if(e2.gesamt-plan2>tol) e2.mehr=e2.gesamt-plan2;
+    if(e2 && e2.gesamt-plan2>tol) e2.mehr=e2.gesamt-plan2;
   }
-  historyData.unshift(e2); historyData.unshift(e1);
-  data.kuehe2.zusRest=null; data.kuehe2.zusRestTag=null; data.kuehe2.zusAnpassen=null;
-  save();
-  saveHistoryStorage();
-  saveLagerStorage();
-  buildCalc();
-  buildHistory();
+  return { e1, e2 };
 }
 // Mit Fressmenge + Herdenmanager: Tierzahl je Gruppe und Abladen je Stall (Reihenfolge wie in der Futtergruppe)
 function zusammenHm(){
@@ -5085,7 +5132,11 @@ function zusammenKarteHtml(){
   let lauf2=p.rest2;
   const zug=p.zugabe.map(({it,kg})=>{ lauf2+=kg; return `<tr><td>${futterName(it)}</td><td>${kg.toFixed(1)}</td><td>${lauf2.toFixed(1)}</td><td>${zusammenZeit(it,kg)}</td></tr>`; }).join("")
     + p.zuViel.map(({it,kg})=>p.voll && p.echt===null ? `<tr class="zusammen-mehr"><td>${futterName(it)}<div style="font-size:12px;font-weight:normal;color:#666">mehr als Ration (passt so)</div></td><td>+${(-kg).toFixed(1)}</td><td>-</td><td>-</td></tr>` : `<tr><td>${futterName(it)}</td><td class="minus">${kg.toFixed(1)}</td><td class="minus">schon zu viel</td><td>-</td></tr>`).join("");
-  const gesamt=lauf+p.zugabe.reduce((s,z)=>s+z.kg,0), gespeichert=alreadySavedToday("kuehe") || alreadySavedToday("kuehe2");
+  const gesamt=lauf+p.zugabe.reduce((s,z)=>s+z.kg,0), gespeichert1=alreadySavedToday("kuehe"), gespeichert2=alreadySavedToday("kuehe2");
+  // Stall 1 gespeichert → Plan eingefroren: Tierzahlen, Wahl, kilo und „anders abgeladen“ gesperrt (Fritz 30.11.)
+  const fest=!!p.fest, aus=fest ? " disabled" : "";
+  const knopf=(nr, g)=>`<button class="save-btn ${g?'saved':''}" ${g?'disabled':''} onclick="zusammenSpeichern(${nr})">${g?'Gespeichert':'Speichern'}</button>`;
+  const festInfo = fest ? `<div class="zusammen-fest" style="font-size:13px;color:#1b5e20;margin-top:4px">✔ ${n1} gespeichert${p.festZeit ? " um "+new Date(p.festZeit).toLocaleTimeString("de-DE",{hour:"2-digit",minute:"2-digit"}) : ""} – der Plan für ${n2} bleibt so.${gespeichert2 ? "" : " Ändern: Eintrag „"+n1+"“ in der History löschen."}</div>` : "";
   // grüne Zeilen wie „▼ Stall abladen bis … kg“ in den anderen Karten
   const gruen="background:#e8f5e9;color:#1b5e20;border-radius:6px;padding:6px 8px;margin-top:4px;font-weight:bold";
   const hm=zusammenHm(), st1=hm && zusammenStaelle(hm.g1, p.G-p.geplant), st2=hm && zusammenStaelle(hm.g2, lauf2);
@@ -5105,7 +5156,7 @@ function zusammenKarteHtml(){
     + (p.faktor2>1.005 ? `<div class="zusammen-faktor" style="font-size:13px;color:#1b5e20">Damit beide gleich lange reichen, bekommt ${n2} auch +${Math.round((p.faktor2-1)*100)} %.</div>` : "");
   // Anteil Grundmischung je Tier der Gruppe 2 (eigene Ration je Kuh, Wunsch Fritz 26.11.) + Warnung, wenn ein Grundmischungs-Futter fehlt
   // Wahl vor dem Laden (Wunsch Fritz 26.11.): „Genau nach Ration“ (Anteil < 100 %, mehr dazumischen) oder „Volle Grundmischung“ (kleine Unterschiede egal)
-  const wahlKnopf=(an, cls, text, fn)=>`<button class="${cls}" onclick="${fn}" style="flex:1;font-size:14px;padding:6px 4px;border-radius:8px;border:2px solid #2e7d4f;${an?"background:#2e7d4f;color:#fff;font-weight:bold":"background:#fff;color:#2e7d4f"}">${an?"✓ ":""}${text}</button>`;
+  const wahlKnopf=(an, cls, text, fn)=>`<button class="${cls}"${aus} onclick="${fn}" style="flex:1;font-size:14px;padding:6px 4px;border-radius:8px;border:2px solid #2e7d4f;${an?"background:#2e7d4f;color:#fff;font-weight:bold":"background:#fff;color:#2e7d4f"}">${an?"✓ ":""}${text}</button>`;
   const wahl = p.grund.length && p.fGenau>0 && p.fGenau<0.995 && !p.fehlt.length && p.engpass;
   const anteil = !p.grund.length ? "" : wahl
     ? `<div class="zusammen-anteil" style="font-size:13px;color:#555;margin-top:6px;background:#f3f8f4;border-radius:8px;padding:8px">
@@ -5123,18 +5174,18 @@ function zusammenKarteHtml(){
       ${n1} + ${n2}<span>${data.kuehe.collapsed?'▼':'▲'}</span>
     </div>
     <div class="cat-body">
-      <div>${n1}: <input type="number" class="zusammen-anz1" value="${data.kuehe.anz}" style="width:70px" oninput="data.kuehe.anz=num(this.value);save()" onblur="buildCalc()"> Tiere${hm ? zusammenHmTiere(hm.g1,"kuehe") : ""}</div>
-      <div style="margin-top:4px">${n2}: <input type="number" class="zusammen-anz2" value="${data.kuehe2.anz}" style="width:70px" oninput="data.kuehe2.anz=num(this.value);save()" onblur="buildCalc()"> Tiere${hm ? zusammenHmTiere(hm.g2,"kuehe2") : ""}</div>
-      ${hm ? fmVorschlagRestHtml(hm.g1,"kuehe",n1)+fmVorschlagRestHtml(hm.g2,"kuehe2",n2) : ""}
+      <div>${n1}: <input type="number" class="zusammen-anz1" value="${fest ? p.s1 : data.kuehe.anz}"${aus} style="width:70px" oninput="data.kuehe.anz=num(this.value);save()" onblur="buildCalc()"> Tiere${hm && !fest ? zusammenHmTiere(hm.g1,"kuehe") : ""}</div>
+      <div style="margin-top:4px">${n2}: <input type="number" class="zusammen-anz2" value="${fest ? p.s2 : data.kuehe2.anz}"${aus} style="width:70px" oninput="data.kuehe2.anz=num(this.value);save()" onblur="buildCalc()"> Tiere${hm && !fest ? zusammenHmTiere(hm.g2,"kuehe2") : ""}</div>
+      ${hm && !fest ? fmVorschlagRestHtml(hm.g1,"kuehe",n1)+fmVorschlagRestHtml(hm.g2,"kuehe2",n2) : ""}
       ${hm && (!hm.g1 || !hm.g2) ? `<div class="zusammen-hm-hinweis" style="font-size:12px;color:#b36b00;margin-top:4px">Für die Tierzahlen aus dem Herdenmanager im Reiter „Fressmenge“ je eine Futtergruppe mit Mischung „${n1}“ und „${n2}“ anlegen.</div>` : ""}
       ${anteil}${warnung}
       <table><tr><th>Futter</th><th>kg</th><th>Summe</th><th>Zeit</th></tr>${zeilen||"<tr><td colspan=4>–</td></tr>"}</table>
       <div class="zusammen-abladen" style="cursor:pointer" onclick="zusammenAbladenOeffnen()">${ablade1}${info}</div>
-      ${zusammenGruppeLeiste(1, p.plan1, "")}
+      ${zusammenGruppeLeiste(1, p.plan1, knopf(1, gespeichert1), fest)}${festInfo}
       ${zug ? `<div style="font-weight:bold;margin-top:8px">${p.echt!==null&&p.echt<p.geplant?"Nachladen und dazumischen":"Dazumischen"} für ${einStall(hm && hm.g2, n2)}</div>
       <table>${zug}</table>` : ""}
       <div class="zusammen-rest" style="cursor:pointer" onclick="zusammenAbladenOeffnen()">${ablade2}</div>
-      ${zusammenGruppeLeiste(2, lauf2, `<button class="save-btn ${gespeichert?'saved':''}" ${gespeichert?'disabled':''} onclick="zusammenSpeichern()">${gespeichert?'Gespeichert':'Speichern'}</button>`)}
+      ${zusammenGruppeLeiste(2, lauf2, knopf(2, gespeichert2), fest)}
     </div>
   </div>`;
 }
@@ -5143,17 +5194,17 @@ function zusammenKarteHtml(){
 // Gesamt-Leiste der Einzelkarten. „kilo“ + Gesamt antippen → Gesamtgewicht dieser Gruppe eingeben; nur ihre Tierzahl wird daraus
 // berechnet (Gesamtgewicht ÷ kg je Tier, auf 0,1 Tiere gerundet), die andere Gruppe bleibt; Tabelle und Abladen rechnen neu.
 // Gruppe 1 = was Stall 1 bekommt (plan1), Gruppe 2 = was Gruppe 2 bekommt (wie geplant abgeladen: plan2Gewollt).
-function zusammenGruppeLeiste(nr, kg, extra){
+function zusammenGruppeLeiste(nr, kg, extra, fest){
   const k="zusammen"+nr;
   return `<div class="total zusammen-total${nr}">
         <span id="total-${k}" data-val="${kg.toFixed(1)}" onclick="zusammenGruppeBearbeiten(${nr})">Gesamt: ${kg.toFixed(1)} kg</span>
-        <button class="kilo-btn ${kiloMode[k]?'active':''}" onclick="toggleKilo('${k}')">kilo</button>
+        <button class="kilo-btn ${kiloMode[k]&&!fest?'active':''}"${fest?" disabled":""} onclick="toggleKilo('${k}')">kilo</button>
         ${extra}
       </div>`;
 }
 function zusammenGruppeBearbeiten(nr){
   const k="zusammen"+nr;
-  if(!kiloMode[k]) return;
+  if(!kiloMode[k] || zusammenPlanFest()) return;
   const s=document.getElementById("total-"+k); if(!s || s.querySelector("input")) return;
   const v=parseFloat(s.dataset.val)||0;
   s.innerHTML=`<input class="inline-total-input" id="edit-${k}" type="number" value="${v}" step="0.1"> kg`;
@@ -7154,7 +7205,7 @@ function fmZeitstempel(vorher){
 const _saveHistoryVorZeit=saveHistory;
 saveHistory=function(cat){ const v=historyData[0]; _saveHistoryVorZeit(cat); fmZeitstempel(v); fmRegenEchteMengen(v); };
 const _zusammenSpeichernVorRegen=zusammenSpeichern;
-zusammenSpeichern=function(){ const v=historyData[0]; _zusammenSpeichernVorRegen(); fmRegenEchteMengen(v); };
+zusammenSpeichern=function(nr){ const v=historyData[0]; _zusammenSpeichernVorRegen(nr); fmRegenEchteMengen(v); };
 const _saveRestBullenVorZeit=saveRestBullenHistory;
 saveRestBullenHistory=function(){
   const v=historyData[0], reste=fmResteJetzt();
@@ -7404,6 +7455,7 @@ function fmStallVerschieben(gid, id, dir){
   if(fmAbladenArgs) fmAbladenOeffnen(...fmAbladenArgs);
 }
 function zusammenAbladenOeffnen(){
+  if(zusammenFestHinweis()) return;
   const hm=zusammenHm(), ids=hm ? [hm.g1, hm.g2].filter(Boolean).map(g=>g.id) : [];
   if(!ids.length){ zusammenRestEingeben(); return; }
   fmAbladenOeffnen(ids, true);

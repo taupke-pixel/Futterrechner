@@ -34,6 +34,8 @@ async function main() {
   await zugang.vorbereiten(context, page, "emulator");
   const sichtbar = sel => page.evaluate(s => [...document.querySelectorAll(s)].filter(e => e.offsetParent !== null).length, sel);
   const heuteLeeren = () => page.evaluate(() => { historyData = historyData.filter(h => h.datum !== getToday()); });
+  // Getrennt speichern (Fritz 30.11.): erst Stall 1, dann Gruppe 2
+  const beideSpeichern = async () => { await page.click(".zusammen-total1 .save-btn"); await page.click(".zusammen-total2 .save-btn"); };
   const eintraege = () => page.evaluate(() => historyData.filter(x => x.datum === getToday()).map(x => ({ k: x.kategorie, t: x.tiere, g: x.gesamt, agf: x.agf, mlf: x.mlf, zeit: x.zeit, mehr: x.mehr })));
 
   try {
@@ -89,15 +91,16 @@ async function main() {
 
     await pruefe("Speichern (normal): je Gruppe ein Eintrag mit den geplanten Mengen, Zeitstempel, Lager wie bisher", async () => {
       const lager = await page.evaluate(() => ({ agf: lagerData.agf.bestand, mlf: lagerData.mlf.bestand }));
-      await page.click(".zusammen-karte .save-btn");
+      await beideSpeichern();
       const e = await eintraege(), e1 = e.find(x => x.k === "kuehe"), e2 = e.find(x => x.k === "kuehe2");
       assert(Math.abs(e1.g - PLAN1) < 1e-6 && e1.t === S1, JSON.stringify(e1));
       assert(Math.abs(e2.g - S2 * (PRO1 + MLF)) < 1e-6 && e2.t === S2, JSON.stringify(e2));
-      assert(e1.zeit && e1.zeit === e2.zeit, "Zeitstempel");
+      assert(e1.zeit && e2.zeit && e1.zeit <= e2.zeit, "Zeitstempel je Gruppe");
       const nach = await page.evaluate(() => ({ agf: lagerData.agf.bestand, mlf: lagerData.mlf.bestand }));
       assert(Math.abs((lager.agf - nach.agf) - 3.5 * (S1 + S2)) < 1e-6, "Lager AGF");
       assert(Math.abs((lager.mlf - nach.mlf) - MLF * S2) < 1e-6, "Lager MLF");
-      assert((await page.textContent(".zusammen-karte .save-btn")).includes("Gespeichert"));
+      assert((await page.textContent(".zusammen-total1 .save-btn")).includes("Gespeichert"));
+      assert((await page.textContent(".zusammen-total2 .save-btn")).includes("Gespeichert"));
     });
 
     await pruefe("Gesamt-Kilo je Gruppe (Wunsch Fritz 29.11.): Leiste nach Gruppe 1 und nach Gruppe 2; „kilo“ Gruppe 1 ändert nur Tiere Gruppe 1, Gruppe 2 nur Gruppe 2; Abladen, History und Lager passen; keine gemeinsame kilo-Eingabe mehr", async () => {
@@ -111,6 +114,7 @@ async function main() {
       const folge = await page.evaluate(() => [...document.querySelectorAll(".zusammen-karte .cat-body > *")].map(e => e.className.split(" ").find(c => /^zusammen-(abladen|rest|total1|total2)$/.test(c))).filter(Boolean));
       assert.deepStrictEqual(folge, ["zusammen-abladen", "zusammen-total1", "zusammen-rest", "zusammen-total2"]);
       assert.strictEqual(await page.locator(".zusammen-total2 .save-btn").count(), 1);
+      assert.strictEqual(await page.locator(".zusammen-total1 .save-btn").count(), 1, "eigener Speichern-Knopf für Stall 1");
       assert.strictEqual(await page.textContent("#total-zusammen1"), `Gesamt: ${PLAN1.toFixed(1)} kg`);
       assert.strictEqual(await page.textContent("#total-zusammen2"), `Gesamt: ${(S2 * (PRO1 + MLF)).toFixed(1)} kg`);
       // ohne „kilo“ passiert beim Antippen nichts
@@ -135,7 +139,7 @@ async function main() {
       assert.strictEqual(await page.evaluate(() => data.kuehe2.anz), 37.2);
       // Speichern: History und Lager mit den neuen Tierzahlen
       const lager = await page.evaluate(() => ({ agf: lagerData.agf.bestand, mlf: lagerData.mlf.bestand }));
-      await page.click(".zusammen-karte .save-btn");
+      await beideSpeichern();
       const e = await eintraege(), e1 = e.find(x => x.k === "kuehe"), e2 = e.find(x => x.k === "kuehe2");
       assert(Math.abs(e1.g - 44.4 * PRO1) < 1e-6 && e1.t === 44.4, JSON.stringify(e1));
       assert(Math.abs(e2.g - 37.2 * (PRO1 + MLF)) < 1e-6 && e2.t === 37.2, JSON.stringify(e2));
@@ -157,7 +161,7 @@ async function main() {
       assert(t.includes("Nachladen und dazumischen für Kühe Gruppe 2"), t);
       assert(t.includes("Maissilage\t" + (29 * S2 * fk - R * 29 / PRO1).toFixed(1)), t);
       const lager = await page.evaluate(() => ({ agf: lagerData.agf.bestand, mlf: lagerData.mlf.bestand }));
-      await page.click(".zusammen-karte .save-btn");
+      await beideSpeichern();
       const e = await eintraege(), e1 = e.find(x => x.k === "kuehe"), e2 = e.find(x => x.k === "kuehe2");
       assert(Math.abs(e1.g - (G - R)) < 1e-6, "Kühe " + e1.g);
       assert(Math.abs(e2.g - S2 * (PRO1 + MLF) * fk) < 1e-6, "Gruppe 2 " + e2.g);
@@ -174,7 +178,7 @@ async function main() {
       await page.evaluate(r => { data.kuehe2.zusRest = r; data.kuehe2.zusRestTag = getToday(); data.kuehe2.zusAnpassen = false; save(); buildCalc(); }, R);
       const t = await page.locator(".zusammen-karte").innerText();
       assert(t.includes(`Kühe Gruppe 2 wird normal gefüttert – die ${(G - R - PLAN1).toFixed(0)} kg mehr rechnet die Auswertung beim Rest mit.`), t);
-      await page.click(".zusammen-karte .save-btn");
+      await beideSpeichern();
       const e = await eintraege(), e1 = e.find(x => x.k === "kuehe"), e2 = e.find(x => x.k === "kuehe2");
       assert(Math.abs(e1.mehr - (G - R - PLAN1)) < 1e-6, "mehr " + e1.mehr);
       assert(Math.abs(e2.g - S2 * (PRO1 + MLF)) < 1e-6, "Gruppe 2 " + e2.g);
@@ -185,10 +189,106 @@ async function main() {
       await heuteLeeren();
       await page.evaluate(() => { data.kuehe2.zusRest = 3000; data.kuehe2.zusRestTag = getToday(); data.kuehe2.zusAnpassen = null; buildCalc(); });
       assert((await page.locator(".zusammen-karte").innerText()).includes("schon zu viel"));
-      await page.click(".zusammen-karte .save-btn");
+      await beideSpeichern();
       const e = await eintraege();
       assert(Math.abs(e.find(x => x.k === "kuehe").g - (G - 3000)) < 1e-6);
       assert(Math.abs(e.find(x => x.k === "kuehe2").g - (3000 + MLF * S2)) < 1e-6);
+    });
+
+    // Teil von Gruppe 2 in der Karte (abladen bis, Waage-Info, Dazumischen, Rest, Gesamt Gruppe 2) – ohne Knöpfe
+    const teil2 = p => p.evaluate(() => {
+      const k = document.querySelector(".zusammen-karte"), t = s => (k.querySelector(s) || {}).innerText || "";
+      return { abl: t(".zusammen-abladen"), zug: (k.querySelectorAll("table")[1] || {}).innerText || "", rest: t(".zusammen-rest"), g2: t("#total-zusammen2"), g1: t("#total-zusammen1") };
+    });
+    await pruefe(`Getrennt speichern (Wunsch Fritz 30.11.): Gruppe 2 erst nach Stall 1; Stall 1 allein speichern → Plan für Gruppe 2 bleibt gleich (auch bei geänderter Tierzahl, nach Neuladen und auf dem zweiten Gerät); zwei Uhrzeiten, Mengen/Lager/„mehr“ genau wie gemeinsames Speichern; Löschen gibt Lager zurück und Knopf frei`, async () => {
+      await heuteLeeren();
+      await page.evaluate(async () => { saveHistoryStorage(); await cloudSyncFertig(); });
+      const setzeWaage = () => page.evaluate(r => { data.kuehe2.zusRest = r; data.kuehe2.zusRestTag = getToday(); data.kuehe2.zusAnpassen = true; data.kuehe2.zusPlan = null; save(); showTab("calc"); buildCalc(); }, R);
+      const lagerJetzt = () => page.evaluate(() => ({ agf: lagerData.agf.bestand, mlf: lagerData.mlf.bestand, wasser: lagerData.wasser.bestand }));
+      // Vergleich: altes gemeinsames Speichern (ohne Knopf), danach alles zurück
+      await setzeWaage();
+      const ref = await page.evaluate(async () => {
+        const l0 = { agf: lagerData.agf.bestand, mlf: lagerData.mlf.bestand, wasser: lagerData.wasser.bestand }, altH = historyData.slice();
+        zusammenSpeichern();
+        const neu = historyData.filter(h => h.datum === getToday()).map(({ id, zeit, ...r }) => r).sort((a, b) => a.kategorie.localeCompare(b.kategorie));
+        const diff = { agf: l0.agf - lagerData.agf.bestand, mlf: l0.mlf - lagerData.mlf.bestand, wasser: l0.wasser - lagerData.wasser.bestand };
+        historyData = altH; lagerData.agf.bestand = l0.agf; lagerData.mlf.bestand = l0.mlf; lagerData.wasser.bestand = l0.wasser;
+        saveHistoryStorage(); saveLagerStorage(); await cloudSyncFertig();
+        return { neu, diff };
+      });
+      assert.strictEqual(ref.neu.length, 2);
+      await setzeWaage();
+      const vor = await teil2(page), lager0 = await lagerJetzt();
+      // Reihenfolge: Gruppe 2 zuerst geht nicht
+      meldungen.length = 0;
+      await page.click(".zusammen-total2 .save-btn");
+      assert(meldungen.some(m => m.startsWith("Erst Stall 1 speichern")), meldungen.join(" | "));
+      assert.strictEqual((await eintraege()).length, 0, "Gruppe 2 vor Stall 1 gespeichert");
+      // Stall 1 speichern
+      await page.click(".zusammen-total1 .save-btn");
+      let e = await eintraege();
+      assert.deepStrictEqual(e.map(x => x.k), ["kuehe"]);
+      assert.strictEqual(await page.textContent(".zusammen-total1 .save-btn"), "Gespeichert");
+      assert.strictEqual(await page.textContent(".zusammen-total2 .save-btn"), "Speichern");
+      assert.strictEqual(await page.evaluate(() => document.querySelector(".zusammen-total2 .save-btn").disabled), false);
+      assert(await page.evaluate(() => document.querySelector(".zusammen-anz1").disabled && document.querySelector(".zusammen-anz2").disabled && document.querySelector(".zusammen-total2 .kilo-btn").disabled), "Tierzahl/kilo nicht gesperrt");
+      assert((await page.textContent(".zusammen-fest")).includes("Kühe gespeichert um"));
+      assert.deepStrictEqual(await teil2(page), vor, "Gruppe 2 nach Speichern Stall 1");
+      // Wer trotzdem die Tierzahl ändert (z. B. anderes Gerät mit alter Version) oder „anders abgeladen“ antippt: Gruppe 2 bleibt
+      await page.evaluate(() => { data.kuehe.anz = 50; data.kuehe2.zusVoll = true; save(); buildCalc(); });
+      assert.deepStrictEqual(await teil2(page), vor, "Gruppe 2 nach Tierzahl-Änderung");
+      meldungen.length = 0;
+      await page.click(".zusammen-karte .zusammen-abladen");
+      assert(meldungen.some(m => m.includes("schon gespeichert")), meldungen.join(" | "));
+      assert.strictEqual(await page.evaluate(() => data.kuehe2.zusRest), R, "Waage-Eingabe verändert");
+      // Neuladen (Daten kommen aus der Cloud)
+      await zugang.vorNeuladen(page, "emulator");
+      await page.reload(); await zugang.warteAufApp(page, "emulator");
+      await page.evaluate(() => { showTab("calc"); buildCalc(); });
+      assert.deepStrictEqual(await teil2(page), vor, "Gruppe 2 nach Neuladen");
+      assert.strictEqual(await page.textContent(".zusammen-total1 .save-btn"), "Gespeichert");
+      // zweites Gerät im selben Betrieb
+      const zweit = await zugang.zweitesGeraet(browser, page, `http://localhost:${PORT}/?emulator=1`, { heute: new Date().toISOString() }, "emulator", async p2 => {
+        await p2.evaluate(() => { showTab("calc"); buildCalc(); });
+        return { t: await teil2(p2), k1: await p2.textContent(".zusammen-total1 .save-btn"), k2: await p2.textContent(".zusammen-total2 .save-btn") };
+      });
+      assert.deepStrictEqual(zweit, { t: vor, k1: "Gespeichert", k2: "Speichern" }, "zweites Gerät");
+      // später Gruppe 2 speichern → eigene Uhrzeit
+      await page.waitForTimeout(1100);
+      await page.click(".zusammen-total2 .save-btn");
+      e = await eintraege();
+      const e1 = e.find(x => x.k === "kuehe"), e2 = e.find(x => x.k === "kuehe2");
+      assert(e1 && e2 && e1.zeit < e2.zeit, "zwei verschiedene Uhrzeiten: " + JSON.stringify([e1 && e1.zeit, e2 && e2.zeit]));
+      const neu = await page.evaluate(() => historyData.filter(h => h.datum === getToday()).map(({ id, zeit, ...r }) => r).sort((a, b) => a.kategorie.localeCompare(b.kategorie)));
+      assert.deepStrictEqual(neu, ref.neu, "History-Inhalt anders als beim gemeinsamen Speichern");
+      const lager1 = await lagerJetzt();
+      ["agf", "mlf", "wasser"].forEach(k => assert(Math.abs((lager0[k] - lager1[k]) - ref.diff[k]) < 1e-9, "Lager " + k));
+      assert.strictEqual(await page.textContent(".zusammen-total2 .save-btn"), "Gespeichert");
+      assert.strictEqual(await page.evaluate(() => data.kuehe2.zusRest), null, "Waagen-Eingabe nicht zurückgesetzt");
+      // Heute bereits gespeichert (je Gruppe)
+      meldungen.length = 0;
+      await page.evaluate(() => { zusammenSpeichern(1); zusammenSpeichern(2); });
+      assert.strictEqual(meldungen.filter(m => m === "Heute bereits gespeichert").length, 2);
+      assert.strictEqual((await eintraege()).length, 2);
+      // Löschen: Gruppe 2 → Lager zurück, Knopf frei, Plan bleibt fest; dann Stall 1 → wieder normal rechnen
+      const id = k => page.evaluate(k => historyData.find(h => h.datum === getToday() && h.kategorie === k).id, k);
+      await page.evaluate(i => deleteHistory(i), await id("kuehe2"));
+      assert.strictEqual(await page.textContent(".zusammen-total2 .save-btn"), "Speichern");
+      assert.strictEqual(await page.locator(".zusammen-fest").count(), 1);
+      await page.evaluate(i => deleteHistory(i), await id("kuehe"));
+      const l2 = await lagerJetzt();
+      ["agf", "mlf", "wasser"].forEach(k => assert(Math.abs(l2[k] - lager0[k]) < 1e-9, "Lager zurück " + k));
+      assert.strictEqual(await page.locator(".zusammen-fest").count(), 0);
+      assert.strictEqual(await page.evaluate(() => document.querySelector(".zusammen-anz1").disabled), false);
+      // Stall 1 mit 0 Tieren: Gruppe 2 darf direkt gespeichert werden
+      await page.evaluate(() => { data.kuehe.anz = 0; data.kuehe2.zusVoll = null; data.kuehe2.zusRest = null; save(); buildCalc(); });
+      await page.click(".zusammen-total2 .save-btn");
+      assert.deepStrictEqual((await eintraege()).map(x => x.k), ["kuehe2"]);
+      // aufräumen
+      await heuteLeeren();
+      await page.evaluate(async ([s1, l]) => { data.kuehe.anz = s1; data.kuehe2.zusPlan = null; data.kuehe2.zusRest = null; data.kuehe2.zusRestTag = null; data.kuehe2.zusAnpassen = null;
+        Object.assign(lagerData.agf, { bestand: l.agf }); Object.assign(lagerData.mlf, { bestand: l.mlf }); Object.assign(lagerData.wasser, { bestand: l.wasser });
+        save(); saveHistoryStorage(); saveLagerStorage(); await cloudSyncFertig(); buildCalc(); }, [S1, lager0]);
     });
 
     await pruefe("Waage eintippen: App fragt einmal „Gruppe 2 auch erhöhen?“ (Abbrechen = normal füttern)", async () => {

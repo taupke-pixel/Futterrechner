@@ -18,7 +18,7 @@ function hol(name) {
   return src.slice(i, k + 1);
 }
 const namen = ["num", "futterName", "restQuellen", "restZiel", "restMenge", "restMischungZeilen", "restZusammensetzung", "restZielTiere",
-  "restAuffuellen", "zusammenPlan", "kuehe2Zusammen", "zusammenSpeichern", "futterNameMerken", "fmIso", "fmZuschlagZeile", "fmRegenFaktoren",
+  "restAuffuellen", "zusammenPlan", "zusammenPlanFest", "zusammenPlanRechnen", "kuehe2Zusammen", "zusammenSpeichern", "zusammenEintraege", "futterNameMerken", "fmIso", "fmZuschlagZeile", "fmRegenFaktoren",
   "fmRestNassWasser", "fmRestWaageFaktor", "fmRestAbladenGesamt", "fmRegenEchteMengen"];
 const code = `const RESTMISCHUNG_GRUPPEN = ["kuehe","kuehe2","faersen","trocken","kaelber"];
 const RESTMISCHUNG_ZIELE = ["bullen","kuehe","kuehe2","faersen","trocken","kaelber"];
@@ -136,6 +136,15 @@ for (const [voll, g2gras] of [[false, 20], [true, 18]]) {
   cR.fmRegenEchteMengen(null);
   const vgl = (c, kat) => Object.fromEntries(c.historyData.find(e => e.kategorie === kat).futter.map(f => [f.name, +f.kg.toFixed(3)]));
   for (const kat of ["kuehe", "kuehe2"]) pruefe(`3 (${art}) History ${kat} nach Rückrechnung = ohne Regen`, JSON.stringify(vgl(cR, kat)) === JSON.stringify(vgl(cN, kat)), JSON.stringify([vgl(cN, kat), vgl(cR, kat)]));
+  // Getrennt speichern (Fritz 30.11.): erst Stall 1, dann Gruppe 2 – je mit Rückrechnung wie die Hülle um zusammenSpeichern
+  {
+    const dS = zusDaten(voll, g2gras), fmS = { an: true };
+    regenUebernehmen(dS, "kuehe", { Grassilage: 10 }, fmS);
+    const cS = neu(dS, { ...g0, kuehe2Modus: "zusammen" }, [], fmS);
+    vm.runInContext(`alreadySavedToday = cat => historyData.some(e => e.datum === getToday() && e.kategorie === cat);`, cS);
+    for (const nr of [1, 2]) { const v = cS.historyData[0]; cS.zusammenSpeichern(nr); cS.fmRegenEchteMengen(v); }
+    for (const kat of ["kuehe", "kuehe2"]) pruefe(`3 (${art}) getrennt gespeichert: History ${kat} = gemeinsam gespeichert`, JSON.stringify(vgl(cS, kat)) === JSON.stringify(vgl(cR, kat)), JSON.stringify([vgl(cR, kat), vgl(cS, kat)]));
+  }
 }
 // Normaler Tag ohne Regen, aber fmCfg mit Zuschlag von gestern → nichts ändert sich
 {
