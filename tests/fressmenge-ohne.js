@@ -36,7 +36,7 @@ async function main() {
         scheune: { id: "scheune", name: "Scheune", typ: "stall", stall: null, anzahl: 6, gruppen: [gr("bulle", "390–419", 4), gr("bulle", "600–629", 2)] },
         diele: { id: "diele", name: "Diele", typ: "stall", stall: null, anzahl: 6, gruppen: [gr("trocken", "1500–1529", 3, { tragend: true, tageBisKalbung: "10–19" }), gr("trocken", "1400–1429", 2, { tragend: true, tageBisKalbung: "40–49" }), gr("faerse", "690–719", 1, { tragend: true, tageBisKalbung: "190–199" })] }
       } };
-      fmCfg.kopplung = "X.Y"; fmCfg.gruppen = [{ id: "gb", name: "Bullen", karte: "restbullen", art: "ohne", staelle: ["scheune", "diele"], auswerten: true }];
+      fmCfg.kopplung = "X.Y"; fmCfg.standardTm = { bulle3: 8.5, bulle4: 9.5 }; /* feste Werte: Rechnung im Test unabhängig von den Standardwerten */ fmCfg.gruppen = [{ id: "gb", name: "Bullen", karte: "restbullen", art: "ohne", staelle: ["scheune", "diele"], auswerten: true }];
       fmCfg.milchpreisMlp = "x"; fmSpeichern();
     });
 

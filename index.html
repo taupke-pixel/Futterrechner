@@ -6797,12 +6797,13 @@ function fmRationNeu(r, tageVorgabe){
 // --- Gruppen ohne Reste (Paket Punkte 9, 10, 14): Menge je Stall aus Standard-Fressmengen × Lernfaktor ---
 // Standard-Fressmengen in kg TM je Tier und Tag (Orientierungswerte nach DLG-/GfE-Richtwerten; in „Erweitert“ änderbar).
 // Ob ein Tier zählt, hängt nur vom Stall ab. Sichtbar ist nur das Ergebnis in kg; „Wie gerechnet?“ beim Antippen.
+// Bullen 12–18 / ab 18 Monate, Jungrind 6–12 Monate und Kalb 90–179 Tage an Fritz’ Betrieb angepasst (30.11.2026: Scheune ca. 50 kg weniger, Schweinestall ca. 50 kg mehr)
 const FM_STANDARD=[
   ["kalb0","Kalb 0–29 Tage (ohne Milch)",0.2,0.2],
   ["kalb1","Kalb 30–59 Tage",0.6,0.6],
   ["kalb2","Kalb 60–89 Tage",1.3,1.3],
-  ["kalb3","Kalb 90–179 Tage",2.8,2.9],
-  ["jr1","Jungrind weiblich 6–12 Monate",5.0,5.3],
+  ["kalb3","Kalb 90–179 Tage",4.0,4.1],
+  ["jr1","Jungrind weiblich 6–12 Monate",6.0,6.3],
   ["jr2","Jungrind weiblich 12–18 Monate",7.0,7.4],
   ["jr3","Jungrind weiblich 18–24 Monate",9.0,9.5],
   ["jr4","Jungrind weiblich ab 24 Monate",10.0,10.5],
@@ -6810,8 +6811,8 @@ const FM_STANDARD=[
   ["faerseNah","Färse tragend, unter 21 Tage bis Kalbung",10.5,11.0],
   ["bulle1","Mastbulle 3–6 Monate",3.5,3.5],
   ["bulle2","Mastbulle 6–12 Monate",6.5,6.5],
-  ["bulle3","Mastbulle 12–18 Monate",8.5,8.5],
-  ["bulle4","Mastbulle ab 18 Monate",9.5,9.5],
+  ["bulle3","Mastbulle 12–18 Monate",7.0,7.0],
+  ["bulle4","Mastbulle ab 18 Monate",7.5,7.5],
   ["trocken","Trockensteher",12.5,12.5],
   ["trockenNah","Trockensteher, unter 21 Tage bis Kalbung",11.0,11.0],
   ["laktierend","Laktierende Kuh",20.0,21.0]
