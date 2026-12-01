@@ -214,6 +214,42 @@ async function main() {
       assert.strictEqual(r.heuteNochDa, 300, "heute eingetragener Rest bleibt");
     });
 
+    await pruefe("Felder der Restmischung: 0 = leeres Feld mit grauer „0“, Antippen markiert, leer rechnet wie 0 (Wunsch Fritz 01.12.)", async () => {
+      await page.evaluate(() => { showTab("calc"); data.restbullen.rest = 0; buildCalc(); });
+      const mitNull = await tabelleLesen(page);
+      assert.strictEqual(await feld(0).inputValue(), "");
+      assert.strictEqual(await feld(0).getAttribute("placeholder"), "0");
+      // leeres Feld wie 0
+      await feld(0).fill(""); await feld(0).blur();
+      assert.strictEqual(await page.evaluate(() => data.restbullen.rest), 0);
+      assert.deepStrictEqual(await tabelleLesen(page), mitNull);
+      // Antippen und tippen → Gewicht steht drin, ohne erst eine 0 zu löschen
+      await feld(0).click(); await page.keyboard.type("120"); await feld(0).blur();
+      assert.strictEqual(await page.evaluate(() => data.restbullen.rest), 120);
+      assert.strictEqual(await feld(0).inputValue(), "120");
+      // steht schon etwas drin: Antippen markiert alles, Tippen überschreibt
+      await feld(0).click(); await page.keyboard.type("80"); await feld(0).blur();
+      assert.strictEqual(await page.evaluate(() => data.restbullen.rest), 80);
+      // alle Zahlenfelder der Restmischung (vorhanden, Ziel, Tierzahl) haben dieselbe Bedienung
+      const alle = await page.evaluate(() => [...document.querySelectorAll(".cat-restbullen + .cat-body input[type=number]")].filter(f => !f.closest(".fm-waage-gesamt")).map(f => [f.getAttribute("placeholder"), !!f.getAttribute("onfocus")]));
+      assert(alle.length >= 3 && alle.every(([p, f]) => p === "0" && f), JSON.stringify(alle));
+    });
+
+    await pruefe("Spalte „Summe“: rot bei jedem Futter mit Ist > Soll – auch Kraft und Wasser, die die Ration nicht hat (Wunsch Fritz 01.12.)", async () => {
+      const r = await page.evaluate(() => {
+        showTab("calc"); globalCfg.restQuellen = ["kuehe"];
+        const setze = (items, type, kg) => { const i = items.find(x => x.type === type); if (i) i.kg = kg; else items.push({ type, kg }); };
+        setze(data.kuehe.items, "agf", 3); setze(data.kuehe.items, "wasser", 2);
+        setze(data.bullen.items, "agf", 0); setze(data.bullen.items, "wasser", 0);
+        data.restbullen.rest = 300; buildCalc();
+        return [...document.querySelectorAll(".cat-restbullen + .cat-body table tr")].slice(1).filter(tr => tr.children.length === 5)
+          .map(tr => ({ name: tr.children[0].textContent.trim(), ist: parseFloat(tr.children[1].textContent), soll: parseFloat(tr.children[2].textContent), rot: tr.children[4].classList.contains("minus"), info: tr.classList.contains("rest-info") }));
+      });
+      const falsch = r.filter(z => (z.ist > z.soll) !== z.rot);
+      assert.deepStrictEqual(falsch, [], JSON.stringify(r));
+      assert(r.filter(z => z.info && z.rot).length >= 2, "Kraft und Wasser ohne Bedarf sollen rot sein: " + JSON.stringify(r));
+    });
+
     await pruefe("Keine Seitenfehler", async () => {
       assert.deepStrictEqual(meldungen.filter(m => m.startsWith("SEITENFEHLER")), []);
     });

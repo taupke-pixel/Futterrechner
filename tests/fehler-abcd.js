@@ -185,7 +185,7 @@ async function main() {
       });
       assert.strictEqual(r.alt.rest, -50, "vorher: negativ übernommen");
       assert.strictEqual(r.neu.rest, 0, "jetzt: 0");
-      assert.strictEqual(r.neu.feld, "0");
+      assert.strictEqual(r.neu.feld, "");   // 0 steht seit 01.12. als leeres Feld mit grauer „0“ (Wunsch Fritz)
       assert(r.neu.meldungen.some(m => m.includes("nicht negativ")), "Hinweis fehlt");
     });
 

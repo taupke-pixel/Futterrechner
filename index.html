@@ -1144,6 +1144,12 @@ let restbullenEnde=null;   // Endsumme der Tabelle inkl. Wasser aus dem Rest (f�
 function restNegativHinweis(feld){
   if(num(feld.value)<0){ feld.value=0; alert("Die Restmischung kann nicht negativ sein – sie steht jetzt auf 0 kg."); }
 }
+// Zahlenfelder der Restmischung (Fritz 01.12.): steht 0 bzw. nichts drin, bleibt das Feld leer mit grauer „0“ –
+// Antippen markiert den Inhalt, so dass Tippen gleich überschreibt. Leeres Feld rechnet wie 0. Nur Bedienung.
+function restFeld(v){
+  const leer = num(v)===0;
+  return `value="${leer ? "" : v}" placeholder="0" data-leer-null="1" onfocus="this.select()"`;
+}
 function buildRestBullen(){
   let el=document.getElementById("calc");
   let quellen=restQuellen();
@@ -1170,7 +1176,7 @@ restMischungZeilen().forEach(({it, ist, nurZiel})=>{
 <td>${ist.toFixed(1)}</td>
 <td>0.0</td>
 <td>-</td>
-<td>${lauf.toFixed(1)}</td>
+<td${ist>0 ? ' class="minus"' : ''}>${lauf.toFixed(1)}</td>
 </tr>`;
     if(!exists) return;
   }
@@ -1238,15 +1244,13 @@ rows += `
 
     <div class="cat-body">
       ${quellen.length>1 ? `Restmischung ${globalCfg[quellen[0]+"Name"]} vorhanden (kg)` : "Restmischung vorhanden (kg)"}
-      <input type="number"
-      value="${rest}"
+      <input type="number" ${restFeld(rest)}
       oninput="data.restbullen.rest=Math.max(0,num(this.value));"
       onblur="restNegativHinweis(this);save();buildCalc()">
       ${quellen.length>1 ? `
       <br><br>
       Restmischung ${globalCfg[quellen[1]+"Name"]} vorhanden (kg)
-      <input type="number"
-      value="${data.restbullen.rest2||0}"
+      <input type="number" ${restFeld(data.restbullen.rest2)}
       oninput="data.restbullen.rest2=Math.max(0,num(this.value));"
       onblur="restNegativHinweis(this);save();buildCalc()">` : ""}
 
@@ -1254,8 +1258,7 @@ rows += `
 
 
       ${restZiel()==="bullen" ? "Zielgewicht Bullenration (kg)" : `Zielgewicht Ration ${globalCfg[restZiel()+"Name"]} (kg)`}
-      <input type="number"
-      value="${ziel}"
+      <input type="number" ${restFeld(ziel)}
 oninput="
 data.restbullen.ziel=num(this.value);
 
@@ -1275,8 +1278,7 @@ proBulle > 0
 <br><br>
 
 ${restZiel()==="bullen" ? "Bullen" : globalCfg[restZiel()+"Name"]} (Anzahl)
-<input type="number"
-value="${data.restbullen.anz}"
+<input type="number" ${restFeld(data.restbullen.anz)}
 onblur="
 data.restbullen.anz = num(this.value);
 
@@ -5942,7 +5944,8 @@ function fmDreiZahlenHtml(g, reihe){
   const nel=r.total.nel/r.total.tm, milch = tm!==null ? fmMilchAusEnergie(tm, nel, fe.fett, fe.eiweiss) : null;
   const kosten=fmKosten(r.komplett), preis=fmCfg.milchpreis;
   const geld = (m && typeof preis==="number") ? m.milchJeKuh*preis/100 - kosten.euro : null;
-  // Wert der Reste im laufenden Monat bis heute (Rest × Preis der Stallmischung je kg) – jeden Tag aktuell (Wunsch Fritz 30.11.)
+  // Wert der Reste im laufenden Monat bis heute (Rest × Preis der Stallmischung je kg) – jeden Tag aktuell (Wunsch Fritz 30.11.);
+  // Kachel heißt „Reste verwertet“, Monat klein bei den kg (Wunsch Fritz 01.12.)
   const heute=new Date(), vmKey=fmIso(heute).slice(0,7), monatName=heute.toLocaleDateString("de-DE",{month:"long"});
   const restKg=reihe.filter(t=>t.datum.slice(0,7)===vmKey && t.rest>0).reduce((s,t)=>s+t.rest,0);
   const restEuro = restKg>0 && r.total.fm>0 ? restKg*kosten.euro/r.total.fm : null;
@@ -5950,7 +5953,7 @@ function fmDreiZahlenHtml(g, reihe){
   return `<div class="fm-drei" style="display:flex;gap:6px;flex-wrap:wrap;margin:6px 0 10px">
     ${kachel("Milch möglich / MLP", `${milch!==null?fmZahl(milch.toFixed(1)):"–"} / ${m?fmZahl(m.milchJeKuh.toFixed(1)):"–"} kg`, fe.ausMlp ? `Fett ${fmZahl(fe.fett.toFixed(2))} %, Eiweiß ${fmZahl(fe.eiweiss.toFixed(2))} %` : "Fett/Eiweiß: Standard")}
     ${kachel("Milchgeld − Futter je Kuh", geld!==null ? fmZahl(geld.toFixed(2))+" €/Tag" : "–", typeof preis==="number" ? `Futter ${fmZahl(kosten.euro.toFixed(2))} €, Milch ${fmZahl(preis)} ct` : "Milchpreis fehlt")}
-    ${kachel(`Reste ${monatName} an Bullen`, restEuro!==null ? fmZahl(restEuro.toFixed(0))+" €" : "–", restKg>0 ? fmZahl(restKg.toFixed(0))+" kg" : "")}
+    ${kachel("Reste verwertet", restEuro!==null ? fmZahl(restEuro.toFixed(0))+" €" : "–", restKg>0 ? monatName+" · "+fmZahl(restKg.toFixed(0))+" kg" : monatName)}
   </div>`;
 }
 function fmChartsZeichnen(g, reihe){

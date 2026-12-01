@@ -71,6 +71,11 @@ async function main() {
       await page.evaluate(() => { fmCfg.milchpreis = 45; fmBauen(); });
       // 30 kg × 0,45 € − (40 × 45 + 4 × 370)/1000 € = 13,50 − 3,28 = 10,22 €
       assert((await page.textContent(".fm-drei")).includes("10,22 €/Tag"), await page.textContent(".fm-drei"));
+      // Kachel heißt „Reste verwertet“, Monat klein unter dem Eurobetrag (Wunsch Fritz 01.12.)
+      const kachel = await page.evaluate(() => { const k = [...document.querySelectorAll(".fm-drei > div")].pop(); return { titel: k.children[0].textContent, unten: k.children[2] ? k.children[2].textContent : "", monat: new Date().toLocaleDateString("de-DE", { month: "long" }) }; });
+      assert.strictEqual(kachel.titel, "Reste verwertet", JSON.stringify(kachel));
+      assert(kachel.unten.startsWith(kachel.monat), JSON.stringify(kachel));
+      assert(!(await page.textContent(".fm-drei")).includes("an Bullen"));
     });
 
     await pruefe("Neue MLP → Karte „Milchpreis“ oben im Rechner (letzter vorausgefüllt), kein Fenster im Reiter Fressmenge; „passt“/neuer Preis → Karte weg", async () => {

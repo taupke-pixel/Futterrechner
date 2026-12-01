@@ -52,7 +52,7 @@ async function schnappschuss(page) {
     const text = id => norm(ohneNeues(id));
     const werte = id => [...document.querySelectorAll("#" + id + " input, #" + id + " select")]
       .filter(e => e.type !== "file" && !(wahl && wahl.contains(e)) && !e.closest(".drittes-futter, #kategorien-wahl, #timer-kasten, .gruppe2"))
-      .map(e => (e.type === "checkbox" ? String(e.checked) : e.value));
+      .map(e => (e.type === "checkbox" ? String(e.checked) : /* Restmischung (Wunsch Fritz 01.12.): 0 steht als leeres Feld mit grauer „0“ – leer zählt wie die gespeicherte „0“ */ (e.value === "" && e.dataset.leerNull ? "0" : e.value)));
     return {
       rechner: text("calc"), rechnerFelder: werte("calc"),
       einstellungen: text("settings"), einstellungenFelder: werte("settings"),
