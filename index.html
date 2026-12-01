@@ -5942,15 +5942,15 @@ function fmDreiZahlenHtml(g, reihe){
   const nel=r.total.nel/r.total.tm, milch = tm!==null ? fmMilchAusEnergie(tm, nel, fe.fett, fe.eiweiss) : null;
   const kosten=fmKosten(r.komplett), preis=fmCfg.milchpreis;
   const geld = (m && typeof preis==="number") ? m.milchJeKuh*preis/100 - kosten.euro : null;
-  // Wert der Reste im Vormonat (Rest × Preis der Stallmischung je kg)
-  const heute=new Date(), vm=new Date(heute.getFullYear(), heute.getMonth()-1, 1), vmKey=fmIso(vm).slice(0,7);
+  // Wert der Reste im laufenden Monat bis heute (Rest × Preis der Stallmischung je kg) – jeden Tag aktuell (Wunsch Fritz 30.11.)
+  const heute=new Date(), vmKey=fmIso(heute).slice(0,7), monatName=heute.toLocaleDateString("de-DE",{month:"long"});
   const restKg=reihe.filter(t=>t.datum.slice(0,7)===vmKey && t.rest>0).reduce((s,t)=>s+t.rest,0);
   const restEuro = restKg>0 && r.total.fm>0 ? restKg*kosten.euro/r.total.fm : null;
   const kachel=(t,w,u)=>`<div style="flex:1;min-width:90px;background:#f4f6f8;border-radius:8px;padding:6px 8px"><div style="font-size:12px;color:#666">${t}</div><div style="font-weight:bold">${w}</div>${u?`<div style="font-size:11px;color:#888">${u}</div>`:""}</div>`;
   return `<div class="fm-drei" style="display:flex;gap:6px;flex-wrap:wrap;margin:6px 0 10px">
     ${kachel("Milch möglich / MLP", `${milch!==null?fmZahl(milch.toFixed(1)):"–"} / ${m?fmZahl(m.milchJeKuh.toFixed(1)):"–"} kg`, fe.ausMlp ? `Fett ${fmZahl(fe.fett.toFixed(2))} %, Eiweiß ${fmZahl(fe.eiweiss.toFixed(2))} %` : "Fett/Eiweiß: Standard")}
     ${kachel("Milchgeld − Futter je Kuh", geld!==null ? fmZahl(geld.toFixed(2))+" €/Tag" : "–", typeof preis==="number" ? `Futter ${fmZahl(kosten.euro.toFixed(2))} €, Milch ${fmZahl(preis)} ct` : "Milchpreis fehlt")}
-    ${kachel("Reste Vormonat an Bullen", restEuro!==null ? fmZahl(restEuro.toFixed(0))+" €" : "–", restKg>0 ? fmZahl(restKg.toFixed(0))+" kg" : "")}
+    ${kachel(`Reste ${monatName} an Bullen`, restEuro!==null ? fmZahl(restEuro.toFixed(0))+" €" : "–", restKg>0 ? fmZahl(restKg.toFixed(0))+" kg" : "")}
   </div>`;
 }
 function fmChartsZeichnen(g, reihe){
