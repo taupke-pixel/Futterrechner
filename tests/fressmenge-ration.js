@@ -49,10 +49,11 @@ async function main() {
       { id: "r" + n, datum: tt(tagMinus(n - 1)), kategorie: "restbullen", tiere: 9, gesamt: 0, agf: 0, mlf: 0, futter: [] }])]);
     for (let n = 1; n <= 6; n++) await page.evaluate(d => { fmTag(d).rest = { kuehe: 80 }; fmTageMerken(); }, iso(tagMinus(n - 1)));
 
-    await pruefe("Mit Berater-Ration: gefressen je Tier in kg TM (48 kg FM × TS 39,9 %), Empfehlung in kg TM", async () => {
-      const r = await page.evaluate(() => { const t = fmReihe(fmCfg.gruppen[0]).pop(); return { fm: t.jeTier, tm: t.jeTierTm, feld: fmFeld(fmCfg.gruppen[0]) }; });
+    await pruefe("Mit Berater-Ration: gefressen je Tier auch in kg TM (48 kg FM × TS 39,9 %), Anzeige bleibt kg FM", async () => {
+      const r = await page.evaluate(() => { const t = fmReihe(fmCfg.gruppen[0]).pop(); return { fm: t.jeTier, tm: t.jeTierTm, feld: fmFeld(fmCfg.gruppen[0]), mitTm: fmMitTm(fmCfg.gruppen[0]) }; });
       nah(r.fm, 48, 1e-9, "kg FM"); nah(r.tm, 48 * 17.56 / 44, 1e-9, "kg TM");
-      assert.deepStrictEqual(r.feld, { k: "jeTierTm", e: "kg TM" });
+      // Wunsch Fritz 02.12.: Anzeige/Frühwarnung bleiben in kg FM, Trockenmasse kommt zusätzlich dazu
+      assert.deepStrictEqual(r.feld, { k: "jeTier", e: "kg FM" }); assert.strictEqual(r.mitTm, true);
       await page.evaluate(() => { [1, 2, 3, 4, 5, 6].forEach(n => { const d = new Date(); d.setHours(12); d.setDate(d.getDate() - n + 1); fmTag(fmIso(d)).rest = { kuehe: 20 }; }); showTab("fressmenge"); });
       const t = await page.textContent('.fm-auswertung[data-gruppe="g1"] .fm-text');
       // 44 kg FM × 0,3991 TS × 1,03 = 18,09 kg TM
@@ -119,8 +120,8 @@ async function main() {
       const feld = page.locator(".fm-variante input").first();
       await feld.fill("46"); await feld.dispatchEvent("change");
       const tab = await page.locator(".fm-vergleich table").innerText();
-      // Berater: 24,3 kg Milch, 3,28 €; Variante: (133,4 − 37,3)/3,381 = 28,4 kg, 2,07 + 1,48 = 3,55 €
-      assert(tab.includes("Berater") && tab.includes("Eigene Variante 1"), tab);
+      // Daten: 24,3 kg Milch, 3,28 €; Variante: (133,4 − 37,3)/3,381 = 28,4 kg, 2,07 + 1,48 = 3,55 €
+      assert(tab.includes("Daten") && !tab.includes("Berater") && tab.includes("Eigene Variante 1"), tab);
       assert(tab.includes("24,3 kg") && tab.includes("28,4 kg"), tab);
       assert(tab.includes("3,28 €") && tab.includes("3,55 €"), tab);
       // Milchgeld − Futter: 24,34 × 0,45 − 3,28 = 7,67 €; 28,42 × 0,45 − 3,55 = 9,24 €
@@ -214,6 +215,43 @@ async function main() {
       const frueh = await page.evaluate(() => { const r = fmCfg.rationStand.kuehe; const alt = r.datum; const d = new Date(); d.setDate(d.getDate() - 5); r.datum = fmIso(d); const x = fmNeuRechnen(fmCfg.gruppen[0], fmReihe(fmCfg.gruppen[0])).length; r.datum = alt; return x; });
       assert.strictEqual(frueh, 0);
       assert(await page.evaluate(() => document.getElementById("fm-tab").classList.contains("tab-orange")), "Reiter nicht eingefärbt");
+    });
+
+    await pruefe("Zuordnung „Schnitt 5“ = Gras (gelernt), Wasser ohne Werte (auch „Waaser“), Salz ohne Meldung; Lernen bleibt bei der alten TS", async () => {
+      const r = await page.evaluate(() => {
+        const alt = JSON.stringify(data.kuehe.items), altKomp = JSON.stringify(fmCfg.komponenten);
+        fmCfg.komponenten.Waaser = [{ ab: "2026-11-05", ts: 1, nel: 0, rp: 0, nxp: 0, rnb: 0, ca: 0, p: 0, preis: 0 }];
+        const it = data.kuehe.items; it[1].name = "Schnitt 5"; it[1].kg = 10; it[2].name = "Salz"; it[2].kg = 0.015;
+        it.find(i => i.type === "wasser").kg = 2;
+        const vorher = fmRationHinweise(fmRationVon("kuehe"), fmCfg.gruppen[0]).find(x => x.startsWith("Ohne Werte"));
+        fmCfg.tsZuordnung = { "Schnitt 5": "Gras" };
+        const n = fmRationVon("kuehe"), h = fmRationHinweise(n, fmCfg.gruppen[0]);
+        const x = { vorher, fehlt: n.fehlt, tm: n.total.tm, ts: fmTsVon("kuehe"), tsAlt: fmTsKarte(fmCfg.gruppen[0]), ohne: h.filter(t => t.startsWith("Ohne Werte")) };
+        data.kuehe.items = JSON.parse(alt); fmCfg.komponenten = JSON.parse(altKomp); delete fmCfg.tsZuordnung;
+        return x;
+      });
+      // ohne Zuordnung fehlt nur Schnitt 5 (Wasser hat 0 Werte, Salz wird vernachlässigt)
+      assert.strictEqual(r.vorher, "Ohne Werte: Schnitt 5", JSON.stringify(r));
+      assert.deepStrictEqual(r.fehlt, []); assert.deepStrictEqual(r.ohne, []);
+      // 40 × 0,35 + 10 × 0,30 + 4 × 0,89 = 20,56 kg TM (Wasser 0, Salz vernachlässigt) bei 56,015 kg FM
+      nah(r.tm, 20.56, 1e-9, "kg TM"); nah(r.ts, 20.56 / 56.015, 1e-9, "TS");
+      assert.strictEqual(r.tsAlt, null, "Lernfaktor/Mengen: alte Suche ohne Zuordnung");
+    });
+
+    await pruefe("Verlauf „Gefressen je Tier“: kg FM zuerst, kg TM daneben (Kachel, zweite Linie, Spalte in „Letzte 7 Tage“)", async () => {
+      await page.evaluate(() => { fmOffen = "g1"; fmAnsicht = "diagramm"; fmZeitraum = 30; fmBauen(); });
+      await page.waitForTimeout(500);
+      const kachel = await page.textContent(".fm-zuletzt");
+      assert(/kg FM/.test(kachel) && /kg TM je Tier\/Tag/.test(kachel) && kachel.indexOf("kg FM") < kachel.indexOf("kg TM"), kachel);
+      assert.strictEqual(await page.locator("#fm-chart-gefressen-tm").count(), 1);
+      const kopf = await page.locator(".fm-tab7 tr").first().innerText();
+      assert(/je Tier\/Tag\s*kg FM/.test(kopf) && /je Tier\/Tag\s*kg TM/.test(kopf), kopf);
+      // ohne TS: nur FM wie bisher
+      await page.evaluate(() => { window._k = fmCfg.komponenten; fmCfg.komponenten = { Mais: _k.Mais }; data.kuehe.items.find(i => i.type === "agf").kg = 4; fmBauen(); });
+      assert(!(await page.textContent(".fm-zuletzt")).includes("kg TM"));
+      assert.strictEqual(await page.locator("#fm-chart-gefressen-tm").count(), 0);
+      assert(!(await page.locator(".fm-tab7 tr").first().innerText()).includes("kg TM"));
+      await page.evaluate(() => { fmCfg.komponenten = _k; fmSpeichern(); });
     });
 
     await pruefe("Keine Seitenfehler", async () => {

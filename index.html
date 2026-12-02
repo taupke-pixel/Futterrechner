@@ -275,6 +275,10 @@ header>div{font-size:12px!important;min-width:0;overflow:hidden;text-overflow:el
   .fm-tab7 th{font-size:10.5px;padding:3px 2px}
   .fm-tab7 td{padding:4px 2px}
   .fm-zuletzt-zahl{font-size:26px!important}
+  /* mit Spalte kg TM: etwas enger, damit alles auf das Handy passt */
+  .fm-tab7.mit-tm table{font-size:11px}
+  .fm-tab7.mit-tm th{font-size:9.5px;padding:3px 1px;hyphens:manual}
+  .fm-tab7.mit-tm td{padding:4px 1px}
 }
 #timer-kasten:not(.collapsed) .timer-kopf-zeit{display:none}
 </style>
@@ -5760,8 +5764,10 @@ function fmTmErgaenzen(g, reihe){
   reihe.forEach(t=>{ t.ts=ts; t.jeTierTm = (ts && t.jeTier!==null) ? t.jeTier*ts : null; });
   return reihe;
 }
-// Einheit der Anzeige: kg TM, sobald die Trockensubstanz bekannt ist, sonst kg FM
-function fmFeld(g){ return fmTsVon(g.karte) ? { k:"jeTierTm", e:"kg TM" } : { k:"jeTier", e:"kg FM" }; }
+// Einheit für Anzeige, Frühwarnung, Montag-Effekt und Lerntage: immer kg FM (Wunsch Fritz 02.12.: nicht still auf TM umschalten).
+// Die Trockenmasse (t.jeTierTm) steht im Verlauf zusätzlich daneben, sobald die TS der Mischung bekannt ist (fmMitTm).
+function fmFeld(g){ return { k:"jeTier", e:"kg FM" }; }
+function fmMitTm(g){ return !!fmTsVon(g.karte); }
 // Antworten auf „Heute etwas anders?“: „Alles normal“ = Tag zählt doch, „Später gefüttert“/„Problem“ = Tag zählt nicht
 function fmAntwortenAnwenden(g, reihe){
   const a=fmCfg.antworten||{};
@@ -5806,7 +5812,7 @@ function fmOffeneFrage(){
   return null;
 }
 // Frühwarnung: gefressen je Tier fällt über ein paar Tage deutlich – ohne Regen, Hitze oder weniger Tiere.
-// Mit Berater-Ration in kg TM; bis dahin in kg FM (Schwelle aus „Erweitert“ in kg TM, umgerechnet mit 45 % TS).
+// In kg FM (Schwelle aus „Erweitert“ in kg TM, umgerechnet mit 45 % TS); der TM-Zweig gilt nur, falls fmFeld je wieder TM liefert.
 function fmFruehwarnung(g, reihe){
   const f=fmFeld(g), wert=t=>t[f.k];
   const ok=reihe.filter(t=>wert(t)!==null && wert(t)!==undefined && !t.ausreisser && !t.ausgelassen);
@@ -5977,18 +5983,20 @@ function fmVerlaufHtml(g, reihe){
       return `<div style="display:flex;gap:8px;padding:5px 0;border-bottom:1px solid #eee;font-size:14px">
         <span style="width:52px">${fmKurz(t.datum)}</span>
         <span style="width:64px;font-weight:bold;color:${t.quote===null?"#999":im?"#2e7d32":"#d97a00"}">${t.quote===null?"–":fmZahl(t.quote.toFixed(1))+" %"}</span>
-        <span style="width:96px">${t[fmFeld(g).k]==null?"":fmZahl(t[fmFeld(g).k].toFixed(1))+" "+fmFeld(g).e}</span>
+        <span style="width:96px">${t[fmFeld(g).k]==null?"":fmZahl(t[fmFeld(g).k].toFixed(1))+" "+fmFeld(g).e}${typeof t.jeTierTm==="number"?`<br><span style="font-size:12px;color:#666">${fmZ1(t.jeTierTm)} kg TM</span>`:""}</span>
         <span style="width:46px">${typeof t.tmax==="number"?Math.round(t.tmax)+" °C":""}</span>
         <span>${t.regenTag?"💧":""}${geaendert?" ↑":""}${t.ausreisser?" ⚠":""}${t.hitzeTag?" 🔥":""}</span></div>`; }).join("")}</div>`;
   }
-  const f=fmFeld(g);
+  const f=fmFeld(g), tm=fmMitTm(g);
   return kopf+`
     ${fmDreiZahlenHtml(g, reihe)}
     <div style="font-weight:bold;margin-top:4px">Reste, Temperatur, Regen</div>
     <div style="position:relative;height:240px"><canvas id="fm-chart-reste"></canvas></div>
-    <div style="font-weight:bold;margin-top:12px">Gefressen je Tier <span style="font-weight:normal;color:#666;font-size:13px">· ${f.e} je Tier/Tag (24 Std.)</span></div>
+    <div style="font-weight:bold;margin-top:12px">Gefressen je Tier <span style="font-weight:normal;color:#666;font-size:13px">· ${f.e}${tm?" und kg TM":""} je Tier/Tag (24 Std.)</span></div>
     ${fmZuletztHtml(g, r)}
     <div style="position:relative;height:200px"><canvas id="fm-chart-gefressen"></canvas></div>
+    ${tm ? `<div style="font-size:13px;color:#666;margin-top:6px">Trockenmasse je Tier/Tag (kg TM, TS der Mischung ${fmZahl((fmTsVon(g.karte)*100).toFixed(1))} %)</div>
+    <div style="position:relative;height:160px"><canvas id="fm-chart-gefressen-tm"></canvas></div>` : ""}
     ${fmLetzte7Html(g, reihe)}`;
 }
 // Nur Anzeige (Wunsch Fritz 02.12.): Wochentag kurz, eine Nachkommastelle mit Komma
@@ -5999,14 +6007,17 @@ function fmZuletztHtml(g, r){
   const f=fmFeld(g), mit=r.filter(t=>t[f.k]!=null);
   if(!mit.length) return `<div style="font-size:13px;color:#666;margin:6px 0">Noch kein Tag mit Rest – gefressen je Tier kommt, sobald eine Restmischung gespeichert ist.</div>`;
   const o=mit.reduce((s,t)=>s+t[f.k],0)/mit.length;
+  // Trockenmasse daneben (gleiche Tage), nur wenn die TS der Mischung bekannt ist
+  const mitTm=r.filter(t=>typeof t.jeTierTm==="number"), oTm = mitTm.length ? mitTm.reduce((s,t)=>s+t.jeTierTm,0)/mitTm.length : null;
   return `<div class="fm-zuletzt" style="background:#f4f6f8;color:#2f3a45;border-radius:8px;padding:8px 10px;margin:6px 0 8px">
     <div style="font-size:13px;color:#666">Ø gefressen (letzte ${fmZeitraum} Tage)</div>
-    <div class="fm-zuletzt-zahl" style="font-size:30px;font-weight:bold;line-height:1.15">${fmZ1(o)} <span style="font-size:16px">${f.e} je Tier/Tag</span></div>
+    <div class="fm-zuletzt-zahl" style="font-size:30px;font-weight:bold;line-height:1.15">${fmZ1(o)} <span style="font-size:16px">${f.e}${oTm===null?" je Tier/Tag":""}</span></div>
+    ${oTm!==null ? `<div class="fm-zuletzt-tm" style="font-size:16px;margin-top:2px"><b>${fmZ1(oTm)}</b> kg TM <span style="color:#666">je Tier/Tag</span></div>` : ""}
   </div>`;
 }
 // Tabelle „Letzte 7 Tage“ (heute oben): Werte aus fmReihe, nur gefressen gesamt = vorgelegt − Rest und je Tier/Std. = je Tier/Tag ÷ 24
 function fmLetzte7Html(g, reihe){
-  const f=fmFeld(g), heute=fmIso(new Date()), nach={}; reihe.forEach(t=>{ nach[t.datum]=t; });
+  const f=fmFeld(g), tm=fmMitTm(g), heute=fmIso(new Date()), nach={}; reihe.forEach(t=>{ nach[t.datum]=t; });
   const tage=[0,1,2,3,4,5,6].map(i=>fmTagPlus(heute,-i));
   const ganz=v=>typeof v==="number" ? fmZahl(v.toFixed(0)) : "-", eins=v=>typeof v==="number" ? fmZ1(v) : "-";
   const zeilen=tage.map(d=>{
@@ -6014,11 +6025,11 @@ function fmLetzte7Html(g, reihe){
     const gef = rest!==null && typeof t.vorlage==="number" ? t.vorlage-rest : null;
     const hWeit = typeof h==="number" && Math.abs(h-24)>=2;
     return `<tr><td style="text-align:left;white-space:nowrap">${fmWt(d)} ${fmKurz(d)}</td><td>${ganz(t.vorlage)}</td><td>${ganz(rest)}</td><td>${ganz(gef)}</td>
-      <td${hWeit?` style="color:#d97a00;font-weight:bold"`:""}>${eins(h)}</td><td style="font-weight:bold">${eins(j)}</td><td>${j!==null ? fmZ1(j/24) : "-"}</td></tr>`;
+      <td${hWeit?` style="color:#d97a00;font-weight:bold"`:""}>${eins(h)}</td><td style="font-weight:bold">${eins(j)}</td><td>${j!==null ? fmZ1(j/24) : "-"}</td>${tm ? `<td style="font-weight:bold">${eins(t.jeTierTm)}</td>` : ""}</tr>`;
   }).join("");
   return `<div style="font-weight:bold;margin-top:10px">Letzte 7 Tage</div>
-    <div class="fm-tab7"><table>
-      <tr><th style="text-align:left">Datum</th><th>vorgelegt<br>kg</th><th>Rest<br>kg</th><th>gefressen<br>kg gesamt</th><th>Stunden</th><th>je Tier/Tag<br>${f.e}</th><th>je Tier/Std.<br>${f.e}</th></tr>
+    <div class="fm-tab7${tm?" mit-tm":""}"><table>
+      <tr><th style="text-align:left">Datum</th><th>${tm?"vor&shy;gelegt":"vorgelegt"}<br>kg</th><th>Rest<br>kg</th><th>${tm?"gefres&shy;sen":"gefressen"}<br>kg gesamt</th><th>${tm?"Stun&shy;den":"Stunden"}</th><th>je Tier/Tag<br>${f.e}</th><th>je Tier/Std.<br>${f.e}</th>${tm ? "<th>je Tier/Tag<br>kg TM</th>" : ""}</tr>
       ${zeilen}</table></div>`;
 }
 // --- MLP aus dem Herdenmanager (Summen je Stall) und Kennzahlen für Milch und Geld ---
@@ -6043,7 +6054,15 @@ function fmMilchAusEnergie(kgTm, nelJeKgTm, fett, eiweiss){
   return (kgTm*nelJeKgTm - fmWert("erhaltungNel")) / (0.38*fett + 0.21*eiweiss + 1.05);
 }
 // Futterkosten je Tier und Tag aus der kompletten Ration (Preise je t aus der Berater-Ration)
-function fmKomponente(z){ const l=(fmCfg.komponenten||{})[z.typ==="futter" ? z.name : z.typ]; return l && l.length ? l[l.length-1] : null; }
+// Welches Futtermittel gehört zu einer Zeile der Mischung (Freigabe Fritz 02.12.): gleicher Name oder die unter „Was die App
+// gelernt hat“ gespeicherte Zuordnung (fmTsName, z. B. „Schnitt 5“ = „Gras 05-25/Dairy“). Wasser hat immer 0 Nährwerte/0 TS,
+// egal wie es im PDF heißt („Waaser“). alt=true: alte Suche nur nach dem genauen Namen – nur für Lernfaktor/Mengen (fmTsKarte),
+// damit sich dort nichts ändert.
+const FM_WASSER={ ts:0, nel:0, rp:0, nxp:0, rnb:0, ca:0, p:0, preis:0 };
+function fmKomponente(z, alt){
+  if(!alt && z.typ==="wasser") return FM_WASSER;
+  const l=(fmCfg.komponenten||{})[z.typ==="futter" ? (alt ? z.name : fmTsName(z.name)) : z.typ]; return l && l.length ? l[l.length-1] : null;
+}
 function fmKosten(komplett){
   let euro=0, ohnePreis=0;
   komplett.forEach(z=>{ const k=fmKomponente(z); if(k && typeof k.preis==="number") euro+=z.kg*k.preis/1000; else if(z.kg>0) ohnePreis++; });
@@ -6098,7 +6117,9 @@ function fmChartsZeichnen(g, reihe){
         y3:{ display:false, min:0, max:maxRegen*2.2, reverse:true }
       } } }));
     // Gefressen je Tier: ruhige Linie mit enger y-Achse, Zahlen an den letzten 7 Punkten, neuester Punkt größer (Wunsch Fritz 02.12.)
-    const f=fmFeld(g), r2=r.slice(Math.max(0, r.findIndex(t=>t[f.k]!=null)));   // leere Tage vor dem ersten Wert weglassen
+    // Erst Frischmasse; ist die TS der Mischung bekannt, darunter ein zweites kleines Diagramm in Trockenmasse (Wunsch Fritz 02.12.)
+    const linie=(c2, f)=>{
+    const r2=r.slice(Math.max(0, r.findIndex(t=>t[f.k]!=null)));   // leere Tage vor dem ersten Wert weglassen
     const werte=r2.map(t=>t[f.k]!=null ? t[f.k] : null), vals=werte.filter(v=>v!==null);
     const idx=werte.map((v,i)=>v!==null ? i : -1).filter(i=>i>=0), n=idx.length ? idx[idx.length-1] : -1, mitZahl=new Set(idx.slice(-7));
     // Schriftfarbe: dunkelgrau wie die übrige Seite; wäre die Seite dunkel (helle Schrift), deren Schriftfarbe – so bleibt alles lesbar
@@ -6123,6 +6144,10 @@ function fmChartsZeichnen(g, reihe){
         plugins:{ legend:{ display:false }, tooltip:{ callbacks:{ title:it=>tLabels[it[0].dataIndex].join(" "), label:it=>fmZ1(it.raw)+" "+f.e+" je Tier/Tag" } } },
         scales:{ x:{ grid:{ display:false }, ticks:{ color:farbe, maxRotation:0, autoSkip:false, font:{ size:11 }, callback:(v,i)=>(Math.max(n,0)-i)%schritt===0 ? tLabels[i] : "" } },
           y:Object.assign({ ticks:{ color:farbe } }, yAchse) } } }));
+    };
+    linie(c2, fmFeld(g));
+    const c3=document.getElementById("fm-chart-gefressen-tm");
+    if(c3) linie(c3, { k:"jeTierTm", e:"kg TM" });
   }).catch(()=>{ const e=document.getElementById("fm-chart-reste"); if(e) e.parentNode.innerHTML="<div style='color:#666'>Diagramm braucht einmal Internet.</div>"; });
 }
 function fmAuswertungHtml(){
@@ -6670,17 +6695,18 @@ function fmRationInRechner(r){
 }
 // Ration einer Mischung = die Mengen je Tier aus den Einstellungen; Nährstoffe/TS aus den Futtermittel-Werten (PDF oder von Hand)
 const FM_RATIONSKARTEN=["kuehe","kuehe2","faersen","bullen","trocken","kaelber"];
-function fmRationVon(karte){
+function fmRationVon(karte, alt){
   const k=data[karte]; if(!k || !k.items) return null;
   const komplett=k.items.filter(i=>i.kg>0).map(i=>({ name:futterName(i), typ:i.type||"futter", kg:i.kg }));
   if(!komplett.length) return null;
-  const n=fmNaehrstoffe(komplett);
+  const n=fmNaehrstoffe(komplett, alt);
   if(n.fehlt.length===komplett.length) return null;       // noch keine Werte für diese Mischung
+  if(!alt && !komplett.some(z=>z.typ!=="wasser" && fmKomponente(z))) return null;   // nur Wasser/Salz zählt nicht als Werte
   const stand=(fmCfg.rationStand||{})[karte]||{};
   return { karte, komplett, total:{ fm:n.fm, tm:n.tm, nel:n.nel, rp:n.rp, nxp:n.nxp, rnb:n.rnb, ca:n.ca, p:n.p }, datum:stand.datum||null, kennziffern:{}, fehlt:n.fehlt };
 }
 // TS der Mischung nur, wenn für alle Futter Werte da sind (sonst wäre sie falsch)
-function fmTsVon(karte){ const r=fmRationVon(karte); return r && !r.fehlt.length && r.total.fm>0 ? r.total.tm/r.total.fm : null; }
+function fmTsVon(karte, alt){ const r=fmRationVon(karte, alt); return r && !r.fehlt.length && r.total.fm>0 ? r.total.tm/r.total.fm : null; }
 // Seit wann gilt die Ration? (für „Ration neu rechnen“ nach der Wartezeit) – merkt sich jede Änderung der Mengen
 function fmRationStandPruefen(){
   const st=fmCfg.rationStand=fmCfg.rationStand||{}; let neu=false;
@@ -6732,12 +6758,15 @@ function fmRationenHtml(){
 // Feste Richtwerte; gezeigt werden NUR Auffälligkeiten. Die App ändert nichts und optimiert nicht.
 const FM_RICHTWERTE={ ts:[35,50], rnbJeTier:[0,50], ca:[5.5,8], p:[3.4,4.5], na:[1.5,2.5] };
 // Nährstoffe einer kompletten Ration aus den Komponenten-Werten (je kg FM)
-function fmNaehrstoffe(komplett){
+// Salz wird vernachlässigt (Fritz 02.12.): ohne Futtermittel-Werte keine Meldung „Ohne Werte“ (gezielt über den Namen,
+// damit andere kleine Mengen wie Mineralfutter weiter gemeldet werden)
+function fmSalz(z){ return z.typ==="futter" && /salz/i.test(String(z.name||"")); }
+function fmNaehrstoffe(komplett, alt){
   const s={ fm:0, tm:0, nel:0, rp:0, nxp:0, rnb:0, ca:0, p:0, fehlt:[] };
   komplett.forEach(z=>{
-    const k=fmKomponente(z);
+    const k=fmKomponente(z, alt);
     s.fm+=z.kg;
-    if(!k){ if(z.kg>0) s.fehlt.push(z.name); return; }
+    if(!k){ if(z.kg>0 && (alt || !fmSalz(z))) s.fehlt.push(z.name); return; }
     s.tm+=z.kg*k.ts/100; ["nel","rp","nxp","rnb","ca","p"].forEach(n=>{ s[n]+=z.kg*k[n]; });
   });
   return s;
@@ -6804,7 +6833,8 @@ function fmVariantenWaehlen(id){
 }
 function fmVergleichHtml(karte){
   const r=fmRationVon(karte), g=fmGruppen().find(x=>x.karte===karte), v=(fmCfg.varianten||[]).filter(x=>x.karte===karte);
-  const spalten=[{ name:"Berater", komplett:r.komplett, id:null }, ...v.map(x=>({ name:x.name, komplett:x.komplett, id:x.id }))];
+  // Spalte „Daten“ (Fritz 02.12., vorher „Berater“): Mengen aus den Einstellungen, Werte je Futter aus den Futtermitteln
+  const spalten=[{ name:"Daten", komplett:r.komplett, id:null }, ...v.map(x=>({ name:x.name, komplett:x.komplett, id:x.id }))];
   const werte=spalten.map(s=>fmVergleichWerte(s.komplett, g, karte));
   const zeile=(t,f)=>`<tr><td style="text-align:left">${t}</td>${werte.map(f).map(x=>`<td>${x}</td>`).join("")}</tr>`;
   const zahl=(x,d,e)=>x===null||x===undefined||isNaN(x) ? "–" : fmZahl(x.toFixed(d))+(e||"");
@@ -6986,7 +7016,8 @@ function fmGruppeBedarf(g){
 }
 // Lernfaktor (kg FM je kg TM Bedarf): Startwert aus der ersten Frage, „Ab jetzt so“ setzt ihn neu
 function fmLern(g){ return (fmCfg.lern||{})[g.id] || null; }
-function fmTsKarte(g){ return fmTsVon(g.karte==="restbullen" ? "restRation" : g.karte); }
+// Lernfaktor/Mengen: TS bewusst mit der alten Suche (ohne Zuordnung/Wasser-Regel), damit sich Vorschlagsmengen nicht ändern (02.12.)
+function fmTsKarte(g){ return fmTsVon(g.karte==="restbullen" ? "restRation" : g.karte, true); }
 function fmGruppeMenge(g){
   const l=fmLern(g), b=fmGruppeBedarf(g);
   if(!l || !(b.tm>0)) return null;
