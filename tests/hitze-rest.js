@@ -13,7 +13,7 @@ function hol(name) {
   for (; k < src.length; k++) { if (src[k] === "{") d++; else if (src[k] === "}") { d--; if (d === 0) break; } }
   return src.slice(i, k + 1);
 }
-const namen = ["num", "futterName", "restQuellen", "restZiel", "restMenge", "restMischungZeilen", "restZusammensetzung", "restZielTiere",
+const namen = ["num", "futterName", "restQuellen", "restZiel", "restMenge", "restMischungZeilen", "restZusammensetzung", "restZielTiere", "restRationSicher", "restRation", "restRationSumme", "kopie", "defItems",
   "restAuffuellen", "zusammenPlan", "zusammenPlanFest", "zusammenPlanRechnen", "kuehe2Zusammen", "zusammenSpeichern", "zusammenEintraege", "futterNameMerken", "fmIso", "fmZuschlagZeile", "fmRegenFaktoren",
   "fmRestNassWasser", "fmRestWaageFaktor", "fmRestAbladenGesamt", "fmRegenEchteMengen"];
 const code = `const RESTMISCHUNG_GRUPPEN = ["kuehe","kuehe2","faersen","trocken","kaelber"];
@@ -23,7 +23,7 @@ function fmAn(){ return fmCfg.an===true; }
 function alreadySavedToday(){ return false; }
 function save(){} function saveHistoryStorage(){} function saveLagerStorage(){} function buildCalc(){} function buildHistory(){}
 function getToday(){ const d=new Date(); return String(d.getDate()).padStart(2,"0")+"."+String(d.getMonth()+1).padStart(2,"0")+"."+d.getFullYear(); }
-var restbullenEnde=null;
+var restbullenEnde=null; var restRationFrisch=false;
 ` + namen.map(hol).join("\n");
 function neu(data, globalCfg, historyData, fmCfg) {
   const ctx = { data, globalCfg, historyData: historyData || [], fmCfg: fmCfg || { an: false }, lagerData: { agf: { bestand: 0 }, mlf: { bestand: 0 }, wasser: { bestand: 0 } },
@@ -42,7 +42,7 @@ const nah = (a, b, t = 0.01) => typeof a === "number" && typeof b === "number" &
 
 // Tabelle der Restmischung wie buildRestBullen: je Zeile Soll, Summe (lauf), und was gespeichert wird (Soll − Ist > 0)
 function tabelle(c) {
-  const d = c.data, r = d.restbullen, bull = d[c.restZiel()].items, auff = c.restAuffuellen();
+  const d = c.data, r = d.restbullen, bull = c.restRation(), auff = c.restAuffuellen();
   const tiere = r.anz || (c.restZielTiere ? c.restZielTiere() : 0);
   let lauf = (c.num(r.rest) || 0) + (c.restQuellen().length > 1 ? (c.num(r.rest2) || 0) : 0);
   const zeilen = [], gespeichert = {};
@@ -73,11 +73,12 @@ const bullenDaten = (rest) => ({
   kuehe: { items: [it("Maissilage", 30), it("Grassilage", 15), ty("mlf", 5)], anz: 50 },
   bullen: { items: [it("Maissilage", 20), it("Stroh", 2), ty("mlf", 0.5)], anz: 100 },
   restbullen: { rest, rest2: 0, ziel: 2250, anz: 100 },
+  restRation: { items: [it("Maissilage", 20), it("Stroh", 2), ty("mlf", 0.5)] },   // eigene Ration der Restmischung (seit 02.12.: Kopie der Bullen-Ration)
 });
 {
   const cN = neu(bullenDaten(400), { ...g0 }, [], { an: true }), tN = tabelle(cN);
   const d = bullenDaten(400), fm = { an: true };
-  hitzeUebernehmen(d, "bullen", -10, fm);
+  hitzeUebernehmen(d, "restRation", -10, fm);
   const cH = neu(d, { ...g0 }, [], fm), tH = tabelle(cH);
   // erwartet wie beim Regen: aufs Zielgewicht mit der normalen Ration, der Abzug nur auf das, was dazugeladen wird
   const z = tN.zeilen.map(x => x.name);
@@ -91,13 +92,13 @@ const bullenDaten = (rest) => ({
   vm.runInContext("restbullenEnde=" + JSON.stringify(tH.ende), cH);
   pruefe(`1 Hitze mit Rest: abladen bis = Tabelle ${tH.ende.toFixed(1)}`, nah(cH.fmRestAbladenGesamt(), tH.ende, 0.05), String(cH.fmRestAbladenGesamt()));
   // ohne Rest: Ration −10 %, abladen bis = Tabellen-Summe
-  const d0 = bullenDaten(0), fm0 = { an: true }; hitzeUebernehmen(d0, "bullen", -10, fm0);
+  const d0 = bullenDaten(0), fm0 = { an: true }; hitzeUebernehmen(d0, "restRation", -10, fm0);
   const c0 = neu(d0, { ...g0 }, [], fm0), t0 = tabelle(c0);
   pruefe("1 Hitze ohne Rest: Mais 1800 (−10 %)", nah(t0.soll("Maissilage"), 1800, 1e-6), String(t0.soll("Maissilage")));
   vm.runInContext("restbullenEnde=null", c0);
   pruefe(`1 Hitze ohne Rest: abladen bis = Tabelle ${t0.lauf.toFixed(1)}`, nah(c0.fmRestAbladenGesamt(), t0.lauf, 0.05), String(c0.fmRestAbladenGesamt()));
   // rückgängig → genau wie normal
-  zurueck(d, "bullen", fm);
+  zurueck(d, "restRation", fm);
   const tZ = tabelle(neu(d, { ...g0 }, [], fm));
   pruefe("1 Hitze rückgängig: Tabelle wie normal", JSON.stringify(tZ.zeilen) === JSON.stringify(tN.zeilen) && tZ.ende === tN.ende, JSON.stringify([tZ.zeilen, tN.zeilen]));
 }

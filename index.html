@@ -469,7 +469,9 @@ function drittesFutterErgaenzen(){
   // Leistungsgruppe 2: fehlt sie (z. B. altes Backup geladen), mit 0 Tieren und leerer Ration ergänzen
   if(!data.kuehe2) data.kuehe2=kuehe2Laden();
   if(!globalCfg.kuehe2Name) globalCfg.kuehe2Name=defaultGlobal.kuehe2Name;
-  ["kuehe","kuehe2","faersen","bullen","trocken","kaelber"].forEach(c=>{
+  // Eigene Ration der Restmischung: beim ersten Start mit dieser Fassung einmalig die bisher benutzte Ration kopieren (Fritz 02.12.)
+  if(typeof restRationSicher==="function" && restRationSicher()) save();
+  ["kuehe","kuehe2","faersen","bullen","trocken","kaelber","restRation"].forEach(c=>{
     if(data[c] && Array.isArray(data[c].items) && !data[c].items.some(i=>i.type==="wasser"))
       data[c].items.push({type:"wasser",kg:0});
   });
@@ -503,6 +505,8 @@ let data={
   faersen: saved.faersen||buildCat(30),
 
   restbullen:{rest:0,ziel:0,anz:0,collapsed:false},
+  // Eigene Ration der Restmischung (Fritz 02.12.) – fehlt sie, wird beim ersten Zeichnen einmalig kopiert (restRationSicher)
+  restRation: saved.restRation||null,
 
   bullen: saved.bullen||buildCat(10),
   trocken: saved.trocken||buildCat(5),
@@ -1031,11 +1035,69 @@ function restQuellen(){
 // Für welche Gruppe wird die Restmischung gemacht? (Einstellungen; Standard: Bullen = genau wie bisher)
 const RESTMISCHUNG_ZIELE = ["bullen","kuehe","kuehe2","faersen","trocken","kaelber"];
 function restZiel(){ return RESTMISCHUNG_ZIELE.includes(globalCfg.restZiel) ? globalCfg.restZiel : "bullen"; }
+// Eigene Ration der Restmischung (Fritz 02.12.): data.restRation.items – nicht mehr an die Bullenkarte gekoppelt.
+// Fehlt sie (erster Start mit dieser Fassung, altes Backup), wird einmalig die bisher benutzte Ration kopiert (gleiche Zahlen,
+// also gleiche Waage). Danach sind beide unabhängig. Liefert true, wenn gerade kopiert wurde.
+function restRationSicher(){
+  if(data.restRation && Array.isArray(data.restRation.items)) return false;
+  const q=data[restZiel()] || data.bullen;
+  restRationFrisch=true;
+  data.restRation={ items: (q && Array.isArray(q.items)) ? kopie(q.items) : defItems() };
+  return true;
+}
+let restRationFrisch=false;   // true = in dieser Sitzung kopiert (noch nicht aus Gerät/Betrieb geladen)
+function restRation(){ restRationSicher(); return data.restRation.items; }
+function restRationSumme(){ return restRation().reduce((s,b)=>s+(b.kg>0?b.kg:0),0); }
+// Echte Tierzahl der Restmischung aus dem Herdenmanager (alle Tiere der Ställe ihrer Futtergruppe), sonst 0.
+// Nur Anzeige – gerechnet wird wie bisher mit Zielgewicht und Ration (Fritz 02.12.).
+function restHmTiere(){
+  if(typeof fmAn!=="function" || !fmAn() || !fmStall || fmCfg.tierzahlHM===false) return 0;
+  const g=fmGruppeFuerKarte("restbullen");
+  return g ? fmTierzahlGruppe(g) : 0;
+}
+// Ration je Durchschnittstier = Zielgewicht ÷ Tiere × Anteil des Futters an der Ration (nur Anzeige)
+function restJeTier(b){
+  const n=restHmTiere(), ziel=num(data.restbullen.ziel)||0, pro=restRationSumme();
+  return n>0 && ziel>0 && pro>0 && b.kg>0 ? ziel/n*b.kg/pro : null;
+}
+// Einstellungen: eigene Spalte „Ration Restmischung“ (wie die Rationen der Gruppen: Name + kg, Sortieren, leere Zeilen ausgeblendet)
+function restRationEinstellung(){
+  const items=restRation(), n=restHmTiere(), ziel=num(data.restbullen.ziel)||0;
+  const leer=items.filter(it=>!(it.kg>0)).length;
+  const zeilen=items.map((it,i)=>{
+    const name=futterName(it), jt=restJeTier(it);
+    const versteckt = !sortMode && !(it.kg>0);
+    return `
+    <div class="sort-row rr-zeile ${it.type==='wasser'?'drittes-futter':''} ${versteckt?'design-aus rr-leer':''}">
+      ${sortMode?`
+      <div class="sort-arrows">
+        <button class="sort-btn" onclick="moveItem('restRation',${i},-1)">▲</button>
+        <button class="sort-btn" onclick="moveItem('restRation',${i},1)">▼</button>
+      </div>`:`<div></div>`}
+      <div>
+        ${it.type ? `<input type="text" class="name-fest" value="${name}" readonly title="Name nur oben bei AGF / MLF änderbar">` : `<input type="text" value="${String(name).replace(/"/g,"&quot;")}" oninput="data.restRation.items[${i}].name=this.value;save();buildCalc();">`}
+        <input type="number" value="${it.kg}" oninput="data.restRation.items[${i}].kg=num(this.value);save();buildCalc();">
+        ${jt!==null ? `<span class="rr-je-tier" style="font-size:13px;color:#555;white-space:nowrap">≈ ${fmZ1(jt)} kg je Tier</span>` : ""}
+      </div>
+    </div>`;
+  }).join("");
+  return `
+  <div id="rest-ration" class="rest-ration-neu">
+    <h3>Ration ${globalCfg.restbullenName}</h3>
+    <div style="font-size:13px;color:#555;margin:-6px 0 8px">Eigene Ration der Restmischung – unabhängig von der Karte „${globalCfg.bullenName}“.
+    Die Mengen geben das Verhältnis an; gemischt wird bis zum Zielgewicht.${n>0 && ziel>0 ? ` „je Tier“ = bei ${n} Tieren (Herdenmanager) und ${Math.round(ziel)} kg Zielgewicht.` : ""}</div>
+    ${zeilen}
+    ${leer && !sortMode ? `<button type="button" class="futter-plus" onclick="const z=document.querySelector('#rest-ration .rr-leer.design-aus'); if(z) z.classList.remove('design-aus'); if(!document.querySelector('#rest-ration .rr-leer.design-aus')) this.remove();">+ Futter <small>(${leer} leere ausgeblendet)</small></button>` : ""}
+  </div>`;
+}
 function restZielUmschalten(cat){
+  // Seit 02.12. hat die Restmischung eine eigene Ration: Umstellen übernimmt (nach Rückfrage) die Ration dieser Gruppe
+  if(!confirm(`Ration „${globalCfg[cat+"Name"]}“ in die Restmischung übernehmen?\n\nDie bisherige Ration der Restmischung wird dabei ersetzt.`)){ buildSettings(); return; }
   globalCfg.restZiel = cat;
+  data.restRation = { items: kopie(data[restZiel()].items) };
   // Tierzahl bleibt, Zielgewicht passend zur neuen Ration (wie bei Eingabe der Tierzahl)
   let proTier = 0;
-  data[restZiel()].items.forEach(i=>{ if(i.kg>0) proTier += i.kg; });
+  restRation().forEach(i=>{ if(i.kg>0) proTier += i.kg; });
   data.restbullen.ziel = data.restbullen.anz * proTier;
   saveGlobal();
   save();
@@ -1084,7 +1146,7 @@ function restMischungZeilen(){
   });
   // Futter, die nur die Ration der Restmischung hat (nicht im Rest): Ist 0 → wird voll dazugeladen und gespeichert (Fritz 27.11.)
   const gleich=(x,y)=>(x.type||y.type) ? x.type===y.type : x.name===y.name;
-  data[restZiel()].items.forEach(b=>{
+  restRation().forEach(b=>{
     if(b.kg>0 && !zeilen.some(z=>gleich(z.it,b))) zeilen.push({ it:b, ist:0, nurZiel:true });
   });
   // Wasser wie bei allen Rationen ganz zum Schluss (Fritz 27.11.)
@@ -1102,7 +1164,7 @@ function restZusammensetzung(cat){
     const namenTyp=n=>{ const it=alle.find(i=>i.type && futterName(i)===n); return it ? it.type : null; };
     const istName=n=>alle.some(i=>!i.type && i.name===n);
     // Futter seit dem Speichern umbenannt (überall, auch in der Ration der Restmischung): neuen Namen nehmen (Fritz 29.11.)
-    const umb=data.kuehe2.zusNamen||{}, nochDa=n=>RESTMISCHUNG_ZIELE.some(c=>data[c] && data[c].items.some(i=>!i.type && i.name===n));
+    const umb=data.kuehe2.zusNamen||{}, nochDa=n=>[...RESTMISCHUNG_ZIELE,"restRation"].some(c=>data[c] && data[c].items.some(i=>!i.type && i.name===n));
     const neuName=n=>{ if(nochDa(n)) return null; const k=Object.keys(umb).filter(x=>umb[x] && umb[x].alt===n && istName(x)); return k.length===1 ? k[0] : null; };
     return e.futter.map(f=>{
       // Typ über den Namen – oder (falls umbenannt) über die Summe, die beim Speichern je Typ gemerkt wurde
@@ -1120,20 +1182,21 @@ function restZusammensetzung(cat){
 
 // Restmischung ohne Tierzahl (z. B. kleines Zielgewicht): Tiere = Zielgewicht ÷ Ration je Tier, als Bruchzahl (Fritz 29.11.)
 function restZielTiere(){
-  const pro=data[restZiel()].items.reduce((s,b)=>s+(b.kg>0?b.kg:0),0);
+  const pro=restRation().reduce((s,b)=>s+(b.kg>0?b.kg:0),0);
   return pro>0 ? (num(data.restbullen.ziel)||0)/pro : 0;
 }
 // Restmischung genau aufs Zielgewicht (Fritz 28.11.): zu viel im Rest wird nicht herausgeholt (Summe bleibt).
 // Kraft/Ergänzer/Mineral (alles unter 1 kg je Tier) kommen voll dazu; alle Grundfutter (ab 1 kg je Tier) bekommen
 // denselben Faktor auf ihr Soll, so dass die Waage am Ende Zielgewicht + Wasser aus dem Rest zeigt – am dichtesten an der Ration.
-// Nur wenn Rest im Wagen ist. Ergebnis: Map Futter der Ration → angepasstes Soll, oder null.
+// Seit 02.12. auch ohne Rest (Fritz): Rest-Felder leer → die ganze Mischung aus der Ration genau bis zum Zielgewicht.
+// (Ist das Zielgewicht = Tiere × Ration, ändert sich nichts.) Ergebnis: Map Futter der Ration → angepasstes Soll, oder null.
 function restAuffuellen(){
-  const r=data.restbullen, bull=data[restZiel()].items, ziel=num(r.ziel)||0;
+  const r=data.restbullen, bull=restRation(), ziel=num(r.ziel)||0;
   const rest=(num(r.rest)||0) + (restQuellen().length>1 ? (num(r.rest2)||0) : 0);
-  if(!(ziel>0) || !(rest>0)) return null;
+  if(!(ziel>0)) return null;
   // Regen-Zuschlag heute übernommen: aufs Zielgewicht mit der normalen Ration rechnen, der Zuschlag kommt danach
   // obendrauf auf das, was dazugeladen wird – Stroh u. a. bleiben wie ohne Regen (Fritz 29.11.)
-  const regen = typeof fmRegenFaktoren==="function" ? fmRegenFaktoren(restZiel()) : null;
+  const regen = typeof fmRegenFaktoren==="function" ? fmRegenFaktoren("restRation") : null;
   let wasser=0, fest=0; const grund=[];
   restMischungZeilen().forEach(({it, ist})=>{
     if(it.type && !bull.some(b=>b.type===it.type && b.kg>0)){ if(it.type==="wasser") wasser+=ist; return; }
@@ -1174,7 +1237,7 @@ function buildRestBullen(){
 let lauf = rest + (quellen.length>1 ? (data.restbullen.rest2||0) : 0);
   
 
-let bull = data[restZiel()].items;
+let bull = restRation();
 const auff = restAuffuellen();   // Auffüllen bis Zielgewicht (Fritz 28.11.)
 
 restMischungZeilen().forEach(({it, ist, nurZiel})=>{
@@ -1277,7 +1340,7 @@ data.restbullen.ziel=num(this.value);
 
 let proBulle = 0;
 
-data[restZiel()].items.forEach(i=>{
+restRation().forEach(i=>{
   if(i.kg>0) proBulle += i.kg;
 });
 
@@ -1296,7 +1359,7 @@ onblur="
 data.restbullen.anz = num(this.value);
 
 let proBulle = 0;
-data[restZiel()].items.forEach(i=>{
+restRation().forEach(i=>{
   if(i.kg>0) proBulle += i.kg;
 });
 
@@ -1368,7 +1431,7 @@ function saveRestBullenHistory(){
 
     futter:[]
   };
-let bull = data[restZiel()].items;
+let bull = restRation();
 
 let ziel = data.restbullen.ziel;
 const auff = restAuffuellen();   // wie in der Tabelle: Auffüllen bis Zielgewicht (Fritz 28.11.)
@@ -2035,6 +2098,9 @@ Thüringen
     </div>
   </div>
   `;
+
+  // 👉 Eigene Ration der Restmischung (Fritz 02.12.)
+  s.innerHTML+=restRationEinstellung();
 
   // 👉 Kategorien aufbauen
   ["kuehe","kuehe2","faersen","bullen","trocken","kaelber"].forEach(cat=>{
@@ -4708,6 +4774,10 @@ function futterAusCloud(saved){
     restbullen: (cloud.restbullenBeimStart && saved.restbullen)
       ? { rest:0, ziel:0, anz:0, collapsed:false, ...saved.restbullen }
       : data.restbullen,
+    // Eigene Ration der Restmischung (Fritz 02.12.): wie die anderen Rationen aus dem Betrieb. Fehlt sie dort (noch nie gespeichert
+    // oder eine ältere Fassung auf einem anderen Gerät hat ohne sie gespeichert): die zuletzt in diesem Gerät gespeicherte behalten;
+    // nur eine eben erst vor dem Laden gemachte Kopie (evtl. aus alten Gerätedaten) wird beim Öffnen neu aus dem Betrieb kopiert
+    restRation: saved.restRation || ((cloud.restbullenBeimStart && restRationFrisch) ? null : data.restRation),
     bullen: saved.bullen||buildCat(10),
     trocken: saved.trocken||buildCat(5),
     kaelber: saved.kaelber||buildCat(20)
@@ -4986,7 +5056,7 @@ function futterNameMerken(cat, i, neu){
   const m=data.kuehe2.zusNamen=data.kuehe2.zusNamen||{}, alt=it.name, ur=m[alt] ? m[alt].alt : alt;
   if(ur===neu) delete m[neu]; else m[neu]={ alt:ur, tag:tag(0) };
   // Zwischenstände beim Tippen und Altes aufräumen: nur Namen behalten, die es noch gibt (außer dem gerade geänderten)
-  const gibt=n=>n===neu || RESTMISCHUNG_ZIELE.some(c=>data[c] && data[c].items.some(x=>x!==it && !x.type && x.name===n));
+  const gibt=n=>n===neu || [...RESTMISCHUNG_ZIELE,"restRation"].some(c=>data[c] && data[c].items.some(x=>x!==it && !x.type && x.name===n));
   Object.keys(m).forEach(n=>{ if(!gibt(n) || (m[n].tag!==tag(0) && m[n].tag!==tag(1))) delete m[n]; });
 }
 function zusammenFestHinweis(){
@@ -6225,7 +6295,7 @@ function fmAbladenHtml(g, gesamt){
 function fmMengeUebernehmen(k, kg){
   if(k==="restbullen"){
     data.restbullen.ziel=Math.round(kg);
-    let proBulle=0; data[restZiel()].items.forEach(i=>{ if(i.kg>0) proBulle+=i.kg; });
+    let proBulle=0; restRation().forEach(i=>{ if(i.kg>0) proBulle+=i.kg; });
     data.restbullen.anz = proBulle>0 ? Math.round(data.restbullen.ziel/proBulle) : 0;
   } else {
     const pro=data[k].items.reduce((s,i)=>s+(i.kg>0?i.kg:0),0);
@@ -6916,7 +6986,7 @@ function fmGruppeBedarf(g){
 }
 // Lernfaktor (kg FM je kg TM Bedarf): Startwert aus der ersten Frage, „Ab jetzt so“ setzt ihn neu
 function fmLern(g){ return (fmCfg.lern||{})[g.id] || null; }
-function fmTsKarte(g){ return fmTsVon(g.karte==="restbullen" ? restZiel() : g.karte); }
+function fmTsKarte(g){ return fmTsVon(g.karte==="restbullen" ? "restRation" : g.karte); }
 function fmGruppeMenge(g){
   const l=fmLern(g), b=fmGruppeBedarf(g);
   if(!l || !(b.tm>0)) return null;
@@ -7598,6 +7668,16 @@ function fmRestKompakt(){
     z.innerHTML=`<span>${namen[i]}</span>`;
     f.style.width="110px"; f.style.margin="0";
     z.appendChild(f);
+    // Tierzahl (Fritz 02.12.): mit Herdenmanager die echten Tiere der Ställe statt „umgerechnet auf Mastbullen“. Das Feld bleibt
+    // (versteckt) – gerechnet wird weiter mit Zielgewicht und Ration, die Waage bleibt also gleich.
+    const hm = i===felder.length-1 ? restHmTiere() : 0;
+    if(hm>0){
+      const proTier=(num(data.restbullen.ziel)||0)/hm;
+      z.classList.add("rest-tiere-hm");
+      z.firstChild.textContent="Tiere (Herdenmanager)";
+      f.classList.add("design-aus");
+      z.insertAdjacentHTML("beforeend", `<span><b>${fmZahl(hm)}</b>${proTier>0 ? ` <span style="font-size:13px;color:#555">· ${fmZ1(proTier)} kg je Tier</span>` : ""}</span>`);
+    }
     neu.appendChild(z);
     if(i===quellen.length-1 && waage){
       waage.style.cssText="display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 0 8px;font-size:13px;color:#555";
@@ -7849,7 +7929,7 @@ function fmRegenEchteMengen(vorher){
   let geaendert=false;
   for(const e of historyData){
     if(e===vorher) break;
-    const k = (kuehe2Zusammen() && e.kategorie==="kuehe2") ? "kuehe" : e.kategorie==="restbullen" ? restZiel() : e.kategorie, l=t.karten[k];
+    const k = (kuehe2Zusammen() && e.kategorie==="kuehe2") ? "kuehe" : e.kategorie==="restbullen" ? "restRation" : e.kategorie, l=t.karten[k];
     if(!l || !l.length || !data[k]) continue;
     const faktor={}; l.forEach(x=>{ if(x.vorher>0) faktor[futterName(fmZuschlagZeile(data[k].items,x)||{})]=x.nachher/x.vorher; });
     (e.futter||[]).forEach(f=>{ if(faktor[f.name]>0){ f.kg=f.kg/faktor[f.name]; geaendert=true; } });
@@ -7906,8 +7986,8 @@ function fmWetterZurueck(k){
 function fmWetterKaesten(){
   if(!fmAn() || fmNurAnsehen()) return;
   const v=fmWetterVorschlag(), t=fmCfg.tagesZuschlag, heute=fmIso(new Date());
-  [...fmWetterKarten(), ...(kategorieAn("restbullen") && data[restZiel()] ? ["restbullen"] : [])].forEach(karteK=>{
-    const k = karteK==="restbullen" ? restZiel() : karteK;
+  [...fmWetterKarten(), ...(kategorieAn("restbullen") && data.restRation ? ["restbullen"] : [])].forEach(karteK=>{
+    const k = karteK==="restbullen" ? "restRation" : karteK;
     const kopf=document.querySelector(`#calc .cat-header.cat-${karteK}`), karte=kopf && kopf.closest(".category"), body=karte && karte.querySelector(".cat-body");
     if(!body || body.querySelector(".fm-wetter-vorschlag")) return;
     let html="";
@@ -7998,7 +8078,7 @@ function fmRestNassWasser(){
 // Abladen in der Restmischung nach der Waage: Zielgewicht + Regenwasser im Rest + heutiger Regen-Zuschlag (übernommen)
 function fmRestWaageFaktor(){
   const ziel=num(data.restbullen.ziel)||0; if(!(ziel>0) || !fmAn()) return 1;
-  const t=fmCfg.tagesZuschlag, l=t && t.datum===fmIso(new Date()) ? (t.karten||{})[restZiel()] : null;
+  const t=fmCfg.tagesZuschlag, l=t && t.datum===fmIso(new Date()) ? (t.karten||{})["restRation"] : null;
   const zuschlag=(l||[]).reduce((s,x)=>s+(x.nachher-x.vorher),0)*(num(data.restbullen.anz)||restZielTiere());
   return (ziel+fmRestNassWasser()+(t && t.art==="hitze" ? zuschlag : Math.max(0,zuschlag)))/ziel;
 }

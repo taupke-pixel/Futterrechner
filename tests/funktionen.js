@@ -30,10 +30,10 @@ function schnappschuss(page) {
     // neue Auswahl „Mischung(en) für die Restmischung“ gibt es in der alten Fassung nicht – nicht mitvergleichen
     const wahl = document.getElementById("restquellen-wahl");
     // ebenso das neue dritte Futter (Klasse „drittes-futter“)
-    const ohneNeues = id => { const c = document.getElementById(id).cloneNode(true); c.querySelectorAll(".cat-restbullen").forEach(h => { const k = h.closest(".category"); if (k) k.querySelectorAll("tr").forEach(tr => { const c = tr.cells; if (c.length >= 4 && parseFloat(c[2].textContent) < parseFloat(c[1].textContent)) c[3].textContent = "-"; }); /* Fehler D1 (Freigabe Fritz 29.11.): zu viel im Rest → keine Ladezeit (alt zeigte eine) */ if (k) k.querySelectorAll("tr > td:nth-child(5), tr > td:nth-child(3), .rest-auffuellen").forEach(td => td.textContent = ""); }); c.querySelectorAll(".design-neu, .rest-info, .rest-nur-ziel, .drittes-futter, #restquellen-wahl, #kategorien-wahl, #timer-kasten, #app-update, .gruppe2, #kuehe2-modus, #alte-jahre-loeschen, [onclick*=\"kategorien['kuehe2']\"]").forEach(e => e.remove()); return c.textContent; };
+    const ohneNeues = id => { const c = document.getElementById(id).cloneNode(true); c.querySelectorAll(".cat-restbullen").forEach(h => { const k = h.closest(".category"); if (k) k.querySelectorAll("tr").forEach(tr => { const c = tr.cells; if (c.length >= 4 && parseFloat(c[2].textContent) < parseFloat(c[1].textContent)) c[3].textContent = "-"; }); /* Fehler D1 (Freigabe Fritz 29.11.): zu viel im Rest → keine Ladezeit (alt zeigte eine) */ if (k) k.querySelectorAll("tr > td:nth-child(5), tr > td:nth-child(3), .rest-auffuellen").forEach(td => td.textContent = ""); }); c.querySelectorAll(".design-neu, .rest-info, .rest-nur-ziel, .drittes-futter, .rest-ration-neu, #restquellen-wahl, #kategorien-wahl, #timer-kasten, #app-update, .gruppe2, #kuehe2-modus, #alte-jahre-loeschen, [onclick*=\"kategorien['kuehe2']\"]").forEach(e => e.remove()); return c.textContent; };
     const text = id => norm(ohneNeues(id));
     const werte = id => [...document.querySelectorAll("#" + id + " input, #" + id + " select")]
-      .filter(e => e.type !== "file" && !(wahl && wahl.contains(e)) && !e.closest(".drittes-futter, #kategorien-wahl, #timer-kasten, .gruppe2")).map(e => /* Restmischung (Wunsch Fritz 01.12.): 0 steht als leeres Feld mit grauer „0“ – „0“ und leer gelten gleich */ (e.value === "0" && e.closest(".category") && e.closest(".category").querySelector(".cat-restbullen") ? "" : e.value));
+      .filter(e => e.type !== "file" && !(wahl && wahl.contains(e)) && !e.closest(".drittes-futter, .rest-ration-neu, #kategorien-wahl, #timer-kasten, .gruppe2")).map(e => /* Restmischung (Wunsch Fritz 01.12.): 0 steht als leeres Feld mit grauer „0“ – „0“ und leer gelten gleich */ (e.value === "0" && e.closest(".category") && e.closest(".category").querySelector(".cat-restbullen") ? "" : e.value));
     return JSON.stringify({
       rechner: text("calc"), rechnerFelder: werte("calc"),
       einstellungen: text("settings"), einstellungenFelder: werte("settings"),
@@ -78,6 +78,9 @@ const SCHRITTE = [
     const n = p.locator(`#settings input[oninput*="data['kuehe'].items[1].name"]`); await n.fill("Maissilage 2027");
     const k = p.locator(`#settings input[oninput*="data['kuehe'].items[1].kg"]`); await k.fill("21.5");
     const k2 = p.locator(`#settings input[oninput*="data['bullen'].items[8].kg"]`); await k2.fill("2.35");
+    // Neue Fassung (Fritz 02.12.): die Restmischung hat eine eigene Ration – dort dieselbe Änderung eintippen wie bei den Bullen
+    // (in der alten Fassung rechnete die Restmischung mit der Bullen-Ration)
+    const k3 = p.locator(`#rest-ration input[oninput*="data.restRation.items[8].kg"]`); if (await k3.count()) await k3.fill("2.35");
     await p.evaluate(() => buildSettings());
   }],
   ["AGF-Name und kg/s ändern", async p => {

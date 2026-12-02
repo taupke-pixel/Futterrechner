@@ -17,7 +17,7 @@ function hol(name) {
   for (; k < src.length; k++) { if (src[k] === "{") d++; else if (src[k] === "}") { d--; if (d === 0) break; } }
   return src.slice(i, k + 1);
 }
-const namen = ["num", "futterName", "restQuellen", "restZiel", "restMenge", "restMischungZeilen", "restZusammensetzung", "restZielTiere",
+const namen = ["num", "futterName", "restQuellen", "restZiel", "restMenge", "restMischungZeilen", "restZusammensetzung", "restZielTiere", "restRationSicher", "restRation", "restRationSumme", "kopie", "defItems",
   "restAuffuellen", "zusammenPlan", "zusammenPlanFest", "zusammenPlanRechnen", "kuehe2Zusammen", "zusammenSpeichern", "zusammenEintraege", "futterNameMerken", "fmIso", "fmZuschlagZeile", "fmRegenFaktoren",
   "fmRestNassWasser", "fmRestWaageFaktor", "fmRestAbladenGesamt", "fmRegenEchteMengen"];
 const code = `const RESTMISCHUNG_GRUPPEN = ["kuehe","kuehe2","faersen","trocken","kaelber"];
@@ -27,7 +27,7 @@ function fmAn(){ return fmCfg.an===true; }
 function alreadySavedToday(){ return false; }
 function save(){} function saveHistoryStorage(){} function saveLagerStorage(){} function buildCalc(){} function buildHistory(){}
 function getToday(){ const d=new Date(); return String(d.getDate()).padStart(2,"0")+"."+String(d.getMonth()+1).padStart(2,"0")+"."+d.getFullYear(); }
-var restbullenEnde=null;
+var restbullenEnde=null; var restRationFrisch=false;
 ` + namen.map(hol).join("\n");
 function neu(data, globalCfg, historyData, fmCfg) {
   const ctx = { data, globalCfg, historyData: historyData || [], fmCfg: fmCfg || { an: false }, lagerData: { agf: { bestand: 0 }, mlf: { bestand: 0 }, wasser: { bestand: 0 } },
@@ -46,7 +46,7 @@ const nah = (a, b, t = 0.01) => typeof a === "number" && typeof b === "number" &
 
 // Tabelle der Restmischung wie buildRestBullen: je Zeile Soll, Summe (lauf), und was gespeichert wird (Soll − Ist > 0)
 function tabelle(c) {
-  const d = c.data, r = d.restbullen, bull = d[c.restZiel()].items, auff = c.restAuffuellen();
+  const d = c.data, r = d.restbullen, bull = c.restRation(), auff = c.restAuffuellen();
   const tiere = r.anz || (c.restZielTiere ? c.restZielTiere() : 0);
   let lauf = (c.num(r.rest) || 0) + (c.restQuellen().length > 1 ? (c.num(r.rest2) || 0) : 0);
   const zeilen = [], gespeichert = {};
@@ -75,6 +75,7 @@ const bullenDaten = (rest) => ({
   kuehe: { items: [it("Maissilage", 30), it("Grassilage", 15), ty("mlf", 5)], anz: 50 },
   bullen: { items: [it("Maissilage", 20), it("Stroh", 2), ty("mlf", 0.5)], anz: 100 },
   restbullen: { rest, rest2: 0, ziel: 2250, anz: 100 },
+  restRation: { items: [it("Maissilage", 20), it("Stroh", 2), ty("mlf", 0.5)] },   // eigene Ration der Restmischung (seit 02.12.: Kopie der Bullen-Ration)
 });
 {
   // Normal (ohne Regen) mit 400 kg Rest
@@ -83,7 +84,7 @@ const bullenDaten = (rest) => ({
   pruefe("1 normal: Mais 1890,9 / Stroh 189,1 (wie bisher)", nah(tN.soll("Maissilage"), 1890.9, 0.05) && nah(tN.soll("Stroh"), 189.1, 0.05), JSON.stringify(tN.zeilen));
   // Mit Regen +10 % auf Mais übernommen
   const d = bullenDaten(400), fm = { an: true };
-  regenUebernehmen(d, "bullen", { Maissilage: 10 }, fm);
+  regenUebernehmen(d, "restRation", { Maissilage: 10 }, fm);
   const cR = neu(d, { ...g0 }, [], fm);
   const tR = tabelle(cR);
   const zuschlag = (tN.soll("Maissilage") - 240) * 0.1;   // 10 % auf das, was dazugeladen wird
@@ -104,7 +105,7 @@ const bullenDaten = (rest) => ({
   }
   // ohne Rest
   const cN0 = neu(bullenDaten(0), { ...g0 }, [], { an: true }), tN0 = tabelle(cN0);
-  const d0 = bullenDaten(0), fm0 = { an: true }; regenUebernehmen(d0, "bullen", { Maissilage: 10 }, fm0);
+  const d0 = bullenDaten(0), fm0 = { an: true }; regenUebernehmen(d0, "restRation", { Maissilage: 10 }, fm0);
   const cR0 = neu(d0, { ...g0 }, [], fm0), tR0 = tabelle(cR0);
   for (const [name, c, t] of [["normal ohne Rest", cN0, tN0], ["Regen ohne Rest", cR0, tR0]]) {
     vm.runInContext("restbullenEnde=null", c);

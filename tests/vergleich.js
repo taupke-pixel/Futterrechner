@@ -46,12 +46,12 @@ async function schnappschuss(page) {
     // Ebenso das neue dritte Futter (Elemente mit Klasse „drittes-futter“) – alles andere streng
     const ohneNeues = id => {
       const c = document.getElementById(id).cloneNode(true);
-      c.querySelectorAll(".design-neu, .rest-info, .drittes-futter, #restquellen-wahl, #kategorien-wahl, #timer-kasten, #app-update, .gruppe2, #kuehe2-modus, #alte-jahre-loeschen, [onclick*=\"kategorien['kuehe2']\"]").forEach(e => e.remove());
+      c.querySelectorAll(".design-neu, .rest-info, .drittes-futter, .rest-ration-neu, #restquellen-wahl, #kategorien-wahl, #timer-kasten, #app-update, .gruppe2, #kuehe2-modus, #alte-jahre-loeschen, [onclick*=\"kategorien['kuehe2']\"]").forEach(e => e.remove());
       return c.textContent;
     };
     const text = id => norm(ohneNeues(id));
     const werte = id => [...document.querySelectorAll("#" + id + " input, #" + id + " select")]
-      .filter(e => e.type !== "file" && !(wahl && wahl.contains(e)) && !e.closest(".drittes-futter, #kategorien-wahl, #timer-kasten, .gruppe2"))
+      .filter(e => e.type !== "file" && !(wahl && wahl.contains(e)) && !e.closest(".drittes-futter, .rest-ration-neu, #kategorien-wahl, #timer-kasten, .gruppe2"))
       .map(e => (e.type === "checkbox" ? String(e.checked) : /* Restmischung (Wunsch Fritz 01.12.): 0 steht als leeres Feld mit grauer „0“ – leer zählt wie die gespeicherte „0“ */ (e.value === "" && e.dataset.leerNull ? "0" : e.value)));
     return {
       rechner: text("calc"), rechnerFelder: werte("calc"),
@@ -168,7 +168,7 @@ function ohneIds(o) {
   if (Array.isArray(o)) return o.filter(x => !(x && typeof x === "object" && x.type === "wasser")).map(ohneIds);
   if (o && typeof o === "object") {
     const r = {};
-    Object.keys(o).sort().forEach(k => { if (k !== "id" && k !== "wasser" && k !== "wasserName" && k !== "wasserKg" && k !== "kuehe2" && k !== "kuehe2Name" && k !== "kuehe2Modus" && k !== "restTag" && k !== "restWert") r[k] = ohneIds(o[k]); });
+    Object.keys(o).sort().forEach(k => { if (k !== "id" && k !== "wasser" && k !== "wasserName" && k !== "wasserKg" && k !== "kuehe2" && k !== "kuehe2Name" && k !== "kuehe2Modus" && k !== "restTag" && k !== "restWert" && k !== "restRation") r[k] = ohneIds(o[k]); });
     return r;
   }
   return o;

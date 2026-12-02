@@ -111,7 +111,8 @@ async function main() {
     });
 
     await pruefe("Restmischung Bullen berücksichtigt Wasser (Bullen 2 kg/Tier)", async () => {
-      await page.evaluate(() => { const w = data.bullen.items.find(i => i.type === "wasser"); w.kg = 2; save(); buildCalc(); });
+      // seit 02.12. hat die Restmischung eine eigene Ration (Kopie der Bullen-Ration) – Wasser dort eintragen
+      await page.evaluate(() => { const w = data.bullen.items.find(i => i.type === "wasser"); w.kg = 2; if (typeof restRation === "function") restRation().find(i => i.type === "wasser").kg = 2; save(); buildCalc(); });
       const rm = i => page.locator(".cat-restbullen + .cat-body input").nth(i);
       await rm(0).fill("100"); await rm(0).blur();
       await rm(2).fill("10"); await rm(2).blur();
