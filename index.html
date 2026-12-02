@@ -6036,7 +6036,7 @@ function fmZuletztHtml(g, r){
   return `<div class="fm-zuletzt" style="background:#f4f6f8;color:#2f3a45;border-radius:8px;padding:8px 10px;margin:6px 0 8px">
     <div style="font-size:13px;color:#666">Ø gefressen (letzte ${fmZeitraum} Tage)</div>
     <div class="fm-zuletzt-zahl" style="font-size:30px;font-weight:bold;line-height:1.15">${fmZ1(o)} <span style="font-size:16px">${f.e}${oTm===null?" je Tier/Tag":""}</span></div>
-    ${oTm!==null ? `<div class="fm-zuletzt-tm" style="font-size:16px;margin-top:2px"><b>${fmZ1(oTm)}</b> kg TM <span style="color:#666">je Tier/Tag</span></div>` : ""}
+    ${oTm!==null ? `<div class="fm-zuletzt-tm" style="font-size:16px;margin-top:2px"><b>${fmZ1(oTm)}</b> kg TM</div>` : ""}
   </div>`;
 }
 // Tabelle „Letzte 7 Tage“ (heute oben): Werte aus fmReihe, nur gefressen gesamt = vorgelegt − Rest und je Tier/Std. = je Tier/Tag ÷ 24

@@ -242,7 +242,7 @@ async function main() {
       await page.evaluate(() => { fmOffen = "g1"; fmAnsicht = "diagramm"; fmZeitraum = 30; fmBauen(); });
       await page.waitForTimeout(500);
       const kachel = await page.textContent(".fm-zuletzt");
-      assert(/kg FM/.test(kachel) && /kg TM je Tier\/Tag/.test(kachel) && kachel.indexOf("kg FM") < kachel.indexOf("kg TM"), kachel);
+      assert(/kg FM/.test(kachel) && /kg TM/.test(kachel) && kachel.indexOf("kg FM") < kachel.indexOf("kg TM"), kachel);
       assert.strictEqual(await page.locator("#fm-chart-gefressen-tm").count(), 1);
       const kopf = await page.locator(".fm-tab7 tr").first().innerText();
       assert(/je Tier\/Tag\s*kg FM/.test(kopf) && /je Tier\/Tag\s*kg TM/.test(kopf), kopf);
