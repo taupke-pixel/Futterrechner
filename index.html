@@ -5919,29 +5919,19 @@ function fmVerlaufHtml(g, reihe){
     <div style="font-weight:bold;margin-top:12px">Gefressen je Tier <span style="font-weight:normal;color:#666;font-size:13px">· ${f.e} je Tier/Tag (24 Std.)</span></div>
     ${fmZuletztHtml(g, r)}
     <div style="position:relative;height:200px"><canvas id="fm-chart-gefressen"></canvas></div>
-    ${fmLetzte7Html(g, reihe)}
-    ${f.k==="jeTier" ? `<div style="font-size:12px;color:#666;margin-top:4px">kg Frischmasse – in kg TM, sobald die Berater-Ration (Trockensubstanz) da ist.</div>` : ""}`;
+    ${fmLetzte7Html(g, reihe)}`;
 }
 // Nur Anzeige (Wunsch Fritz 02.12.): Wochentag kurz, eine Nachkommastelle mit Komma
 function fmWt(iso){ return ["So","Mo","Di","Mi","Do","Fr","Sa"][new Date(iso+"T12:00:00").getDay()]; }
 function fmZ1(v){ return fmZahl(v.toFixed(1)); }
-// Kachel „Zuletzt gefressen“: letzter Tag mit Wert, Ø der letzten 7 Tage mit Wert, Vergleich mit dem ersten Tag im Zeitraum
+// Kachel „Ø gefressen“: Mittelwert der Tage mit Wert im gewählten Zeitraum (7/30/90 Tage) – Wunsch Fritz 02.12.
 function fmZuletztHtml(g, r){
   const f=fmFeld(g), mit=r.filter(t=>t[f.k]!=null);
   if(!mit.length) return `<div style="font-size:13px;color:#666;margin:6px 0">Noch kein Tag mit Rest – gefressen je Tier kommt, sobald eine Restmischung gespeichert ist.</div>`;
-  const L=mit[mit.length-1], F=mit[0], l7=mit.slice(-7), o7=l7.reduce((s,t)=>s+t[f.k],0)/l7.length;
-  const diff=L[f.k]-F[f.k];
-  const teile=[`≈ ${fmZ1(L[f.k]/24)} ${f.e} je Tier und Stunde`];
-  if(mit.length>1) teile.push(`Ø letzte ${l7.length} Tage ${fmZ1(o7)}`, `am ${fmKurz(F.datum)} ${fmZ1(F[f.k])}`);
-  const pfeil = mit.length<2 ? ""
-    : Math.abs(diff)<0.5 ? `<span style="color:#666">≈ gleich wie am ${fmKurz(F.datum)}</span>`
-    : diff<0 ? `<span style="color:#d97a00;font-weight:bold">▼ ${fmZ1(-diff)} ${f.e} weniger als am ${fmKurz(F.datum)}</span>`
-    : `<span style="color:#2e7d32;font-weight:bold">▲ ${fmZ1(diff)} ${f.e} mehr als am ${fmKurz(F.datum)}</span>`;
+  const o=mit.reduce((s,t)=>s+t[f.k],0)/mit.length;
   return `<div class="fm-zuletzt" style="background:#f4f6f8;color:#2f3a45;border-radius:8px;padding:8px 10px;margin:6px 0 8px">
-    <div style="font-size:13px;color:#666">Zuletzt gefressen (${fmWt(L.datum)} ${fmKurz(L.datum)})</div>
-    <div class="fm-zuletzt-zahl" style="font-size:30px;font-weight:bold;line-height:1.15">${fmZ1(L[f.k])} <span style="font-size:16px">${f.e} je Tier/Tag</span></div>
-    <div style="font-size:13px;color:#555;margin-top:2px">${teile.join(" · ")}</div>
-    ${pfeil ? `<div style="font-size:14px;margin-top:4px">${pfeil}</div>` : ""}
+    <div style="font-size:13px;color:#666">Ø gefressen (letzte ${fmZeitraum} Tage)</div>
+    <div class="fm-zuletzt-zahl" style="font-size:30px;font-weight:bold;line-height:1.15">${fmZ1(o)} <span style="font-size:16px">${f.e} je Tier/Tag</span></div>
   </div>`;
 }
 // Tabelle „Letzte 7 Tage“ (heute oben): Werte aus fmReihe, nur gefressen gesamt = vorgelegt − Rest und je Tier/Std. = je Tier/Tag ÷ 24
@@ -5956,13 +5946,10 @@ function fmLetzte7Html(g, reihe){
     return `<tr><td style="text-align:left;white-space:nowrap">${fmWt(d)} ${fmKurz(d)}</td><td>${ganz(t.vorlage)}</td><td>${ganz(rest)}</td><td>${ganz(gef)}</td>
       <td${hWeit?` style="color:#d97a00;font-weight:bold"`:""}>${eins(h)}</td><td style="font-weight:bold">${eins(j)}</td><td>${j!==null ? fmZ1(j/24) : "-"}</td></tr>`;
   }).join("");
-  const mitTieren=tage.map(d=>nach[d]).filter(t=>t && t.tiere>0), tiere=mitTieren.length ? mitTieren[0].tiere : null;
   return `<div style="font-weight:bold;margin-top:10px">Letzte 7 Tage</div>
     <div class="fm-tab7"><table>
       <tr><th style="text-align:left">Datum</th><th>vorgelegt<br>kg</th><th>Rest<br>kg</th><th>gefressen<br>kg gesamt</th><th>Stunden</th><th>je Tier/Tag<br>${f.e}</th><th>je Tier/Std.<br>${f.e}</th></tr>
-      ${zeilen}</table></div>
-    <div style="font-size:12px;color:#666;margin-top:4px">${tiere ? "Tiere: "+tiere+" · " : ""}je Tier/Tag = gefressen × 24 ÷ Stunden ÷ Tiere (ohne Uhrzeit 24 Std.) · Stunden orange = Fütterung deutlich früher/später.<br>
-      Hochrechnen: je Tier/Std. × Stunden bis zur nächsten Fütterung × Tiere = nötige Vorlage.</div>`;
+      ${zeilen}</table></div>`;
 }
 // --- MLP aus dem Herdenmanager (Summen je Stall) und Kennzahlen für Milch und Geld ---
 let fmMlp=(()=>{ try{ return JSON.parse(localStorage.getItem("fmMlp")||"null"); }catch(e){ return null; } })();
