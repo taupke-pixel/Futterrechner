@@ -7386,7 +7386,11 @@ function fmOhneReihe(g){
     const hm=fmTage[d] && fmTage[d].tiere && fmTage[d].tiere[g.id], tiere=(hm && hm.anzahl) || num(e[i].x.tiere) || 0;
     const w=(fmTage[d] && fmTage[d].wetter) || {};
     const ok = h>=12 && h<=48 && tiere>0;
-    reihe.push({ datum:d, kg:num(e[i].x.gesamt)||0, stunden:ok?h:null, jeTier24: ok ? (num(e[i].x.gesamt)||0)*24/h/tiere : null, tmax:w.tmax, regen:w.regen });
+    // Restmischung Bullen: die Kuh-Reste (am Eintrag gespeichert) wurden mit verfüttert – zählen zur Menge (Freigabe Fritz 02.12.);
+    // Einträge ohne „reste“ (ältere Einträge, andere Gruppen) bleiben wie bisher nur „gesamt“
+    const reste=Object.values(e[i].x.reste||{}).reduce((s,v)=>s+(typeof v==="number" && v>0 ? v : 0),0);
+    const kg=(num(e[i].x.gesamt)||0)+reste;
+    reihe.push({ datum:d, kg, stunden:ok?h:null, jeTier24: ok ? kg*24/h/tiere : null, tmax:w.tmax, regen:w.regen });
   }
   return reihe;
 }
