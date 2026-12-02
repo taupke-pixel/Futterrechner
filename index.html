@@ -154,6 +154,13 @@ padding:8px 12px;
 cursor:pointer;
 }
 
+/* Fressmenge: Tabelle „Letzte 7 Tage“ (Wunsch Fritz 02.12.) */
+.fm-tab7{overflow-x:auto}
+.fm-tab7 table{border-collapse:collapse;width:100%;font-size:14px;margin-top:4px;font-variant-numeric:tabular-nums}
+.fm-tab7 th{padding:4px 5px;text-align:right;font-weight:normal;color:#666;font-size:12px;vertical-align:bottom;border-bottom:2px solid #2f3a45}
+.fm-tab7 td{padding:4px 5px;text-align:right;border-bottom:1px solid #eee}
+.fm-tab7 td:first-child{font-weight:normal}
+
 .history-box{
 background:#fff;
 padding:14px;
@@ -263,6 +270,12 @@ header>div{font-size:12px!important;min-width:0;overflow:hidden;text-overflow:el
 .fm-regen-waage.regen-zu{background:none!important;padding:2px!important;font-size:13px!important;color:#5a7a99}
 .ablade-klein{font-size:12px;color:#7a8a7e}
 .timer-kopf-zeit{font-weight:normal;margin-right:14px;font-variant-numeric:tabular-nums}
+@media (max-width:640px){
+  .fm-tab7 table{font-size:12px}
+  .fm-tab7 th{font-size:10.5px;padding:3px 2px}
+  .fm-tab7 td{padding:4px 2px}
+  .fm-zuletzt-zahl{font-size:26px!important}
+}
 #timer-kasten:not(.collapsed) .timer-kopf-zeit{display:none}
 </style>
 <script>
@@ -5898,15 +5911,58 @@ function fmVerlaufHtml(g, reihe){
         <span style="width:46px">${typeof t.tmax==="number"?Math.round(t.tmax)+" °C":""}</span>
         <span>${t.regenTag?"💧":""}${geaendert?" ↑":""}${t.ausreisser?" ⚠":""}${t.hitzeTag?" 🔥":""}</span></div>`; }).join("")}</div>`;
   }
-  const f=fmFeld(g), jeTier=r.filter(t=>t[f.k]!=null);
-  const titel = jeTier.length>1 ? `${fmZahl(jeTier[0][f.k].toFixed(1))} → ${fmZahl(jeTier[jeTier.length-1][f.k].toFixed(1))} ${f.e} je Tier` : "";
+  const f=fmFeld(g);
   return kopf+`
     ${fmDreiZahlenHtml(g, reihe)}
     <div style="font-weight:bold;margin-top:4px">Reste, Temperatur, Regen</div>
     <div style="position:relative;height:240px"><canvas id="fm-chart-reste"></canvas></div>
-    <div style="font-weight:bold;margin-top:12px">Gefressen je Tier ${titel ? "· "+titel : ""}</div>
-    <div style="position:relative;height:180px"><canvas id="fm-chart-gefressen"></canvas></div>
+    <div style="font-weight:bold;margin-top:12px">Gefressen je Tier <span style="font-weight:normal;color:#666;font-size:13px">· ${f.e} je Tier/Tag (24 Std.)</span></div>
+    ${fmZuletztHtml(g, r)}
+    <div style="position:relative;height:200px"><canvas id="fm-chart-gefressen"></canvas></div>
+    ${fmLetzte7Html(g, reihe)}
     ${f.k==="jeTier" ? `<div style="font-size:12px;color:#666;margin-top:4px">kg Frischmasse – in kg TM, sobald die Berater-Ration (Trockensubstanz) da ist.</div>` : ""}`;
+}
+// Nur Anzeige (Wunsch Fritz 02.12.): Wochentag kurz, eine Nachkommastelle mit Komma
+function fmWt(iso){ return ["So","Mo","Di","Mi","Do","Fr","Sa"][new Date(iso+"T12:00:00").getDay()]; }
+function fmZ1(v){ return fmZahl(v.toFixed(1)); }
+// Kachel „Zuletzt gefressen“: letzter Tag mit Wert, Ø der letzten 7 Tage mit Wert, Vergleich mit dem ersten Tag im Zeitraum
+function fmZuletztHtml(g, r){
+  const f=fmFeld(g), mit=r.filter(t=>t[f.k]!=null);
+  if(!mit.length) return `<div style="font-size:13px;color:#666;margin:6px 0">Noch kein Tag mit Rest – gefressen je Tier kommt, sobald eine Restmischung gespeichert ist.</div>`;
+  const L=mit[mit.length-1], F=mit[0], l7=mit.slice(-7), o7=l7.reduce((s,t)=>s+t[f.k],0)/l7.length;
+  const diff=L[f.k]-F[f.k];
+  const teile=[`≈ ${fmZ1(L[f.k]/24)} ${f.e} je Tier und Stunde`];
+  if(mit.length>1) teile.push(`Ø letzte ${l7.length} Tage ${fmZ1(o7)}`, `am ${fmKurz(F.datum)} ${fmZ1(F[f.k])}`);
+  const pfeil = mit.length<2 ? ""
+    : Math.abs(diff)<0.5 ? `<span style="color:#666">≈ gleich wie am ${fmKurz(F.datum)}</span>`
+    : diff<0 ? `<span style="color:#d97a00;font-weight:bold">▼ ${fmZ1(-diff)} ${f.e} weniger als am ${fmKurz(F.datum)}</span>`
+    : `<span style="color:#2e7d32;font-weight:bold">▲ ${fmZ1(diff)} ${f.e} mehr als am ${fmKurz(F.datum)}</span>`;
+  return `<div class="fm-zuletzt" style="background:#f4f6f8;color:#2f3a45;border-radius:8px;padding:8px 10px;margin:6px 0 8px">
+    <div style="font-size:13px;color:#666">Zuletzt gefressen (${fmWt(L.datum)} ${fmKurz(L.datum)})</div>
+    <div class="fm-zuletzt-zahl" style="font-size:30px;font-weight:bold;line-height:1.15">${fmZ1(L[f.k])} <span style="font-size:16px">${f.e} je Tier/Tag</span></div>
+    <div style="font-size:13px;color:#555;margin-top:2px">${teile.join(" · ")}</div>
+    ${pfeil ? `<div style="font-size:14px;margin-top:4px">${pfeil}</div>` : ""}
+  </div>`;
+}
+// Tabelle „Letzte 7 Tage“ (heute oben): Werte aus fmReihe, nur gefressen gesamt = vorgelegt − Rest und je Tier/Std. = je Tier/Tag ÷ 24
+function fmLetzte7Html(g, reihe){
+  const f=fmFeld(g), heute=fmIso(new Date()), nach={}; reihe.forEach(t=>{ nach[t.datum]=t; });
+  const tage=[0,1,2,3,4,5,6].map(i=>fmTagPlus(heute,-i));
+  const ganz=v=>typeof v==="number" ? fmZahl(v.toFixed(0)) : "-", eins=v=>typeof v==="number" ? fmZ1(v) : "-";
+  const zeilen=tage.map(d=>{
+    const t=nach[d]||{}, rest=typeof t.rest==="number" ? t.rest : null, j=typeof t[f.k]==="number" ? t[f.k] : null, h=t.stunden;
+    const gef = rest!==null && typeof t.vorlage==="number" ? t.vorlage-rest : null;
+    const hWeit = typeof h==="number" && Math.abs(h-24)>=2;
+    return `<tr><td style="text-align:left;white-space:nowrap">${fmWt(d)} ${fmKurz(d)}</td><td>${ganz(t.vorlage)}</td><td>${ganz(rest)}</td><td>${ganz(gef)}</td>
+      <td${hWeit?` style="color:#d97a00;font-weight:bold"`:""}>${eins(h)}</td><td style="font-weight:bold">${eins(j)}</td><td>${j!==null ? fmZ1(j/24) : "-"}</td></tr>`;
+  }).join("");
+  const mitTieren=tage.map(d=>nach[d]).filter(t=>t && t.tiere>0), tiere=mitTieren.length ? mitTieren[0].tiere : null;
+  return `<div style="font-weight:bold;margin-top:10px">Letzte 7 Tage</div>
+    <div class="fm-tab7"><table>
+      <tr><th style="text-align:left">Datum</th><th>vorgelegt<br>kg</th><th>Rest<br>kg</th><th>gefressen<br>kg gesamt</th><th>Stunden</th><th>je Tier/Tag<br>${f.e}</th><th>je Tier/Std.<br>${f.e}</th></tr>
+      ${zeilen}</table></div>
+    <div style="font-size:12px;color:#666;margin-top:4px">${tiere ? "Tiere: "+tiere+" · " : ""}je Tier/Tag = gefressen × 24 ÷ Stunden ÷ Tiere (ohne Uhrzeit 24 Std.) · Stunden orange = Fütterung deutlich früher/später.<br>
+      Hochrechnen: je Tier/Std. × Stunden bis zur nächsten Fütterung × Tiere = nötige Vorlage.</div>`;
 }
 // --- MLP aus dem Herdenmanager (Summen je Stall) und Kennzahlen für Milch und Geld ---
 let fmMlp=(()=>{ try{ return JSON.parse(localStorage.getItem("fmMlp")||"null"); }catch(e){ return null; } })();
@@ -5984,14 +6040,32 @@ function fmChartsZeichnen(g, reihe){
         y2:{ position:"right", min:0, max:35, grid:{ drawOnChartArea:false }, ticks:{ color:"#d32f2f", callback:v=>[0,5,15,25,35].includes(v)?v+" °C":"", stepSize:5 } },
         y3:{ display:false, min:0, max:maxRegen*2.2, reverse:true }
       } } }));
-    const f=fmFeld(g), faktor = f.k==="jeTierTm" ? fmTsVon(g.karte) : 1;
-    const plan=r.map(t=>t.tiere ? t.vorlage/t.tiere*faktor : null);
-    fmCharts.push(new Chart(c2,{ type:"line", data:{ labels, datasets:[
-      { label:"gefressen ("+f.e+")", data:r.map(t=>t[f.k]), borderColor:"#2f3a45", backgroundColor:"#2f3a45", pointRadius:2, spanGaps:true },
-      { label:"vorgelegt (Plan)", data:plan, borderColor:"#888", borderDash:[6,4], pointRadius:0 }
-    ]}, options:{ responsive:true, maintainAspectRatio:false, animation:false,
-      plugins:{ legend:{ position:"bottom", labels:{ color:schrift, boxWidth:12 } } },
-      scales:{ x:{ ticks:{ color:schrift, maxRotation:0, autoSkip:true } }, y:{ ticks:{ color:schrift } } } } }));
+    // Gefressen je Tier: ruhige Linie mit enger y-Achse, Zahlen an den letzten 7 Punkten, neuester Punkt größer (Wunsch Fritz 02.12.)
+    const f=fmFeld(g), r2=r.slice(Math.max(0, r.findIndex(t=>t[f.k]!=null)));   // leere Tage vor dem ersten Wert weglassen
+    const werte=r2.map(t=>t[f.k]!=null ? t[f.k] : null), vals=werte.filter(v=>v!==null);
+    const idx=werte.map((v,i)=>v!==null ? i : -1).filter(i=>i>=0), n=idx.length ? idx[idx.length-1] : -1, mitZahl=new Set(idx.slice(-7));
+    // Schriftfarbe: dunkelgrau wie die übrige Seite; wäre die Seite dunkel (helle Schrift), deren Schriftfarbe – so bleibt alles lesbar
+    const sf=getComputedStyle(c2.parentNode).color, rgb=(sf.match(/d+/g)||[0,0,0]).map(Number), farbe = rgb[0]+rgb[1]+rgb[2]>384 ? sf : "#2f3a45";
+    const tLabels=r2.map(t=>[fmWt(t.datum), fmKurz(t.datum)]);
+    const schritt=Math.max(1, Math.ceil(r2.length*46/Math.max(200, c2.parentNode.clientWidth||300)));
+    const yAchse = vals.length ? { min:Math.floor(Math.min(...vals)-3), max:Math.ceil(Math.max(...vals)+3) } : {};
+    fmCharts.push(new Chart(c2,{ type:"line",
+      plugins:[{ id:"fmZahlen", afterDatasetsDraw(ch){
+        const m=ch.getDatasetMeta(0), ctx=ch.ctx; ctx.save(); ctx.textAlign="center"; ctx.textBaseline="bottom"; ctx.fillStyle=farbe;
+        // Zahl über dem Punkt; an einer Senke (tiefer als beide Nachbarn) darunter – so stoßen enge Zahlen nicht zusammen
+        const nb=i=>{ const a=idx.indexOf(i); return [werte[idx[a-1]], werte[idx[a+1]]]; };
+        m.data.forEach((p,i)=>{ if(!mitZahl.has(i)) return; ctx.font=(i===n?"bold 12px":"bold 11px")+" Arial";
+          const [v0,v1]=nb(i), unten = i!==n && v0!=null && v1!=null && werte[i]<v0 && werte[i]<v1;
+          ctx.textBaseline = unten ? "top" : "bottom";
+          ctx.fillText(fmZ1(werte[i]), Math.min(Math.max(p.x, ch.chartArea.left+12), ch.chartArea.right-12), unten ? p.y+6 : p.y-(i===n?8:6)); });
+        ctx.restore(); } }],
+      data:{ labels:tLabels, datasets:[
+        { label:"gefressen ("+f.e+")", data:werte, borderColor:farbe, pointBorderColor:farbe, borderWidth:2, tension:0, spanGaps:true,
+          backgroundColor:werte.map((v,i)=>mitZahl.has(i) ? farbe : "#fff"), pointRadius:werte.map((v,i)=>i===n ? 5 : mitZahl.has(i) ? 3.5 : 2.5) }
+      ]}, options:{ responsive:true, maintainAspectRatio:false, animation:false, layout:{ padding:{ top:16, right:10 } },
+        plugins:{ legend:{ display:false }, tooltip:{ callbacks:{ title:it=>tLabels[it[0].dataIndex].join(" "), label:it=>fmZ1(it.raw)+" "+f.e+" je Tier/Tag" } } },
+        scales:{ x:{ grid:{ display:false }, ticks:{ color:farbe, maxRotation:0, autoSkip:false, font:{ size:11 }, callback:(v,i)=>(Math.max(n,0)-i)%schritt===0 ? tLabels[i] : "" } },
+          y:Object.assign({ ticks:{ color:farbe } }, yAchse) } } }));
   }).catch(()=>{ const e=document.getElementById("fm-chart-reste"); if(e) e.parentNode.innerHTML="<div style='color:#666'>Diagramm braucht einmal Internet.</div>"; });
 }
 function fmAuswertungHtml(){
