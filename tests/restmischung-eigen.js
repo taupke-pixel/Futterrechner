@@ -181,6 +181,42 @@ async function main() {
       await ctx.close();
     });
 
+    // Ration je Tier mit echter Tierzahl (Herdenmanager 46 – hier nachgestellt), Wunsch Fritz 02.12.
+    const ration = async (p, werte) => p.evaluate(w => { const it = restRation(); [0, 1, 3, 4].forEach((i, k) => it[i].kg = w[k]); save(); buildCalc(); }, werte);
+    await pruefe("Ration je Ø-Tier 2,7/2,7/1,2/11,2, Ziel 818, 46 Tiere, ohne Rest → genau 818 kg, Ergänzer 55,2 kg", async () => {
+      await N.evaluate(() => { restHmTiere = () => 46; showTab("calc"); });
+      await ration(N, [2.7, 2.7, 1.2, 11.2]);
+      await eingeben(N, "", "", 818);
+      const s = await stand(N);
+      assert.strictEqual(s.tabelle[s.tabelle.length - 1][4], "818.0", JSON.stringify(s.tabelle));
+      assert.strictEqual(s.tabelle.find(z => z[0] === "Kraftfutter AGF")[2], "55.2");
+      assert.strictEqual(s.abladen, 818);
+      assert.strictEqual(await N.evaluate(() => restRechenTiere()), 46);
+      console.log("   je Ø-Tier:", JSON.stringify(s.tabelle.map(z => [z[0], z[2], z[4]])));
+    });
+    await pruefe("Ration je Ø-Tier mit Resten 300/200, Ziel 818 → Waage am Ende 818 + Wasser aus dem Rest", async () => {
+      await eingeben(N, 300, 200, null);
+      const s = await stand(N), w = s.tabelle.find(z => z[0] === "Wasser");
+      assert(Math.abs(parseFloat(s.tabelle[s.tabelle.length - 1][4]) - (818 + parseFloat(w ? w[1] : "0"))) < 0.11, JSON.stringify(s.tabelle));
+      console.log("   je Ø-Tier mit Rest:", JSON.stringify(s.tabelle.map(z => [z[0], z[1], z[2], z[4]])));
+    });
+    await pruefe("Alte Mastbullen-Werte 3,5/3,5/1,5/14,5 mit 46 Tieren und Ziel 818: Ziel hat Vorrang (nicht 46 × 23 = 1058), Ergänzer 54 wie bisher", async () => {
+      await ration(N, [3.5, 3.5, 1.5, 14.5]);
+      await eingeben(N, "", "", 818);
+      const s = await stand(N);
+      assert.strictEqual(s.tabelle[s.tabelle.length - 1][4], "818.0", JSON.stringify(s.tabelle));
+      assert.strictEqual(s.tabelle.find(z => z[0] === "Kraftfutter AGF")[2], "54.0");
+      assert.strictEqual(await N.evaluate(() => restRechenTiere()), 36);
+    });
+    await pruefe("Ohne Rest und ohne Zielgewicht: 46 Tiere × Ration je Tier (17,8 kg) = 818,8 kg, abladen bis = Tabelle", async () => {
+      await ration(N, [2.7, 2.7, 1.2, 11.2]);
+      await N.evaluate(() => { data.restbullen.ziel = 0; data.restbullen.anz = 0; data.restbullen.rest = 0; data.restbullen.rest2 = 0; buildCalc(); });
+      const s = await stand(N);
+      assert.strictEqual(s.tabelle[s.tabelle.length - 1][4], "818.8", JSON.stringify(s.tabelle));
+      assert(Math.abs(s.abladen - 818.8) < 1e-6, String(s.abladen));
+      await N.evaluate(() => { restHmTiere = () => 0; });
+    });
+
     await pruefe("Altes Backup ohne eigene Ration laden → wieder Kopie der Bullen-Ration", async () => {
       await N.setInputFiles("#backupFile", { name: "b.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(BACKUP)) });
       await N.waitForTimeout(800);

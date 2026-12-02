@@ -17,7 +17,7 @@ function hol(name) {
   for (; k < src.length; k++) { if (src[k] === "{") d++; else if (src[k] === "}") { d--; if (d === 0) break; } }
   return src.slice(i, k + 1);
 }
-const namen = ["num", "futterName", "restQuellen", "restZiel", "restMenge", "restMischungZeilen", "restZusammensetzung", "restZielTiere", "restRationSicher", "restRation", "restRationSumme", "kopie", "defItems",
+const namen = ["num", "futterName", "restQuellen", "restZiel", "restMenge", "restMischungZeilen", "restZusammensetzung", "restZielTiere", "restRationSicher", "restRation", "restRationSumme", "restHmTiere", "restTiere", "restRechenTiere", "kopie", "defItems",
   "restAuffuellen", "zusammenPlan", "zusammenPlanFest", "zusammenPlanRechnen", "kuehe2Zusammen", "zusammenSpeichern", "zusammenEintraege", "futterNameMerken", "fmIso", "fmZuschlagZeile", "fmRegenFaktoren",
   "fmRestNassWasser", "fmRestWaageFaktor", "fmRestAbladenGesamt", "fmRegenEchteMengen"];
 const code = `const RESTMISCHUNG_GRUPPEN = ["kuehe","kuehe2","faersen","trocken","kaelber"];
@@ -27,7 +27,7 @@ function fmAn(){ return fmCfg.an===true; }
 function alreadySavedToday(){ return false; }
 function save(){} function saveHistoryStorage(){} function saveLagerStorage(){} function buildCalc(){} function buildHistory(){}
 function getToday(){ const d=new Date(); return String(d.getDate()).padStart(2,"0")+"."+String(d.getMonth()+1).padStart(2,"0")+"."+d.getFullYear(); }
-var restbullenEnde=null; var restRationFrisch=false;
+var restbullenEnde=null; var restRationFrisch=false; var fmStall=null;
 ` + namen.map(hol).join("\n");
 function neu(data, globalCfg, historyData, fmCfg) {
   const ctx = { data, globalCfg, historyData: historyData || [], fmCfg: fmCfg || { an: false }, lagerData: { agf: { bestand: 0 }, mlf: { bestand: 0 }, wasser: { bestand: 0 } },

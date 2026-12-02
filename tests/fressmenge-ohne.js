@@ -47,7 +47,8 @@ async function main() {
 
     await pruefe("Startwert: EINMAL „Wie viel kg lädst du hier heute ungefähr ab?“ → 300 kg → Lernfaktor so, dass die Rechnung passt", async () => {
       await page.evaluate(() => showTab("fressmenge"));
-      assert((await page.textContent("#fm-frage")).includes("Bullen: Wie viel kg lädst du hier heute ungefähr ab?"));
+      // Name der Karte: seit 02.12. heißt die Restmischung bei Betrieben mit Fressmenge „Restmischung“ (vorher „Restmischung Bullen“ → Gruppe „Bullen“)
+      assert(/(Bullen|Restmischung): Wie viel kg lädst du hier heute ungefähr ab?/.test(await page.textContent("#fm-frage")));
       assert((await page.textContent('.fm-ohne[data-gruppe="gb"]')).includes("wartet auf deine Schätzung"));
       await page.fill("#fm-startwert", "300");
       await page.click("#fm-frage >> text=Speichern");
