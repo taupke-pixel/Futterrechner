@@ -102,10 +102,60 @@ async function main() {
       assert(h.some(x => x.startsWith("RNB negativ (-64,0 g)")), h.join(" | "));
       assert(h.some(x => x === "Energie knapp: reicht für 24,3 kg Milch, MLP 30,0 kg"), h.join(" | "));
       assert(!h.some(x => /Calcium|Phosphor|TS der/.test(x)), "unnötiger Hinweis: " + h.join(" | "));
+      // neu (Freigabe Fritz 02.12.): XP 2268 g ÷ 17,56 kg TM = 12,9 % (< 15 %); nXP (2648 − 450) ÷ 85 = 25,9 kg Milch
+      assert(h.includes("Rohprotein niedrig (12,9 %)"), h.join(" | "));
+      assert(h.includes("Eiweiß (nXP) knapp: reicht für 25,9 kg Milch, MLP 30,0 kg"), h.join(" | "));
+      assert(!h.some(x => /Natrium/.test(x)), "Natrium ohne PDF-Kennziffer: " + h.join(" | "));
       // Rationsvergleich steht jetzt beim Öffnen der Gruppe in der Auswertung (nicht mehr unter „Neues PDF“)
       await page.evaluate(() => { fmOffen = fmCfg.gruppen[0].id; fmAnsicht = "liste"; fmBauen(); });
       assert.strictEqual(await page.locator("#fm-rationen .fm-ration").count(), 0);
-      assert((await page.textContent('#fressmenge .fm-ration[data-karte="kuehe"]')).includes("2 Hinweise"));
+      assert((await page.textContent('#fressmenge .fm-ration[data-karte="kuehe"]')).includes("4 Hinweise"));
+    });
+
+    await pruefe("ECM (Wunsch Fritz 02.12.): ohne ecmSumme kein ECM; mit ecmSumme in Kachel, Tabelle „Daten“ und Hinweis „Energie knapp“", async () => {
+      const ecmText = () => page.evaluate(() => { fmOffen = "g1"; fmAnsicht = "liste"; fmVergleichOffen = "kuehe"; fmBauen();
+        return { drei: document.querySelector(".fm-drei").innerText, tab: document.querySelector(".fm-vergleich table").innerText, h: fmRationHinweise(fmRationVon("kuehe"), fmCfg.gruppen[0]) }; });
+      let t = await ecmText();
+      assert(!/ECM/.test(t.drei + t.tab + t.h.join(" ")), "ohne ecmSumme darf kein ECM erscheinen: " + t.drei + t.tab);
+      await page.evaluate(() => { fmMlp.staelle.s1.ecmSumme = 1300; });   // 1300 kg ÷ 40 Kühe = 32,5 kg ECM
+      t = await ecmText();
+      const f = 0.25 + 0.122 * 4.2 + 0.077 * 3.5, z = x => x.toFixed(1).replace(".", ",");
+      const milchE = (119.6 - 37.3) / (0.38 * 4.2 + 0.21 * 3.5 + 1.05);                                // 24,3 kg (Ration 17,56 kg TM)
+      const tm = 48 * 17.56 / 44, milchK = (tm * (119.6 / 17.56) - 37.3) / (0.38 * 4.2 + 0.21 * 3.5 + 1.05);   // Kachel: gefressene TM
+      assert(t.h.includes(`Energie knapp: reicht für 24,3 kg Milch, MLP 30,0 kg (ECM ${z(milchE * f)} / MLP-ECM 32,5 kg)`), t.h.join(" | "));
+      assert(t.drei.includes(`ECM: ${z(milchK * f)} / 32,5 kg`), t.drei);
+      assert(t.drei.includes(`${z(milchK)} / 30,0 kg`), "Milch-Kachel bleibt: " + t.drei);
+      assert(t.drei.includes(`Energie ${z(milchK)} · nXP ${z((tm * 2648 / 17.56 - 450) / 85)} kg`), t.drei);
+      assert(/Milch aus nXP\s+25,9 kg/.test(t.tab), t.tab);
+      assert(/ECM aus Energie\s*MLP-ECM 32,5 kg\s+25,1 kg/.test(t.tab), JSON.stringify(t.tab));
+      // Stall ohne ecmSumme in der Gruppe → kein ECM (nichts Falsches)
+      await page.evaluate(() => { fmCfg.gruppen[0].staelle = ["s1", "s2"]; fmMlp.staelle.s2 = { milchSumme: 300, anzahl: 10, fettKgSumme: 12, eiweissKgSumme: 10 }; });
+      t = await ecmText();
+      assert(!/ECM/.test(t.drei + t.tab + t.h.join(" ")), "Stall ohne ecmSumme: " + t.drei + t.tab);
+      await page.evaluate(() => { fmCfg.gruppen[0].staelle = ["s1"]; delete fmMlp.staelle.s2; delete fmMlp.staelle.s1.ecmSumme; fmVergleichOffen = null; fmSpeichern(); });
+    });
+
+    await pruefe("Richtwerte Ration unter „Erweitert“: Standard = bisher; geändert wirkt auf die Hinweise; min ≥ max abgelehnt; „Standard“ setzt zurück", async () => {
+      const hinweise = () => page.evaluate(() => fmRationHinweise(fmRationVon("kuehe"), fmCfg.gruppen[0]));
+      assert.deepStrictEqual(await page.evaluate(() => fmRichtwerte()), { ts: [35, 50], rnbJeTier: [0, 50], ca: [5.5, 8], p: [3.4, 4.5], xp: [15, 17], na: [1.5, 2.5] });
+      await page.evaluate(() => { fmErweitertZu = false; fmErwOffen = "Richtwerte Ration"; fmBauen(); });
+      assert.strictEqual(await page.locator("#fm-rwTsMin").count(), 1, "Feld TS mindestens fehlt");
+      assert.strictEqual(await page.locator("#fm-rwNaMin, #fm-rwNaMax").count(), 0, "Natrium darf nicht einstellbar sein");
+      const setze = (k, v) => page.evaluate(([k, v]) => { const f = document.getElementById("fm-" + k); f.value = v; fmWertSetzen(k, f); }, [k, v]);
+      // TS der Mischung 39,9 % – mit „mindestens 41 %“ kommt der Hinweis, RNB mindestens −100 g → RNB-Hinweis weg
+      await setze("rwTsMin", "41"); await setze("rwRnbMin", "-100"); await setze("rwXpMin", "12,5");
+      let h = await hinweise();
+      assert(h.includes("TS der Mischung niedrig (39,9 %)"), h.join(" | "));
+      assert(!h.some(x => x.startsWith("RNB") || x.startsWith("Rohprotein")), h.join(" | "));
+      assert.deepStrictEqual(await page.evaluate(() => fmCfg.werte), { rwTsMin: 41, rwRnbMin: -100, rwXpMin: 12.5 });
+      // mindestens ≥ höchstens wird abgelehnt (Feld zurück)
+      await setze("rwTsMax", "40");
+      assert.strictEqual(await page.evaluate(() => fmWert("rwTsMax")), 50);
+      await page.evaluate(() => { window.confirm = () => true; fmStandard(); });
+      assert.deepStrictEqual(await page.evaluate(() => fmCfg.werte), {});
+      h = await hinweise();
+      assert(h.some(x => x.startsWith("RNB negativ (-64,0 g)")) && h.includes("Rohprotein niedrig (12,9 %)") && !h.some(x => /TS der/.test(x)), h.join(" | "));
+      await page.evaluate(() => { fmErweitertZu = true; fmErwOffen = null; fmBauen(); });
     });
 
     await pruefe("Unterschalter „Rationsvergleich“ aus → keine Hinweise", async () => {

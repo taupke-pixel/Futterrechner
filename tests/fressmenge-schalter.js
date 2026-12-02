@@ -19,8 +19,8 @@ async function main() {
     try { await fn(); console.log("✔ " + name); }
     catch (e) { fehler++; console.log("✘ " + name + "\n   " + e.message.split("\n").slice(0, 5).join("\n   ")); }
   };
-  const neueSeite = async (breite) => {
-    const context = await browser.newContext({ timezoneId: "Europe/Berlin", locale: "de-DE", viewport: breite ? { width: breite, height: 800 } : undefined });
+  const neueSeite = async (breite, hoehe) => {
+    const context = await browser.newContext({ timezoneId: "Europe/Berlin", locale: "de-DE", viewport: breite ? { width: breite, height: hoehe || 800 } : undefined });
     const page = await context.newPage();
     page.meldungen = [];
     page.on("dialog", d => { page.meldungen.push(d.message()); d.accept(); });
@@ -29,11 +29,18 @@ async function main() {
     return page;
   };
   // wasserName/wasserKg ausgenommen: nach dem Laden eines alten Backups ergänzt die App sie kurz danach (FEHLER.md F13)
+
   const stand = p => p.evaluate(() => gleicherStand({ data: { ...data, restbullen: null }, globalCfg: { ...globalCfg, wasserName: undefined, wasserKg: undefined, kuehe2Name: undefined, kuehe2Modus: undefined }, lagerData, historyData, lieferungen }));
+  // Die offene Frage der App (#fm-frage, festes Fenster unten) liegt über dem unteren Seitenende. Vor Klick/Eingabe das Ziel
+  // in die Bildschirmmitte holen – sonst landet Playwright unter dem Fenster und wartet 30 s (Test-, kein App-Problem).
+  const mitte = (p, sel) => p.locator(sel).first().evaluate(e => e.scrollIntoView({ block: "center" }));
   const anzeige = p => p.evaluate(() => { buildCalc(); buildSettings(); buildHistory();
     return ["calc", "settings", "history", "calc2"].map(id => document.getElementById(id).innerHTML).join("\n"); });
 
-  const A = await neueSeite();
+  // So hoch, dass die ganze Seite (mit offenem „Erweitert“ gut 2100 px) über dem Fragefenster der App
+  // („Normale Bullenration heute – Kühe leergefressen?“, fest unten) Platz hat – sonst liegen „Erweitert“ und
+  // „Standard wiederherstellen“ am Seitenende darunter und Playwright wartet 30 s (siehe mitte)
+  const A = await neueSeite(1280, 2400);
   try {
     let daten, bild;
     await pruefe("Normale App: Hauptschalter AUS unter den Einstellungen, kein Reiter „Fressmenge“", async () => {
@@ -43,6 +50,9 @@ async function main() {
       await A.waitForFunction(() => historyData.length > 10);
       await A.evaluate(() => cloudSyncFertig());
       await A.waitForFunction(() => globalCfg.wasserName && globalCfg.kuehe2Modus, null, { timeout: 15000 }).catch(() => {});
+      // Bei AN benennt die App „Restmischung Bullen“ beim nächsten Start einmalig in „Restmischung“ um (restNameUmstellen,
+      // Wunsch Fritz 02.12., gewollt). Merker vorher setzen, damit der Vergleich nur das Schalten selbst prüft.
+      await A.evaluate(() => { globalCfg.restNameGeprueft = true; saveGlobal(); });
       daten = await stand(A); bild = await anzeige(A);
       assert.strictEqual(await A.evaluate(() => fmAn()), false);
       assert(!(await A.locator("#fm-tab").isVisible()));
@@ -68,40 +78,40 @@ async function main() {
       assert(!(await A.locator("#settings").isVisible()));
       for (const k of ["tierzahlHM", "regen", "hitze", "rationsvergleich"]) assert(await A.locator("#fm-" + k).isChecked(), k);
       assert(!(await A.locator("#fm-erweitert").isVisible()));
-      await A.click("#fressmenge >> text=Erweitert");
+      await mitte(A, "#fressmenge >> text=Erweitert"); await A.click("#fressmenge >> text=Erweitert");
       assert(await A.locator("#fm-erweitert").isVisible());
       assert.strictEqual(await A.inputValue("#fm-restZuschlag"), "4");
       assert.strictEqual(await A.inputValue("#fm-wetterLat"), "52,6");
       assert.strictEqual(await A.inputValue("#fm-erhaltungNel"), "37,3");
       // Gruppen: alle zu, Antippen öffnet eine (nur eine offen), geänderte Werte werden am Kopf gezählt
-      assert.strictEqual(await A.locator(".fm-erw-kopf").count(), 9);
+      assert.strictEqual(await A.locator(".fm-erw-kopf").count(), 10);   // + „Richtwerte Ration“ (02.12.)
       assert(!(await A.locator("#fm-restZuschlag").isVisible()));
-      await A.click(".fm-erw-kopf >> text=Reste und Mischen");
+      await mitte(A, ".fm-erw-kopf >> text=Reste und Mischen"); await A.click(".fm-erw-kopf >> text=Reste und Mischen");
       assert(await A.locator("#fm-restZuschlag").isVisible());
-      await A.click(".fm-erw-kopf >> text=Waage und Futterwagen");
+      await mitte(A, ".fm-erw-kopf >> text=Waage und Futterwagen"); await A.click(".fm-erw-kopf >> text=Waage und Futterwagen");
       assert(!(await A.locator("#fm-restZuschlag").isVisible()) && await A.locator("#fm-waageToleranz").isVisible());
     });
 
     await pruefe("Erweitert: gültiger Wert wird gemerkt (auch mit Komma), ungültige Werte werden erklärt und zurückgesetzt", async () => {
       await A.evaluate(k => { fmErwOffen = fmErwGruppeVon(k); fmBauen(); }, "restZuschlag");
-      await A.fill("#fm-restZuschlag", "5,5"); await A.dispatchEvent("#fm-restZuschlag", "change");
+      await mitte(A, "#fm-restZuschlag"); await A.fill("#fm-restZuschlag", "5,5"); await A.dispatchEvent("#fm-restZuschlag", "change");
       assert.strictEqual(await A.evaluate(() => fmWert("restZuschlag")), 5.5);
       A.meldungen.length = 0;
       await A.evaluate(k => { fmErwOffen = fmErwGruppeVon(k); fmBauen(); }, "hitzeMax");
-      await A.fill("#fm-hitzeMax", "abc"); await A.dispatchEvent("#fm-hitzeMax", "change");
+      await mitte(A, "#fm-hitzeMax"); await A.fill("#fm-hitzeMax", "abc"); await A.dispatchEvent("#fm-hitzeMax", "change");
       assert(A.meldungen.some(m => m.includes("Hitzeabzug höchstens") && m.includes("0 bis 30")), A.meldungen.join("|"));
       assert.strictEqual(await A.inputValue("#fm-hitzeMax"), "10");
       await A.evaluate(k => { fmErwOffen = fmErwGruppeVon(k); fmBauen(); }, "restZielVon");
-      await A.fill("#fm-restZielVon", "6"); await A.dispatchEvent("#fm-restZielVon", "change");
+      await mitte(A, "#fm-restZielVon"); await A.fill("#fm-restZielVon", "6"); await A.dispatchEvent("#fm-restZielVon", "change");
       assert(A.meldungen.some(m => m.includes("Zielbereich")), A.meldungen.join("|"));
       assert.strictEqual(await A.evaluate(() => fmWert("restZielVon")), 3);
       await A.evaluate(k => { fmErwOffen = fmErwGruppeVon(k); fmBauen(); }, "bewertungMin");
-      await A.fill("#fm-bewertungMin", "9"); await A.dispatchEvent("#fm-bewertungMin", "change");
+      await mitte(A, "#fm-bewertungMin"); await A.fill("#fm-bewertungMin", "9"); await A.dispatchEvent("#fm-bewertungMin", "change");
       assert.strictEqual(await A.evaluate(() => fmWert("bewertungMin")), 3);
     });
 
     await pruefe("Standard wiederherstellen setzt alle Werte zurück; Unterschalter ausschaltbar", async () => {
-      await A.click("text=Standard wiederherstellen");
+      await mitte(A, "text=Standard wiederherstellen"); await A.click("text=Standard wiederherstellen");
       assert.strictEqual(await A.evaluate(() => fmWert("restZuschlag")), 4);
       assert.deepStrictEqual(await A.evaluate(() => fmCfg.werte), {});
       await A.uncheck("#fm-regen");
@@ -110,7 +120,7 @@ async function main() {
 
     await pruefe("Einstellungen bleiben nach dem Neuladen erhalten (im Gerät), Daten beim Ausschalten bleiben", async () => {
       await A.evaluate(k => { fmErwOffen = fmErwGruppeVon(k); fmBauen(); }, "regenMm");
-      await A.fill("#fm-regenMm", "4"); await A.dispatchEvent("#fm-regenMm", "change");
+      await mitte(A, "#fm-regenMm"); await A.fill("#fm-regenMm", "4"); await A.dispatchEvent("#fm-regenMm", "change");
       await A.reload(); await zugang.warteAufApp(A, "emulator", true);
       assert.strictEqual(await A.evaluate(() => fmAn()), true);
       assert.strictEqual(await A.evaluate(() => fmWert("regenMm")), 4);

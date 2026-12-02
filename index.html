@@ -5390,8 +5390,24 @@ const FM_WERTE=[
   ["wetterLon","Standort Wetter: Länge",8.05,5,16,"° E"],
   ["mlpFrischAnteil","MLP-Check: frische Kühe auffällig ab",20,1,100,"% der frischen"],
   ["harnstoffMin","MLP-Check: Harnstoff unter",150,50,400,"mg/l"],
-  ["harnstoffMax","MLP-Check: Harnstoff über",250,100,500,"mg/l"]
+  ["harnstoffMax","MLP-Check: Harnstoff über",250,100,500,"mg/l"],
+  // Richtwerte für die Hinweise zur Ration (Wunsch Fritz 02.12.; Standard = die bisher festen Werte)
+  ["rwTsMin","TS der Mischung mindestens",35,10,70,"%"],
+  ["rwTsMax","TS der Mischung höchstens",50,10,90,"%"],
+  ["rwRnbMin","RNB mindestens",0,-200,200,"g/Tier"],
+  ["rwRnbMax","RNB höchstens",50,-200,300,"g/Tier"],
+  ["rwCaMin","Calcium mindestens",5.5,1,20,"g/kg TM"],
+  ["rwCaMax","Calcium höchstens",8,1,25,"g/kg TM"],
+  ["rwPMin","Phosphor mindestens",3.4,1,10,"g/kg TM"],
+  ["rwPMax","Phosphor höchstens",4.5,1,12,"g/kg TM"],
+  ["rwXpMin","Rohprotein (XP) mindestens",15,8,25,"% der TM"],
+  ["rwXpMax","Rohprotein (XP) höchstens",17,8,30,"% der TM"],
+  // Milch aus nXP (Freigabe Fritz 02.12.): (nXP der Ration − Erhaltung) ÷ nXP je kg Milch
+  ["erhaltungNxp","Erhaltungsbedarf nXP (bei 650 kg)",450,100,1000,"g/Tag"],
+  ["nxpJeKgMilch","nXP je kg Milch",85,50,120,"g"]
 ];
+// Paare „mindestens“/„höchstens“ der Richtwerte: mindestens muss kleiner sein als höchstens
+const FM_RW_PAARE=[["rwTsMin","rwTsMax","TS"],["rwRnbMin","rwRnbMax","RNB"],["rwCaMin","rwCaMax","Calcium"],["rwPMin","rwPMax","Phosphor"],["rwXpMin","rwXpMax","Rohprotein"]];
 const FM_SCHALTER=[["tierzahlHM","Tierzahl aus Herdenmanager"],["regen","Regenzuschlag automatisch"],["hitze","Hitzeabzug automatisch"],["rationsvergleich","Rationsvergleich"]];
 // Neue Betriebe starten mit AUS; die Testversion (nur Fritz' Betrieb) einmalig AN
 let fmCfg=(()=>{ let c=null; try{ c=JSON.parse(localStorage.getItem("fressmenge")||"null"); }catch(e){}
@@ -5413,7 +5429,8 @@ function fmWertSetzen(k, feld){
   const w={...(fmCfg.werte||{}), [k]:v};
   const wert=a=>(a in w) ? w[a] : FM_WERTE.find(x=>x[0]===a)[2];
   const fehler = wert("restZielVon")>=wert("restZielBis") ? "Der Zielbereich „von“ muss kleiner sein als „bis“."
-    : wert("bewertungMin")>wert("bewertungTage") ? "„Bewertung mindestens“ darf nicht größer sein als der Bewertungszeitraum." : "";
+    : wert("bewertungMin")>wert("bewertungTage") ? "„Bewertung mindestens“ darf nicht größer sein als der Bewertungszeitraum."
+    : (FM_RW_PAARE.filter(([a,b])=>wert(a)>=wert(b)).map(([,,n])=>`Richtwert ${n}: „mindestens“ muss kleiner sein als „höchstens“.`)[0] || "");
   if(fehler){ alert(fehler); feld.value=fmZahl(fmWert(k)); return; }
   if(v===d[2]) delete w[k];
   fmCfg.werte=w; fmSpeichern();
@@ -5429,7 +5446,8 @@ const FM_ERW_GRUPPEN=[
   ["Waage und Futterwagen", ["waageToleranz","wagenRest"]],
   ["Bewertung und Ausreißer", ["bewertungTage","bewertungMin","ausreisserQuote","ausreisserTm","wochenendTm","fruehTm","fruehTage"]],
   ["Wetter (Regen, Hitze, Standort)", ["regenMm","regenPhaseTage","regenLernTage","hitzeMax","lernTage","lernZeitraum","wetterLat","wetterLon"]],
-  ["Ration und Milch", ["neuRechnenTage","ansatzAbw","ohneAnstiegTage","mlpAbstand","erhaltungNel","erhaltungKg","fett1","eiweiss1","fett2","eiweiss2"]],
+  ["Ration und Milch", ["neuRechnenTage","ansatzAbw","ohneAnstiegTage","mlpAbstand","erhaltungNel","erhaltungKg","fett1","eiweiss1","fett2","eiweiss2","erhaltungNxp","nxpJeKgMilch"]],
+  ["Richtwerte Ration", ["rwTsMin","rwTsMax","rwRnbMin","rwRnbMax","rwCaMin","rwCaMax","rwPMin","rwPMax","rwXpMin","rwXpMax"]],
   ["MLP-Check", ["mlpFrischAnteil","harnstoffMin","harnstoffMax"]],
   ["Gruppen ohne Reste (Lernfragen)", ["lernfrageTage","lernfrageNeinTage","lernfrageMinAbw"]]
 ];
@@ -6064,7 +6082,9 @@ function fmMlpGruppe(g){
   if(!s.length) return null;
   const sum=k=>s.reduce((x,y)=>x+(num(y[k])||0),0), milch=sum("milchSumme"), n=sum("anzahl");
   if(!(milch>0) || !(n>0)) return null;
-  return { datum:fmMlp.mlpDatum, anzahl:n, milchJeKuh:milch/n, fett:sum("fettKgSumme")/milch*100, eiweiss:sum("eiweissKgSumme")/milch*100,
+  // ECM je Kuh aus der MLP (Summe ecmSumme ÷ Anzahl, wie Milch) – nur wenn jeder Stall der Gruppe eine ecmSumme hat
+  const ecm = s.every(y=>typeof y.ecmSumme==="number" && isFinite(y.ecmSumme)) ? sum("ecmSumme")/n : null;
+  return { datum:fmMlp.mlpDatum, anzahl:n, milchJeKuh:milch/n, ecmJeKuh:ecm, fett:sum("fettKgSumme")/milch*100, eiweiss:sum("eiweissKgSumme")/milch*100,
     harnstoff:sum("harnstoffMalMilchSumme")/milch, frische:sum("anzahlFrische"), frischeFeq:sum("anzahlFrischeFeqUeber15"), frischeEiweiss:sum("anzahlFrischeEiweissUnter31") };
 }
 // Fett/Eiweiß der Gruppe: aus der MLP, sonst Standard aus „Erweitert“ (Gruppe 1 = Kühe, Gruppe 2 = Kühe Gruppe 2)
@@ -6077,6 +6097,11 @@ function fmFettEiweiss(g){
 function fmMilchAusEnergie(kgTm, nelJeKgTm, fett, eiweiss){
   return (kgTm*nelJeKgTm - fmWert("erhaltungNel")) / (0.38*fett + 0.21*eiweiss + 1.05);
 }
+// ECM (energiekorrigierte Milch) wie in der MLP: ECM = Milch × (0,25 + 0,122·Fett + 0,077·Eiweiß). Mit Fritz' MLP vom
+// 17.11. geprüft: ergibt die ecmSumme je Stall auf 0,2 % genau (die Formel mit ÷ 3,28 läge 0,6–1 % zu tief). Nur Anzeige.
+function fmEcm(milch, fett, eiweiss){ return milch*(0.25 + 0.122*fett + 0.077*eiweiss); }
+// Milch aus nXP = (nXP der Ration je Kuh in g − Erhaltung nXP) ÷ nXP je kg Milch (fester Wert aus „Erweitert“)
+function fmMilchAusNxp(nxpG){ return (nxpG - fmWert("erhaltungNxp")) / fmWert("nxpJeKgMilch"); }
 // Futterkosten je Tier und Tag aus der kompletten Ration (Preise je t aus der Berater-Ration)
 // Welches Futtermittel gehört zu einer Zeile der Mischung (Freigabe Fritz 02.12.): gleicher Name oder die unter „Was die App
 // gelernt hat“ gespeicherte Zuordnung (fmTsName, z. B. „Schnitt 5“ = „Gras 05-25/Dairy“). Wasser hat immer 0 Nährwerte/0 TS,
@@ -6098,6 +6123,8 @@ function fmDreiZahlenHtml(g, reihe){
   const ok=reihe.filter(t=>t.jeTierTm!=null && !t.ausreisser && !t.ausgelassen).slice(-fmWert("bewertungTage"));
   const tm = ok.length ? ok.reduce((s,t)=>s+t.jeTierTm,0)/ok.length : null;
   const nel=r.total.nel/r.total.tm, milch = tm!==null ? fmMilchAusEnergie(tm, nel, fe.fett, fe.eiweiss) : null;
+  // Milch aus nXP: nXP der Ration je kg TM × gefressene kg TM (wie bei der Energie)
+  const nxpTm=fmNaehrstoffe(r.komplett), milchN = tm!==null && nxpTm.tm>0 ? fmMilchAusNxp(tm*nxpTm.nxp/nxpTm.tm) : null;
   const kosten=fmKosten(r.komplett), preis=fmCfg.milchpreis;
   const geld = (m && typeof preis==="number") ? m.milchJeKuh*preis/100 - kosten.euro : null;
   // Wert der Reste im laufenden Monat bis heute (Rest × Preis der Stallmischung je kg) – jeden Tag aktuell (Wunsch Fritz 30.11.);
@@ -6107,7 +6134,8 @@ function fmDreiZahlenHtml(g, reihe){
   const restEuro = restKg>0 && r.total.fm>0 ? restKg*kosten.euro/r.total.fm : null;
   const kachel=(t,w,u)=>`<div style="flex:1;min-width:90px;background:#f4f6f8;border-radius:8px;padding:6px 8px"><div style="font-size:12px;color:#666">${t}</div><div style="font-weight:bold">${w}</div>${u?`<div style="font-size:11px;color:#888">${u}</div>`:""}</div>`;
   return `<div class="fm-drei" style="display:flex;gap:6px;flex-wrap:wrap;margin:6px 0 10px">
-    ${kachel("Milch möglich / MLP", `${milch!==null?fmZahl(milch.toFixed(1)):"–"} / ${m?fmZahl(m.milchJeKuh.toFixed(1)):"–"} kg`, fe.ausMlp ? `Fett ${fmZahl(fe.fett.toFixed(2))} %, Eiweiß ${fmZahl(fe.eiweiss.toFixed(2))} %` : "Fett/Eiweiß: Standard")}
+    ${kachel("Milch möglich / MLP", `${milch!==null?fmZahl(milch.toFixed(1)):"–"} / ${m?fmZahl(m.milchJeKuh.toFixed(1)):"–"} kg`, `<div class="fm-nxp">Energie ${milch!==null?fmZahl(milch.toFixed(1)):"–"} · nXP ${milchN!==null?fmZahl(milchN.toFixed(1)):"–"} kg</div>` + (fe.ausMlp ? `Fett ${fmZahl(fe.fett.toFixed(2))} %, Eiweiß ${fmZahl(fe.eiweiss.toFixed(2))} %` : "Fett/Eiweiß: Standard")
+      + (m && fe.ausMlp && typeof m.ecmJeKuh==="number" ? `<div class="fm-ecm">ECM: ${milch!==null?fmZahl(fmEcm(milch, fe.fett, fe.eiweiss).toFixed(1)):"–"} / ${fmZahl(m.ecmJeKuh.toFixed(1))} kg</div>` : ""))}
     ${kachel("Milchgeld − Futter je Kuh", geld!==null ? fmZahl(geld.toFixed(2))+" €/Tag" : "–", typeof preis==="number" ? `Futter ${fmZahl(kosten.euro.toFixed(2))} €, Milch ${fmZahl(preis)} ct` : "Milchpreis fehlt")}
     ${kachel("Reste verwertet", restEuro!==null ? fmZahl(restEuro.toFixed(0))+" €" : "–", restKg>0 ? monatName+" · "+fmZahl(restKg.toFixed(0))+" kg" : monatName)}
   </div>`;
@@ -6779,8 +6807,13 @@ function fmRationenHtml(){
 }
 
 // --- Hinweise zur Ration und Rationsvergleich (Paket Punkt 6, Unterschalter „Rationsvergleich“) ---
-// Feste Richtwerte; gezeigt werden NUR Auffälligkeiten. Die App ändert nichts und optimiert nicht.
-const FM_RICHTWERTE={ ts:[35,50], rnbJeTier:[0,50], ca:[5.5,8], p:[3.4,4.5], na:[1.5,2.5] };
+// Richtwerte aus „Erweitert“ › „Richtwerte Ration“ (Wunsch Fritz 02.12.; Standard = die früher festen Werte TS 35–50 %,
+// RNB 0–50 g, Ca 5,5–8, P 3,4–4,5 g/kg TM; neu XP 15–17 % der TM); gezeigt werden NUR Auffälligkeiten. Die App ändert nichts
+// und optimiert nicht. Natrium bleibt fest (1,5–2,5) und nicht einstellbar: es kommt nur aus den Kennziffern des PDFs.
+function fmRichtwerte(){
+  const w=fmWert;
+  return { ts:[w("rwTsMin"),w("rwTsMax")], rnbJeTier:[w("rwRnbMin"),w("rwRnbMax")], ca:[w("rwCaMin"),w("rwCaMax")], p:[w("rwPMin"),w("rwPMax")], xp:[w("rwXpMin"),w("rwXpMax")], na:[1.5,2.5] };
+}
 // Nährstoffe einer kompletten Ration aus den Komponenten-Werten (je kg FM)
 // Salz wird vernachlässigt (Fritz 02.12.): ohne Futtermittel-Werte keine Meldung „Ohne Werte“ (gezielt über den Namen,
 // damit andere kleine Mengen wie Mineralfutter weiter gemeldet werden)
@@ -6796,22 +6829,27 @@ function fmNaehrstoffe(komplett, alt){
   return s;
 }
 function fmRationHinweise(r, g){
-  const h=[], n=fmNaehrstoffe(r.komplett), k=r.kennziffern||{}, rw=FM_RICHTWERTE;
+  const h=[], n=fmNaehrstoffe(r.komplett), k=r.kennziffern||{}, rw=fmRichtwerte();
   const ts = n.fm>0 ? n.tm/n.fm*100 : null;
   if(ts!==null && (ts<rw.ts[0] || ts>rw.ts[1])) h.push(`TS der Mischung ${ts<rw.ts[0]?"niedrig":"hoch"} (${fmZahl(ts.toFixed(1))} %)`);
-  if(n.rnb<rw.rnbJeTier[0]) h.push(`RNB negativ (${fmZahl(n.rnb.toFixed(1))} g): Eiweiß im Pansen knapp`);
+  if(n.rnb<rw.rnbJeTier[0]) h.push(`RNB ${n.rnb<0?"negativ":"niedrig"} (${fmZahl(n.rnb.toFixed(1))} g): Eiweiß im Pansen knapp`);
   if(n.rnb>rw.rnbJeTier[1]) h.push(`RNB hoch (${fmZahl(n.rnb.toFixed(1))} g): Eiweiß-Überschuss`);
   if(n.tm>0){
     const ca=n.ca/n.tm, p=n.p/n.tm;
     if(ca<rw.ca[0]) h.push(`Calcium knapp (${fmZahl(ca.toFixed(1))} g/kg TM)`); else if(ca>rw.ca[1]) h.push(`Calcium hoch (${fmZahl(ca.toFixed(1))} g/kg TM)`);
     if(p<rw.p[0]) h.push(`Phosphor knapp (${fmZahl(p.toFixed(1))} g/kg TM)`); else if(p>rw.p[1]) h.push(`Phosphor hoch (${fmZahl(p.toFixed(1))} g/kg TM)`);
+    const xp=n.rp/n.tm/10;   // Rohprotein in % der TM (rp in g je kg FM)
+    if(xp<rw.xp[0]) h.push(`Rohprotein niedrig (${fmZahl(xp.toFixed(1))} %)`); else if(xp>rw.xp[1]) h.push(`Rohprotein hoch (${fmZahl(xp.toFixed(1))} %)`);
   }
   if(typeof k.naJeKgTm==="number"){ if(k.naJeKgTm<rw.na[0]) h.push(`Natrium knapp (${fmZahl(k.naJeKgTm)} g/kg TM)`); else if(k.naJeKgTm>rw.na[1]) h.push(`Natrium hoch (${fmZahl(k.naJeKgTm)} g/kg TM)`); }
   // Energie und nXP für die MLP-Leistung der Gruppe
   const m=g ? fmMlpGruppe(g) : null;
   if(m && n.tm>0){
     const fe=fmFettEiweiss(g), milchE=fmMilchAusEnergie(n.tm, n.nel/n.tm, fe.fett, fe.eiweiss);
-    if(milchE < m.milchJeKuh - fmWert("mlpAbstand")) h.push(`Energie knapp: reicht für ${fmZahl(milchE.toFixed(1))} kg Milch, MLP ${fmZahl(m.milchJeKuh.toFixed(1))} kg`);
+    const ecmText = typeof m.ecmJeKuh==="number" ? ` (ECM ${fmZahl(fmEcm(milchE, fe.fett, fe.eiweiss).toFixed(1))} / MLP-ECM ${fmZahl(m.ecmJeKuh.toFixed(1))} kg)` : "";
+    if(milchE < m.milchJeKuh - fmWert("mlpAbstand")) h.push(`Energie knapp: reicht für ${fmZahl(milchE.toFixed(1))} kg Milch, MLP ${fmZahl(m.milchJeKuh.toFixed(1))} kg${ecmText}`);
+    const milchN=fmMilchAusNxp(n.nxp);
+    if(milchN < m.milchJeKuh - fmWert("mlpAbstand")) h.push(`Eiweiß (nXP) knapp: reicht für ${fmZahl(milchN.toFixed(1))} kg Milch, MLP ${fmZahl(m.milchJeKuh.toFixed(1))} kg`);
     if(typeof k.milchEiweiss==="number" && k.milchEiweiss < m.milchJeKuh - fmWert("mlpAbstand")) h.push(`nXP knapp: reicht für ${fmZahl(k.milchEiweiss)} kg Milch, MLP ${fmZahl(m.milchJeKuh.toFixed(1))} kg`);
   }
   if(n.fehlt.length) h.push(`Ohne Werte: ${n.fehlt.join(", ")}`);
@@ -6847,7 +6885,9 @@ function fmVergleichWerte(komplett, g, karte){
   const n=fmNaehrstoffe(komplett), kosten=fmKosten(komplett), fe=g ? fmFettEiweiss(g) : (karte==="kuehe2" ? { fett:fmWert("fett2"), eiweiss:fmWert("eiweiss2") } : { fett:fmWert("fett1"), eiweiss:fmWert("eiweiss1") });
   const milch = n.tm>0 ? fmMilchAusEnergie(n.tm, n.nel/n.tm, fe.fett, fe.eiweiss) : null;
   const preis=fmCfg.milchpreis;
-  return { n, kosten:kosten.euro, milch, jeKgMilch: milch>0 ? kosten.euro/milch : null,
+  const ecm = (milch!==null && fe.ausMlp) ? fmEcm(milch, fe.fett, fe.eiweiss) : null;   // ECM nur mit MLP (sonst Standard-Fett/Eiweiß)
+  const milchNxp = n.tm>0 ? fmMilchAusNxp(n.nxp) : null;
+  return { n, kosten:kosten.euro, milch, ecm, milchNxp, jeKgMilch: milch>0 ? kosten.euro/milch : null,
     geld: (milch!==null && typeof preis==="number") ? milch*preis/100 - kosten.euro : null };
 }
 function fmVariantenWaehlen(id){
@@ -6859,7 +6899,7 @@ function fmVergleichHtml(karte){
   const r=fmRationVon(karte), g=fmGruppen().find(x=>x.karte===karte), v=(fmCfg.varianten||[]).filter(x=>x.karte===karte);
   // Spalte „Daten“ (Fritz 02.12., vorher „Berater“): Mengen aus den Einstellungen, Werte je Futter aus den Futtermitteln
   const spalten=[{ name:"Daten", komplett:r.komplett, id:null }, ...v.map(x=>({ name:x.name, komplett:x.komplett, id:x.id }))];
-  const werte=spalten.map(s=>fmVergleichWerte(s.komplett, g, karte));
+  const werte=spalten.map(s=>fmVergleichWerte(s.komplett, g, karte)), mlp=g ? fmMlpGruppe(g) : null;
   const zeile=(t,f)=>`<tr><td style="text-align:left">${t}</td>${werte.map(f).map(x=>`<td>${x}</td>`).join("")}</tr>`;
   const zahl=(x,d,e)=>x===null||x===undefined||isNaN(x) ? "–" : fmZahl(x.toFixed(d))+(e||"");
   const bekannte=Object.keys(fmCfg.komponenten||{});
@@ -6868,6 +6908,8 @@ function fmVergleichHtml(karte){
       <tr><th></th>${spalten.map(s=>`<th>${fmEsc(s.name)}</th>`).join("")}</tr>
       ${zeile("kg TM je Kuh", w=>zahl(w.n.tm,1))}
       ${zeile("Milch aus Energie", w=>zahl(w.milch,1," kg"))}
+      ${zeile("Milch aus nXP", w=>zahl(w.milchNxp,1," kg"))}
+      ${mlp && typeof mlp.ecmJeKuh==="number" ? zeile(`ECM aus Energie<div style="font-size:11px;color:#888">MLP-ECM ${fmZahl(mlp.ecmJeKuh.toFixed(1))} kg</div>`, w=>zahl(w.ecm,1," kg")) : ""}
       ${zeile("Futter je Kuh", w=>zahl(w.kosten,2," €"))}
       ${zeile("Futter je kg Milch", w=>zahl(w.jeKgMilch!==null?w.jeKgMilch*100:null,1," ct"))}
       ${zeile("Milchgeld − Futter", w=>zahl(w.geld,2," €"))}
