@@ -180,8 +180,10 @@ async function main() {
     await pruefe("Ration = Mengen aus den Einstellungen × Futterwerte (TS der Mischung, Hinweise)", async () => {
       const r = await page.evaluate(() => { const k = data.kuehe.items; k.forEach(i => i.kg = 0); k[0].name = "Maissilage neu"; k[0].kg = 30; k.find(i => i.type === "agf").kg = 3; buildCalc();
         const x = fmRationVon("kuehe"); return { fm: x.total.fm, tm: x.total.tm, ts: fmTsVon("kuehe"), fehlt: x.fehlt }; });
-      nah(r.fm, 33, 1e-9, "kg FM"); nah(r.tm, 30 * 0.33 + 3 * 0.9, 1e-9, "kg TM"); assert.deepStrictEqual(r.fehlt, []);
-      nah(r.ts, (30 * 0.33 + 3 * 0.9) / 33, 1e-9, "TS");
+      // seit 03.12. (Freigabe Fritz) gilt der Eintrag mit dem neuesten „ab“: das Test-PDF ist vom 05.01.2027 (Zukunft), der
+      // Eintrag „von Hand“ von heute ist älter → es gilt weiter die PDF-TS 35 % (vorher: zuletzt gespeicherter Eintrag, TS 33 %)
+      nah(r.fm, 33, 1e-9, "kg FM"); nah(r.tm, 30 * 0.35 + 3 * 0.9, 1e-9, "kg TM"); assert.deepStrictEqual(r.fehlt, []);
+      nah(r.ts, (30 * 0.35 + 3 * 0.9) / 33, 1e-9, "TS");
     });
 
     if (fs.existsSync(PRIVAT_PDF) && fs.existsSync(PRIVAT_ERW)) {

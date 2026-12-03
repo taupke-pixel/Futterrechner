@@ -6327,9 +6327,17 @@ function fmMilchAusNxp(nxpG){ return (nxpG - fmWert("erhaltungNxp")) / fmWert("n
 // egal wie es im PDF heißt („Waaser“). alt=true: alte Suche nur nach dem genauen Namen – nur für Lernfaktor/Mengen (fmTsKarte),
 // damit sich dort nichts ändert.
 const FM_WASSER={ ts:0, nel:0, rp:0, nxp:0, rnb:0, ca:0, p:0, preis:0 };
+// Welcher Eintrag eines Futtermittels gilt (Freigabe Fritz 03.12.): der mit dem neuesten „ab“ (fehlendes ab = ganz alt), bei
+// gleichem ab der zuletzt gespeicherte. Vorher galt immer der zuletzt gespeicherte – ein älteres PDF hätte neuere Werte verdrängt.
+function fmNeuester(l){
+  if(!l || !l.length) return null;
+  let b=0;
+  for(let i=1;i<l.length;i++) if(String(l[i].ab||"")>=String(l[b].ab||"")) b=i;
+  return l[b];
+}
 function fmKomponente(z, alt){
   if(!alt && z.typ==="wasser") return FM_WASSER;
-  const l=(fmCfg.komponenten||{})[z.typ==="futter" ? (alt ? z.name : fmTsName(z.name)) : z.typ]; return l && l.length ? l[l.length-1] : null;
+  return fmNeuester((fmCfg.komponenten||{})[z.typ==="futter" ? (alt ? z.name : fmTsName(z.name)) : z.typ]);
 }
 function fmKosten(komplett){
   let euro=0, ohnePreis=0;
@@ -6968,18 +6976,23 @@ function fmImportUebernehmen(){
   // Nur die Werte je Futter (Preis, TS, Nährstoffe je kg FM) – die Mengen bleiben, wie sie in den Einstellungen stehen
   const komp=fmCfg.komponenten=fmCfg.komponenten||{};
   const ab=imp.seiten.map(s=>s.datum).filter(Boolean)[0] || fmIso(new Date());
-  const gesehen=new Set();
+  const gesehen=new Set(), aelter=[];
   imp.seiten.forEach(s=>s.zeilen.forEach(z=>{
     if(z.basis || !z.werte.fm) return;
     const schl=z.ziel.typ==="futter" ? z.ziel.name : z.ziel.typ;
     if(gesehen.has(schl)) return;       // gleiches Futter auf mehreren Seiten: einmal
     gesehen.add(schl);
     const w=z.werte, je=k=>w[k]/w.fm;
+    // PDF älter als der jetzt geltende Eintrag: trotzdem anhängen (Verlauf), es gilt aber weiter der neuere (fmNeuester)
+    const jetzt=fmNeuester(komp[schl]);
+    if(jetzt && jetzt.ab && ab<jetzt.ab) aelter.push([schl==="agf" ? globalCfg.agfName : schl==="mlf" ? globalCfg.mlfName : schl, fmKurz(jetzt.ab)]);
     (komp[schl]=komp[schl]||[]).push({ ab, ts:w.tm/w.fm*100, nel:je("nel"), rp:je("rp"), nxp:je("nxp"), rnb:je("rnb"), ca:je("ca"), p:je("p"), preis:w.preis, pdfName:z.name, ungenau:!!z.ungenau, quelle:imp.datei });
   }));
   fmSpeichern();
   fmImportSchliessen();
-  alert(`Werte für ${gesehen.size} Futtermittel übernommen. Du findest sie im Reiter „Fressmenge“ unter „Futtermittel“.`);
+  alert(`Werte für ${gesehen.size} Futtermittel übernommen. Du findest sie im Reiter „Fressmenge“ unter „Futtermittel“.`
+    + (aelter.length===1 ? `\n\n${aelter[0][0]}: PDF-Werte sind älter als die jetzigen (${aelter[0][1]}) – die jetzigen bleiben.`
+      : aelter.length ? `\n\n${aelter.map(([n,d])=>`${n} (${d})`).join(", ")}: PDF-Werte sind älter als die jetzigen – die jetzigen bleiben.` : ""));
   fmBauen();
 }
 // Normale App: Ration in die Mischung schreiben (gleicher Name bzw. AGF/MLF → kg je Tier; freie „Futter n“-Zeilen für neue Komponenten)
@@ -7084,7 +7097,7 @@ function fmFutterAendern(schl){
       schl=neu.trim(); umbenannt=true; fmSpeichern();
     }
   }
-  const l=(fmCfg.komponenten||{})[schl], alt=l && l[l.length-1];
+  const alt=fmNeuester((fmCfg.komponenten||{})[schl]);
   const name = schl==="agf" ? globalCfg.agfName : schl==="mlf" ? globalCfg.mlfName : schl;
   // Fragen nacheinander, vorbelegt mit den jetzigen Werten; Abbrechen = nichts ändern. Unverändert bestätigt = genauer alter Wert.
   // NEL/XP/nXP je kg FM dazu (Freigabe Fritz 03.12., z. B. Kraftfutter-Wechsel ohne neues PDF) – auch bei AGF/MLF.
@@ -7095,8 +7108,16 @@ function fmFutterAendern(schl){
     ["rp", `${name}: Rohprotein (XP) in g je kg Frischmasse`, alt && typeof alt.rp==="number" ? alt.rp : null, 0, 600, x=>fmZahl(Math.round(x*10)/10), "XP (0–600 g je kg FM)"],
     ["nxp", `${name}: nXP in g je kg Frischmasse`, alt && typeof alt.nxp==="number" ? alt.nxp : null, 0, 400, x=>fmZahl(Math.round(x*10)/10), "nXP (0–400 g je kg FM)"]
   ];
+  // TS geändert (Freigabe Fritz 03.12.): vor der NEL-Frage EINMAL fragen, ob NEL/XP/nXP (und RNB/Ca/P) mit der neuen TS
+  // umgerechnet werden. Die Felder werden entsprechend vorbelegt; was bestätigt wird, wird gespeichert (keine stille Umrechnung mehr).
   const w={}, geaendert={};
-  for(const [k, frage, jetzt, min, max, zeigen, text] of fragen){
+  let tsNeu=false, umrechnen=false;
+  for(const [k, frage, jetztAlt, min, max, zeigen, text] of fragen){
+    if(k==="nel"){
+      tsNeu = !!(alt && alt.ts>0 && w.ts!==alt.ts);
+      if(tsNeu) umrechnen=confirm("TS geändert. NEL, XP und nXP mit der neuen TS umrechnen?\nOK = umrechnen, Abbrechen = Werte so lassen, wie ich sie jetzt eingebe.");
+    }
+    const jetzt = (umrechnen && jetztAlt!==null && ["nel","rp","nxp"].includes(k)) ? jetztAlt*w.ts/alt.ts : jetztAlt;
     const vor = jetzt!==null ? zeigen(jetzt) : "";
     let a=prompt(frage, vor);
     if(a===null) return;
@@ -7111,9 +7132,10 @@ function fmFutterAendern(schl){
   // nichts geändert (auch nach dem Umbenennen): keinen neuen Eintrag „von Hand“ anlegen (Werte bleiben wie aus dem PDF)
   if(alt && !Object.values(geaendert).some(Boolean)) return;
   const neu={ ...(alt||{ nel:0, rp:0, nxp:0, rnb:0, ca:0, p:0, geschaetzt:true }), ab:fmIso(new Date()), preis:p, quelle:"von Hand" };
-  // TS geändert: Nährstoffe je kg FM mitziehen (gleicher Gehalt in der Trockenmasse) – außer den hier neu eingegebenen
-  if(alt && alt.ts>0 && t!==alt.ts) ["nel","rp","nxp","rnb","ca","p"].forEach(k=>{ neu[k]=alt[k]*t/alt.ts; });
-  ["nel","rp","nxp"].forEach(k=>{ if(geaendert[k] || !alt) neu[k]=w[k]; });
+  // TS geändert: RNB/Ca/P (nicht abgefragt) nur bei „umrechnen“ mitziehen (gleicher Gehalt in der Trockenmasse);
+  // NEL/XP/nXP = genau der bestätigte Wert aus dem Feld
+  if(tsNeu && umrechnen) ["rnb","ca","p"].forEach(k=>{ neu[k]=alt[k]*t/alt.ts; });
+  ["nel","rp","nxp"].forEach(k=>{ if(geaendert[k] || !alt || tsNeu) neu[k]=w[k]; });
   if(geaendert.nel) delete neu.ohneNel;   // „Futter von Hand“ ohne NEL: jetzt eingetragen → nicht mehr „Ohne Nährwerte“
   neu.ts=t;
   ((fmCfg.komponenten=fmCfg.komponenten||{})[schl]=fmCfg.komponenten[schl]||[]).push(neu);
@@ -7122,7 +7144,7 @@ function fmFutterAendern(schl){
 function fmRationenHtml(){
   const komp=fmCfg.komponenten||{}, schl=Object.keys(komp);
   const name=k=>k==="agf" ? globalCfg.agfName : k==="mlf" ? globalCfg.mlfName : k;
-  const letzte=k=>komp[k][komp[k].length-1];
+  const letzte=k=>fmNeuester(komp[k]);
   const pdf=schl.map(letzte).filter(x=>x.quelle && x.quelle!=="von Hand").map(x=>x.ab).sort().pop();
   const karten=FM_RATIONSKARTEN.filter(k=>kategorieAn(k) && fmRationVon(k));
   return `
@@ -8358,7 +8380,7 @@ importBackup=function(event){
 // --- Preise nicht vergessen (Wunsch Fritz 18.11.2026) ---
 // Lieferung (Variante A): Preisfeld im Formular „Lieferungen“, mit dem letzten Preis gefüllt. Anderer Preis → ab heute gilt er
 // (Futtermittel-Tabelle, Futterkosten, Milchgeld − Futter). Nur Ergänzer/Kraftfutter, nur wenn es schon Werte gibt (Berater-PDF).
-function fmLetzterPreis(schl){ const l=(fmCfg.komponenten||{})[schl]; return l && l.length ? l[l.length-1] : null; }
+function fmLetzterPreis(schl){ return fmNeuester((fmCfg.komponenten||{})[schl]); }
 function fmLieferPreisFeld(){
   const m=document.getElementById("liefer-menge"), sel=document.getElementById("liefer-produkt");
   if(!fmAn() || !m || !sel) return;
@@ -8429,8 +8451,9 @@ function fmTsName(name){ const z=(fmCfg.tsZuordnung||{})[name]; return z && (fmC
 // tag angegeben: TS, die an dem Tag galt (Einträge der Beraterration mit „ab“-Datum), sonst die neueste
 function fmTsFutter(name, tag){
   const l=(fmCfg.komponenten||{})[fmTsName(name)]; if(!l || !l.length) return null;
-  let k=l[l.length-1];
-  if(tag){ const vor=l.filter(x=>!x.ab || x.ab<=tag); k=vor.length ? vor[vor.length-1] : l[0]; }
+  let k=fmNeuester(l);
+  // mit tag: unter den Einträgen ab<=tag der neueste nach ab, sonst der älteste
+  if(tag){ const vor=l.filter(x=>!x.ab || x.ab<=tag); k=vor.length ? fmNeuester(vor) : l.reduce((a,x)=>String(x.ab||"")<String(a.ab||"") ? x : a, l[0]); }
   return k && k.ts>0 ? k.ts : null;
 }
 function fmFutterArt(name){
@@ -8461,7 +8484,7 @@ function fmRegenNamen(){
 }
 // Zuordnung Rechner-Name → Berater-Futter (für die TS), unter „Was die App gelernt hat“
 function fmTsZuordnungHtml(){
-  const namen=fmRegenNamen(), komp=Object.keys(fmCfg.komponenten||{}).filter(n=>{ const l=fmCfg.komponenten[n]; return l && l.length && l[l.length-1].ts>0 && fmFutterArt(n); });
+  const namen=fmRegenNamen(), komp=Object.keys(fmCfg.komponenten||{}).filter(n=>{ const l=fmCfg.komponenten[n]; const x=fmNeuester(l); return x && x.ts>0 && fmFutterArt(n); });
   if(!namen.length) return "";
   return `<div style="margin-top:6px">TS je Futter (aus der Beraterration):${namen.map((name,j)=>{
     const ts=fmTsFutter(name), direkt=(fmCfg.komponenten||{})[name];
