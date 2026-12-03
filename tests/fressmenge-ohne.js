@@ -118,6 +118,68 @@ async function main() {
       assert((await page.textContent("#fressmenge")).includes("Standard-Fressmengen"));
     });
 
+    // Wunsch Fritz 03.12.: „Gefressen je Tier“ bei Gruppen ohne Reste wie bei den Kühen; TS der Restmischung je Tag aus
+    // Kuh-Resten + Zugemischtem; Futtermittel umbenennen (TEKA 4000 → Trans 100), Mengen bleiben gleich
+    await pruefe("Ohne Reste wie bei den Kühen: Ø-Kachel, Linie FM (+TM), Stunden darunter, Tabelle 7 Tage; TS Restmischung je Tag; Umbenennen", async () => {
+      await page.evaluate(() => {
+        window.__merk = { hist: historyData.slice(), kuehe: data.kuehe, rest: data.restRation, komp: fmCfg.komponenten, zu: fmCfg.tsZuordnung };
+        const w = { nel: 0, rp: 0, nxp: 0, rnb: 0, ca: 0, p: 0 };
+        fmCfg.komponenten = { Gras: [{ ...w, ts: 30, preis: 40 }], Stroh: [{ ...w, ts: 90, preis: 100 }], "ViloFoss TEKA 4000": [{ ...w, ts: 95, preis: 900, quelle: "pdf" }] };
+        fmCfg.tsZuordnung = { Mineral: "ViloFoss TEKA 4000" };
+        data.kuehe = { ...data.kuehe, items: [{ name: "Gras", kg: 40 }] };
+        data.restRation = { items: [{ name: "Stroh", kg: 9 }, { name: "Trans 100", kg: 1 }] };
+        historyData.length = 0;
+        [5, 4, 3].forEach((n, i) => { const d = new Date(); d.setDate(d.getDate() - n); d.setHours(10, 0, 0, 0);
+          historyData.unshift({ id: "rm" + i, datum: d.toLocaleDateString("de-DE"), kategorie: "restbullen", tiere: 10, gesamt: 300, agf: 0, mlf: 0, futter: [], reste: { kuehe: 100 }, zeit: d.toISOString() }); });
+        fmZeitraum = 30; fmOhneOffen = "gb"; showTab("fressmenge"); fmBauen();
+      });
+      await page.waitForFunction(() => window.Chart && fmOhneChart && fmStundenChart, null, { timeout: 30000 });
+      let k = await page.evaluate(() => { const b = document.querySelector('.fm-ohne[data-gruppe="gb"]');
+        return { zuletzt: b.querySelector(".fm-zuletzt").innerText, hinweis: (b.querySelector(".fm-ohne-ts") || {}).innerText || "", kopf: b.querySelector(".fm-tab7 tr").innerText,
+          zeile: b.querySelectorAll(".fm-tab7 tr")[5].innerText, typ: fmOhneChart.config.type, tm: !!fmOhneTmChart, labels: fmOhneChart.data.datasets.map(x => x.label).join("|"),
+          text: b.innerText, menge: fmGruppeMenge(fmCfg.gruppen[0]).kg };
+      });
+      // 300 kg zugemischt + 100 kg Kuh-Reste = 400 kg für 10 Tiere in 24 Std. → 40 kg FM je Tier; ohne Werte für „Trans 100“ keine TM
+      assert(k.zuletzt.includes("Ø gefressen (letzte 30 Tage)") && k.zuletzt.includes("40,0 kg FM") && !k.zuletzt.includes("kg TM"), k.zuletzt);
+      assert(k.hinweis.includes("ohne Werte: Trans 100") && k.typ === "line" && !k.tm && !/Temperatur|Regen/.test(k.labels + k.text), JSON.stringify(k));
+      assert(k.kopf.includes("gefüt") && k.kopf.includes("Kuh-Reste") && k.kopf.includes("je Tier/Std.") && !k.kopf.includes("kg TM"), k.kopf);
+      assert(/400\s+100\s+24,0\s+40,0\s+1,7/.test(k.zeile), k.zeile);   // 4 Tage zurück: gefüttert, davon Reste, Stunden, je Tier/Tag, je Tier/Std.
+      const menge0 = k.menge;
+
+      // Umbenennen: Name zuerst, Preis/TS unverändert → Verlauf wandert, Zuordnung zieht mit, kein neuer Eintrag
+      const umbenennen = (schl, antworten) => page.evaluate(({ schl, antworten }) => {
+        const fragen = [], hinweise = [], p0 = window.prompt, a0 = window.alert;
+        window.prompt = (t, v) => { fragen.push(t + "=" + v); return antworten.shift(); }; window.alert = t => hinweise.push(t);
+        try { fmFutterAendern(schl); } finally { window.prompt = p0; window.alert = a0; }
+        return { fragen, hinweise, schluessel: Object.keys(fmCfg.komponenten), zu: fmCfg.tsZuordnung };
+      }, { schl, antworten });
+      let u = await umbenennen("ViloFoss TEKA 4000", ["Stroh"]);
+      assert(u.hinweise[0].includes("„Stroh“ gibt es schon") && u.schluessel.includes("ViloFoss TEKA 4000") && u.fragen.length === 1, JSON.stringify(u));
+      u = await umbenennen("ViloFoss TEKA 4000", ["  "]);
+      assert(u.hinweise[0].includes("Namen eingeben") && u.schluessel.includes("ViloFoss TEKA 4000"), JSON.stringify(u));
+      u = await umbenennen("agf", [null]);
+      assert(u.fragen.length === 1 && u.fragen[0].includes("Preis"), "AGF fragt nicht nach dem Namen: " + JSON.stringify(u));
+      u = await umbenennen("ViloFoss TEKA 4000", ["Trans 100", "900", "95"]);
+      assert(u.fragen[0] === "Name=ViloFoss TEKA 4000" && !u.schluessel.includes("ViloFoss TEKA 4000") && u.zu.Mineral === "Trans 100", JSON.stringify(u));
+      assert.deepStrictEqual(await page.evaluate(() => fmCfg.komponenten["Trans 100"].map(x => [x.ts, x.preis, x.quelle])), [[95, 900, "pdf"]]);
+      u = await umbenennen("Trans 100", ["Trans 100", "950", "95"]);   // gleicher Name, neuer Preis → wie bisher neuer Eintrag
+      assert.deepStrictEqual(await page.evaluate(() => fmCfg.komponenten["Trans 100"].map(x => x.preis)), [900, 950]);
+
+      // Jetzt ist die TS bekannt: TS des Tages = (100 × 0,30 + 300 × 0,905) ÷ 400 = 0,75375 → 40 × 0,75375 = 30,15 kg TM
+      await page.evaluate(() => fmBauen());
+      await page.waitForFunction(() => fmOhneChart && fmOhneTmChart, null, { timeout: 30000 });
+      k = await page.evaluate(() => { const b = document.querySelector('.fm-ohne[data-gruppe="gb"]'), r = fmOhneReihe(fmCfg.gruppen[0]);
+        return { zuletzt: b.querySelector(".fm-zuletzt").innerText, hinweis: !!b.querySelector(".fm-ohne-ts"), kopf: b.querySelector(".fm-tab7 tr").innerText,
+          ts: r.map(t => t.ts), tm: r.map(t => t.jeTierTm), menge: fmGruppeMenge(fmCfg.gruppen[0]).kg };
+      });
+      nah(k.ts[0], 0.75375, 1e-9, "TS Restmischung"); nah(k.tm[0], 30.15, 1e-9, "kg TM je Tier");
+      assert(k.zuletzt.includes("40,0 kg FM") && /30,[12] kg TM/.test(k.zuletzt) && !k.hinweis && k.kopf.includes("kg TM"), JSON.stringify(k));
+      assert.strictEqual(k.menge, menge0, "Vorschlagsmenge bleibt gleich");
+
+      await page.evaluate(() => { const m = window.__merk; historyData.length = 0; m.hist.forEach(e => historyData.push(e));
+        data.kuehe = m.kuehe; data.restRation = m.rest; fmCfg.komponenten = m.komp; fmCfg.tsZuordnung = m.zu; fmOhneOffen = null; fmSpeichern(); });
+    });
+
     await pruefe("Testversion: echte Daten unverändert (nur Gerät); Hauptschalter AUS → keine Ergänzung im Rechner", async () => {
       await page.evaluate(() => { fmCfg.an = false; showTab("calc"); buildCalc(); });
       assert.strictEqual(await page.locator(".fm-hm-zeile, .fm-abladen").count(), 0);

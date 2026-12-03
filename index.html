@@ -6235,9 +6235,10 @@ function fmVerlaufHtml(g, reihe){
 function fmWt(iso){ return ["So","Mo","Di","Mi","Do","Fr","Sa"][new Date(iso+"T12:00:00").getDay()]; }
 function fmZ1(v){ return fmZahl(v.toFixed(1)); }
 // Kachel „Ø gefressen“: Mittelwert der Tage mit Wert im gewählten Zeitraum (7/30/90 Tage) – Wunsch Fritz 02.12.
-function fmZuletztHtml(g, r){
-  const f=fmFeld(g), mit=r.filter(t=>t[f.k]!=null);
-  if(!mit.length) return `<div style="font-size:13px;color:#666;margin:6px 0">Noch kein Tag mit Rest – gefressen je Tier kommt, sobald eine Restmischung gespeichert ist.</div>`;
+// opt (Gruppen ohne Reste, 03.12.): { k: Feld, leer: Text ohne Werte } – sonst wie bei den Kuhgruppen
+function fmZuletztHtml(g, r, opt){
+  const f=opt ? { k:opt.k, e:"kg FM" } : fmFeld(g), mit=r.filter(t=>t[f.k]!=null);
+  if(!mit.length) return `<div style="font-size:13px;color:#666;margin:6px 0">${opt ? opt.leer : "Noch kein Tag mit Rest – gefressen je Tier kommt, sobald eine Restmischung gespeichert ist."}</div>`;
   const o=mit.reduce((s,t)=>s+t[f.k],0)/mit.length;
   // Trockenmasse daneben (gleiche Tage), nur wenn die TS der Mischung bekannt ist
   const mitTm=r.filter(t=>typeof t.jeTierTm==="number"), oTm = mitTm.length ? mitTm.reduce((s,t)=>s+t.jeTierTm,0)/mitTm.length : null;
@@ -6360,8 +6361,16 @@ function fmChartsZeichnen(g, reihe){
       } } }));
     // Gefressen je Tier: ruhige Linie mit enger y-Achse, Zahlen an den letzten 7 Punkten, neuester Punkt größer (Wunsch Fritz 02.12.)
     // Erst Frischmasse; ist die TS der Mischung bekannt, darunter ein zweites kleines Diagramm in Trockenmasse (Wunsch Fritz 02.12.)
-    const linie=(c2, f)=>{
-    const r2=r.slice(Math.max(0, r.findIndex(t=>t[f.k]!=null)));   // leere Tage vor dem ersten Wert weglassen
+    fmCharts.push(fmLinie(c2, r, fmFeld(g)));
+    const c3=document.getElementById("fm-chart-gefressen-tm");
+    if(c3) fmCharts.push(fmLinie(c3, r, { k:"jeTierTm", e:"kg TM" }));
+  }).catch(()=>{ const e=document.getElementById("fm-chart-reste"); if(e) e.parentNode.innerHTML="<div style='color:#666'>Diagramm braucht einmal Internet.</div>"; });
+}
+// Linie „gefressen je Tier“ (Kuhgruppen und – seit 03.12. – Gruppen ohne Reste): enge y-Achse, Zahlen an den letzten 7 Punkten,
+// neuester Punkt größer, Achse Wochentag + Datum, leere Tage vorne weg. f = { k: Feld in r, e: Einheit }.
+// breite (nur Gruppen ohne Reste): feste Breite der y-Achse, damit das Stunden-Diagramm darunter bündig steht
+function fmLinie(c2, r, f, breite){
+    const r2 = breite ? r : r.slice(Math.max(0, r.findIndex(t=>t[f.k]!=null)));   // leere Tage vor dem ersten Wert weglassen (mit breite kürzt schon der Aufrufer – Tage bleiben untereinander)
     const werte=r2.map(t=>t[f.k]!=null ? t[f.k] : null), vals=werte.filter(v=>v!==null);
     const idx=werte.map((v,i)=>v!==null ? i : -1).filter(i=>i>=0), n=idx.length ? idx[idx.length-1] : -1, mitZahl=new Set(idx.slice(-7));
     // Schriftfarbe: dunkelgrau wie die übrige Seite; wäre die Seite dunkel (helle Schrift), deren Schriftfarbe – so bleibt alles lesbar
@@ -6369,7 +6378,7 @@ function fmChartsZeichnen(g, reihe){
     const tLabels=r2.map(t=>[fmWt(t.datum), fmKurz(t.datum)]);
     const schritt=Math.max(1, Math.ceil(r2.length*46/Math.max(200, c2.parentNode.clientWidth||300)));
     const yAchse = vals.length ? { min:Math.floor(Math.min(...vals)-3), max:Math.ceil(Math.max(...vals)+3) } : {};
-    fmCharts.push(new Chart(c2,{ type:"line",
+    return new Chart(c2,{ type:"line",
       plugins:[{ id:"fmZahlen", afterDatasetsDraw(ch){
         const m=ch.getDatasetMeta(0), ctx=ch.ctx; ctx.save(); ctx.textAlign="center"; ctx.textBaseline="bottom"; ctx.fillStyle=farbe;
         // Zahl über dem Punkt; an einer Senke (tiefer als beide Nachbarn) darunter – so stoßen enge Zahlen nicht zusammen
@@ -6384,13 +6393,8 @@ function fmChartsZeichnen(g, reihe){
           backgroundColor:werte.map((v,i)=>mitZahl.has(i) ? farbe : "#fff"), pointRadius:werte.map((v,i)=>i===n ? 5 : mitZahl.has(i) ? 3.5 : 2.5) }
       ]}, options:{ responsive:true, maintainAspectRatio:false, animation:false, layout:{ padding:{ top:16, right:10 } },
         plugins:{ legend:{ display:false }, tooltip:{ callbacks:{ title:it=>tLabels[it[0].dataIndex].join(" "), label:it=>fmZ1(it.raw)+" "+f.e+" je Tier/Tag" } } },
-        scales:{ x:{ grid:{ display:false }, ticks:{ color:farbe, maxRotation:0, autoSkip:false, font:{ size:11 }, callback:(v,i)=>(Math.max(n,0)-i)%schritt===0 ? tLabels[i] : "" } },
-          y:Object.assign({ ticks:{ color:farbe } }, yAchse) } } }));
-    };
-    linie(c2, fmFeld(g));
-    const c3=document.getElementById("fm-chart-gefressen-tm");
-    if(c3) linie(c3, { k:"jeTierTm", e:"kg TM" });
-  }).catch(()=>{ const e=document.getElementById("fm-chart-reste"); if(e) e.parentNode.innerHTML="<div style='color:#666'>Diagramm braucht einmal Internet.</div>"; });
+        scales:{ x:{ offset:!!breite, grid:{ display:false }, ticks:{ color:farbe, maxRotation:0, autoSkip:false, font:{ size:11 }, callback:(v,i)=>(Math.max(n,0)-i)%schritt===0 ? tLabels[i] : "" } },
+          y:Object.assign({ ticks:{ color:farbe } }, yAchse, breite ? { afterFit:s=>{ s.width=breite; } } : {}) } } });
 }
 function fmAuswertungHtml(){
   const kuehe=fmGruppen().filter(g=>g.art==="rest" && g.auswerten!==false);
@@ -6959,7 +6963,30 @@ function fmRationStandPruefen(){
   if(neu) fmCfgMerken();
 }
 // Futtermittel-Tabelle: Preis und TS je Futter; Zeile antippen = ändern (z. B. neuer Preis vom Händler)
+// Umbenennen (Wunsch Fritz 03.12.): zuerst „Name“ – z. B. „ViloFoss TEKA 4000“ → „Trans 100“, damit das Futter zur Zeile in der
+// Mischung passt. Der ganze Verlauf zieht mit, eine TS-Zuordnung auf den alten Namen ebenso. AGF/MLF/Wasser (Typ-Futter) nicht.
+const FM_FEST_BENANNT=["agf","mlf","wasser"];
+function fmFutterUmbenennen(alt, neu){
+  const komp=fmCfg.komponenten||{};
+  if(!komp[alt] || FM_FEST_BENANNT.includes(alt)) return false;
+  neu=String(neu||"").trim();
+  if(!neu || neu===alt) return false;
+  if(komp[neu] || FM_FEST_BENANNT.includes(neu.toLowerCase())){ alert(`„${neu}“ gibt es schon. Bitte einen anderen Namen wählen.`); return false; }
+  komp[neu]=komp[alt]; delete komp[alt];
+  const z=fmCfg.tsZuordnung||{}; Object.keys(z).forEach(k=>{ if(z[k]===alt) z[k]=neu; });
+  return true;
+}
 function fmFutterAendern(schl){
+  let umbenannt=false;
+  if(!FM_FEST_BENANNT.includes(schl)){
+    const neu=prompt("Name", schl);
+    if(neu===null) return;
+    if(!neu.trim()){ alert("Bitte einen Namen eingeben."); return; }
+    if(neu.trim()!==schl){
+      if(!fmFutterUmbenennen(schl, neu)) return;
+      schl=neu.trim(); umbenannt=true; fmSpeichern();
+    }
+  }
   const l=(fmCfg.komponenten||{})[schl], alt=l && l[l.length-1];
   const name = schl==="agf" ? globalCfg.agfName : schl==="mlf" ? globalCfg.mlfName : schl;
   const preis=prompt(`${name}: Preis in € je t`, alt && typeof alt.preis==="number" ? fmZahl(alt.preis) : "");
@@ -6968,6 +6995,8 @@ function fmFutterAendern(schl){
   if(ts===null) return;
   const p=parseFloat(String(preis).replace(",",".")), t=parseFloat(String(ts).replace(",","."));
   if(isNaN(p) || p<0 || p>5000 || isNaN(t) || t<=0 || t>100){ alert("Bitte Preis (0–5000 €/t) und TS (1–100 %) eingeben."); return; }
+  // nur umbenannt, Preis/TS unverändert bestätigt: keinen neuen Eintrag „von Hand“ anlegen (Werte bleiben wie aus dem PDF)
+  if(umbenannt && alt && p===alt.preis && t===Math.round(alt.ts*10)/10) return;
   const neu={ ...(alt||{ nel:0, rp:0, nxp:0, rnb:0, ca:0, p:0, geschaetzt:true }), ab:fmIso(new Date()), preis:p, quelle:"von Hand" };
   // TS geändert: Nährstoffe je kg FM mitziehen (gleicher Gehalt in der Trockenmasse)
   if(alt && alt.ts>0 && t!==alt.ts) ["nel","rp","nxp","rnb","ca","p"].forEach(k=>{ neu[k]=alt[k]*t/alt.ts; });
@@ -7349,15 +7378,55 @@ function fmOhneHtml(){
       <div onclick="fmOhneUmschalten('${g.id}')" style="cursor:pointer;display:flex;justify-content:space-between;gap:8px">
         <div><b>${fmEsc(g.name)}</b> · ${fmTiere(n)}<br><span class="fm-menge">${m ? `heute <b>${Math.round(m.kg)} kg</b>${diff?` <span style="background:#fff3cd;border-radius:10px;padding:1px 7px">${diff>0?"+":""}${diff} kg</span>`:""}` : `<span style="color:#666">wartet auf deine Schätzung</span>`}</span></div>
         <span style="font-size:13px;color:#555">Diagramm ${fmOhneOffen===g.id?"▲":"▼"}</span></div>
-      ${fmOhneOffen===g.id ? `<div style="font-size:13px;margin-top:6px">
-        <div style="position:relative;height:230px"><canvas id="fm-chart-ohne"></canvas></div>
-        <div style="font-size:12px;color:#666;margin-top:4px">Stunden (Strich = 24)</div>
-        <div style="position:relative;height:100px"><canvas id="fm-chart-stunden"></canvas></div>
-        <button onclick="fmMengeNeuFestlegen('${g.id}')" style="margin-top:6px;font-size:13px">Menge neu festlegen</button>
-      </div>` : ""}
+      ${fmOhneOffen===g.id ? fmOhneVerlaufHtml(g) : ""}
       ${g.auswerten!==false ? fmZeitenHtml(g) : ""}
     </div>`;
   }).join("");
+}
+// Verlauf einer Gruppe ohne Reste – aufgebaut wie „Gefressen je Tier“ der Kuhgruppen (Wunsch Fritz 03.12.): Ø-Kachel,
+// Linie FM (und TM, wenn die TS bekannt ist), darunter wie lange das Futter gereicht hat, Tabelle „Letzte 7 Tage“
+function fmOhneVerlaufHtml(g){
+  const reihe=fmOhneReihe(g), ab=fmTagPlus(fmIso(new Date()), -fmZeitraum), r=reihe.filter(t=>t.datum>=ab);
+  const tm=r.some(t=>typeof t.jeTierTm==="number"), rm=g.karte==="restbullen";
+  const knopf=(an,text,fn)=>`<button onclick="${fn}" style="padding:4px 10px;border-radius:6px;border:1px solid #2f3a45;${an?"background:#2f3a45;color:#fff":"background:#fff"}">${text}</button>`;
+  const ts=fmTsVon(g.karte), tsText = rm ? "TS je Tag aus Kuh-Resten und Zugemischtem" : ts ? `TS der Mischung ${fmZahl((ts*100).toFixed(1))} %` : "";
+  return `<div class="fm-ohne-verlauf" style="font-size:13px;margin-top:6px">
+    <div style="display:flex;gap:6px;flex-wrap:wrap;margin:8px 0"><span style="flex:1"></span>${[7,30,90].map(n=>knopf(fmZeitraum===n,n+" Tage",`fmZeitraumSetzen(${n})`)).join("")}</div>
+    <div style="font-weight:bold;font-size:15px">Gefressen je Tier <span style="font-weight:normal;color:#666;font-size:13px">· kg FM${tm?" und kg TM":""} je Tier/Tag (24 Std.)</span></div>
+    ${fmZuletztHtml(g, r, { k:"jeTier24", leer:"Noch kein Tag mit Futterzeit – gefressen je Tier kommt, sobald zweimal mit Uhrzeit gespeichert ist." })}
+    <div style="position:relative;height:200px"><canvas id="fm-chart-ohne"></canvas></div>
+    ${tm ? `<div style="color:#666;margin-top:6px">Trockenmasse je Tier/Tag (kg TM, ${tsText})</div>
+    <div style="position:relative;height:160px"><canvas id="fm-chart-ohne-tm"></canvas></div>` : ""}
+    ${fmOhneTsHinweis(g)}
+    <div style="font-size:12px;color:#666;margin-top:8px">Wie lange das Futter gereicht hat · Stunden (Strich = 24)</div>
+    <div style="position:relative;height:100px"><canvas id="fm-chart-stunden"></canvas></div>
+    ${fmOhneLetzte7Html(g, reihe, tm)}
+    <button onclick="fmMengeNeuFestlegen('${g.id}')" style="margin-top:8px;font-size:13px">Menge neu festlegen</button>
+  </div>`;
+}
+// Warum keine Trockenmasse? Futter der Mischung ohne Werte nennen – Abhilfe: unter „Futtermittel“ umbenennen (Wunsch Fritz 03.12.)
+function fmOhneTsHinweis(g){
+  const karten = g.karte==="restbullen" ? ["restRation", ...restQuellen()] : [g.karte];
+  const fehlt=[...new Set(karten.flatMap(k=>{ const r=fmRationVon(k); return r ? r.fehlt : []; }))];
+  if(!fehlt.length) return "";
+  return `<div class="fm-ohne-ts" style="color:#b36b00;margin-top:6px">Trockenmasse unbekannt – ohne Werte: ${fehlt.map(fmEsc).join(", ")}.
+    <span style="color:#666">Unter „Futtermittel“ das passende Futter antippen und genauso nennen.</span></div>`;
+}
+// Tabelle „Letzte 7 Tage“ (heute oben) für Gruppen ohne Reste; Restmischung mit Spalte „davon Kuh-Reste“
+function fmOhneLetzte7Html(g, reihe, tm){
+  const heute=fmIso(new Date()), nach={}; reihe.forEach(t=>{ nach[t.datum]=t; });
+  const mitReste = g.karte==="restbullen" && reihe.some(t=>t.reste>0);
+  const ganz=v=>typeof v==="number" ? fmZahl(v.toFixed(0)) : "-", eins=v=>typeof v==="number" ? fmZ1(v) : "-";
+  const zeilen=[0,1,2,3,4,5,6].map(i=>fmTagPlus(heute,-i)).map(d=>{
+    const t=nach[d]||{}, h=t.stunden, j=typeof t.jeTier24==="number" ? t.jeTier24 : null, hWeit = typeof h==="number" && Math.abs(h-24)>=2;
+    return `<tr><td style="text-align:left;white-space:nowrap">${fmWt(d)} ${fmKurz(d)}</td><td>${ganz(t.kg)}</td>${mitReste ? `<td>${ganz(t.reste)}</td>` : ""}
+      <td${hWeit?` style="color:#d97a00;font-weight:bold"`:""}>${eins(h)}</td><td style="font-weight:bold">${eins(j)}</td><td>${j!==null ? fmZ1(j/24) : "-"}</td>${tm ? `<td style="font-weight:bold">${eins(t.jeTierTm)}</td>` : ""}</tr>`;
+  }).join("");
+  const eng=tm || mitReste;
+  return `<div style="font-weight:bold;margin-top:10px;font-size:14px">Letzte 7 Tage</div>
+    <div class="fm-tab7${eng?" mit-tm":""}"><table>
+      <tr><th style="text-align:left">Datum</th><th>${eng?"gefüt&shy;tert":"gefüttert"}<br>kg</th>${mitReste ? "<th>davon<br>Kuh-Reste<br>kg</th>" : ""}<th>${eng?"Stun&shy;den":"Stunden"}</th><th>je Tier/Tag<br>kg FM</th><th>je Tier/Std.<br>kg FM</th>${tm ? "<th>je Tier/Tag<br>kg TM</th>" : ""}</tr>
+      ${zeilen}</table></div>`;
 }
 function fmStandardSetzen(schl, feld){
   const v=parseFloat(String(feld.value).replace(",","."));
@@ -7738,7 +7807,7 @@ function fmZeitenHtml(g){
 // Tagesreihe einer Gruppe ohne Reste: gefüttert (kg je Tier, auf 24 Std. umgerechnet über den Abstand zur nächsten Fütterung)
 function fmOhneReihe(g){
   const e=historyData.filter(x=>x && x.kategorie===g.karte && x.zeit).map(x=>({ x, t:new Date(x.zeit) })).sort((a,b)=>a.t-b.t);
-  const reihe=[];
+  const reihe=[], tsVon={};
   for(let i=0;i<e.length;i++){
     const d=fmIso(e[i].t), h = e[i+1] ? (e[i+1].t-e[i].t)/3600000 : null;
     const hm=fmTage[d] && fmTage[d].tiere && fmTage[d].tiere[g.id], tiere=(hm && hm.anzahl) || num(e[i].x.tiere) || 0;
@@ -7748,11 +7817,25 @@ function fmOhneReihe(g){
     // Einträge ohne „reste“ (ältere Einträge, andere Gruppen) bleiben wie bisher nur „gesamt“
     const reste=Object.values(e[i].x.reste||{}).reduce((s,v)=>s+(typeof v==="number" && v>0 ? v : 0),0);
     const kg=(num(e[i].x.gesamt)||0)+reste;
-    reihe.push({ datum:d, kg, stunden:ok?h:null, jeTier24: ok ? kg*24/h/tiere : null, tmax:w.tmax, regen:w.regen });
+    const jeTier24 = ok ? kg*24/h/tiere : null, ts=fmOhneTs(g, e[i].x, tsVon);
+    // Trockenmasse nur zur Anzeige (03.12.): jeTierTm = je Tier/Tag × TS des Tages (fehlt eine TS, bleibt es bei FM)
+    reihe.push({ datum:d, kg, reste, tiere, stunden:ok?h:null, jeTier24, ts, jeTierTm: (jeTier24!==null && ts) ? jeTier24*ts : null, tmax:w.tmax, regen:w.regen });
   }
   return reihe;
 }
-let fmOhneChart=null, fmStundenChart=null;
+// TS (Anteil, z. B. 0,42) des an einem Tag gefütterten Futters – NUR Anzeige, beeinflusst keine Menge und kein Lernen.
+// Normale Gruppe: TS der Mischung (wie bei den Kühen, fmTsVon). Restmischung: gewogenes Mittel aus den Kuh-Resten des Eintrags
+// (je Quelle mit der TS der jeweiligen Kuhration) und der zugemischten Menge (TS der Restmischungs-Ration):
+// TS = (Σ Rest kg × TS Kuhration + zugemischt kg × TS Restmischung) ÷ gesamt. Fehlt eine nötige TS → null (nur FM).
+function fmOhneTs(g, x, tsVon){
+  const ts=k=>{ if(!(k in tsVon)) tsVon[k]=fmTsVon(k); return tsVon[k]; };
+  if(g.karte!=="restbullen") return ts(g.karte);
+  const teile=[[num(x.gesamt)||0, "restRation"], ...Object.entries(x.reste||{}).map(([k,v])=>[typeof v==="number" && v>0 ? v : 0, k])].filter(([kg])=>kg>0);
+  const summe=teile.reduce((s,[kg])=>s+kg,0);
+  if(!(summe>0) || teile.some(([,k])=>!ts(k))) return null;
+  return teile.reduce((s,[kg,k])=>s+kg*ts(k),0)/summe;
+}
+let fmOhneChart=null, fmOhneTmChart=null, fmStundenChart=null;
 // Regenmenge als Zahl an die blauen Balken schreiben (kleines eigenes Chart.js-Plugin, keine Zusatz-Bibliothek)
 function fmRegenWerte(label){
   return { id:"regenWerte", afterDatasetsDraw(chart){
@@ -7793,25 +7876,17 @@ function fmOhneDiagramm(g){
   const c=document.getElementById("fm-chart-ohne"); if(!c) return;
   fmChartJs().then(()=>{
     if(!document.body.contains(c)) return;
-    if(fmOhneChart){ try{ fmOhneChart.destroy(); }catch(e){} }
+    if(fmOhneChart){ try{ fmOhneChart.destroy(); }catch(e){} fmOhneChart=null; }
+    if(fmOhneTmChart){ try{ fmOhneTmChart.destroy(); }catch(e){} fmOhneTmChart=null; }
     if(fmStundenChart){ try{ fmStundenChart.destroy(); }catch(e){} fmStundenChart=null; }
-    const ab=fmTagPlus(fmIso(new Date()), -fmZeitraum), r=fmOhneReihe(g).filter(t=>t.datum>=ab);
-    const breit=s=>{ s.width=46; };   // gleiche Achsenbreite in beiden Diagrammen, damit die Tage untereinander stehen
+    const ab=fmTagPlus(fmIso(new Date()), -fmZeitraum), alle=fmOhneReihe(g).filter(t=>t.datum>=ab);
+    const r=alle.slice(Math.max(0, alle.findIndex(t=>t.jeTier24!=null)));   // keine leeren Tage vorne – gilt auch für die Stunden darunter
+    const breit=s=>{ s.width=46; };   // gleiche Achsenbreite in allen Diagrammen, damit die Tage untereinander stehen
     const dunkel=window.matchMedia && matchMedia("(prefers-color-scheme: dark)").matches, schrift=dunkel?"#ddd":"#333";
-    const maxRegen=Math.max(20, ...r.map(t=>t.regen||0));
-    // kg-Balken nur in der unteren Hälfte, Regen hängt von oben – so überschneiden sie sich nicht
-    const maxKg=Math.ceil(Math.max(1, ...r.map(t=>t.jeTier24||0))*1.9/5)*5;
-    fmOhneChart=new Chart(c,{ plugins:[fmRegenWerte("Regen mm")], data:{ labels:r.map(t=>fmKurz(t.datum)), datasets:[
-      { type:"bar", label:"Regen mm", data:r.map(t=>t.regen||0), yAxisID:"y4", backgroundColor:"rgba(100,170,240,.55)", order:3 },
-      { type:"bar", label:"gefressen kg je Tier (24 Std.)", data:r.map(t=>t.jeTier24), yAxisID:"y", backgroundColor:"#43a047", order:2 },
-      { type:"line", label:"Temperatur (max)", data:r.map(t=>typeof t.tmax==="number"?t.tmax:null), yAxisID:"y3", borderColor:"#d32f2f", backgroundColor:"#d32f2f", pointRadius:2, borderWidth:2, order:0 }
-    ]}, options:{ responsive:true, maintainAspectRatio:false, animation:false, interaction:{ mode:"index", intersect:false },
-      plugins:{ legend:{ position:"bottom", labels:{ color:schrift, boxWidth:12 } },
-        tooltip:{ callbacks:{ footer:it=>{ const h=it.length ? r[it[0].dataIndex].stunden : null; return typeof h==="number" ? "nächste Fütterung nach "+fmZahl(h.toFixed(1))+" Std." : ""; } } } },
-      scales:{ x:{ ticks:{ color:schrift, maxRotation:0, autoSkip:true } },
-        y:{ position:"left", min:0, max:maxKg, ticks:{ color:schrift }, afterFit:breit },
-        y3:{ position:"right", min:0, max:35, grid:{ drawOnChartArea:false }, ticks:{ color:"#d32f2f", callback:v=>[0,5,15,25,35].includes(v)?v+" °C":"", stepSize:5 }, afterFit:breit },
-        y4:{ display:false, min:0, max:maxRegen*2.2, reverse:true } } } });
+    // Gefressen je Tier wie bei den Kühen (Wunsch Fritz 03.12.): Linie FM, darunter klein TM – ohne Temperatur und Regen
+    fmOhneChart=fmLinie(c, r, { k:"jeTier24", e:"kg FM" }, 46);
+    const cTm=document.getElementById("fm-chart-ohne-tm");
+    if(cTm) fmOhneTmChart=fmLinie(cTm, r, { k:"jeTierTm", e:"kg TM" }, 46);
     // Idee A (Wunsch Fritz 17.11.2026): Stunden als kleine Leiste darunter – Balken nach unten = Futter reichte nicht 24 Std.
     const c2=document.getElementById("fm-chart-stunden"); if(!c2) return;
     const st=r.map(t=>t.stunden), farbe=h=>h==null ? "#ccc" : Math.abs(h-24)<1.5 ? "#43a047" : h<24 ? "#f29d38" : "#64aaf0";
@@ -7822,7 +7897,7 @@ function fmOhneDiagramm(g){
         m.data.forEach((b,j)=>{ const h=st[j]; if(typeof h!=="number") return; const t=String(Math.round(h)), w=ctx.measureText(t).width; if(b.x-w/2 < letztes+3) return;
           ctx.textBaseline = h<24 ? "top" : "bottom"; ctx.fillText(t, b.x, h<24 ? Math.max(b.y, chart.scales.y.getPixelForValue(0))+2 : Math.min(b.y, chart.scales.y.getPixelForValue(0))-2); letztes=b.x+w/2; });
         ctx.restore(); } }],
-      options:{ responsive:true, maintainAspectRatio:false, animation:false, layout:{ padding:{ right:46 } },
+      options:{ responsive:true, maintainAspectRatio:false, animation:false, layout:{ padding:{ right:10 } },   // rechts wie die Linie darüber
         plugins:{ legend:{ display:false }, tooltip:{ callbacks:{ label:it=>{ const h=st[it.dataIndex]; return typeof h==="number" ? "Futter reichte "+fmZahl(h.toFixed(1))+" Std." : ""; } } } },
         scales:{ x:{ display:false }, y:{ min:-6, max:6, afterFit:breit, ticks:{ color:schrift, stepSize:6, callback:v=>v===0 ? "24 h" : "" }, grid:{ color:c=>c.tick.value===0 ? schrift : "rgba(0,0,0,0)" } } } } });
   }).catch(()=>{ const e=document.getElementById("fm-chart-ohne"); if(e) e.parentNode.innerHTML="<div style='color:#666'>Diagramm braucht einmal Internet.</div>"; });
