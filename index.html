@@ -6494,8 +6494,11 @@ function fmAuswertungHtml(){
 // ausgenommen (fmNaehrstoffe). Namen nur für die Anzeige ohne Leerzeichen am Ende; die Suche der Werte bleibt unverändert.
 function fmOhneWerteHtml(){
   const zeilen=FM_RATIONSKARTEN.filter(k=>data[k] && kategorieAn(k)).map(k=>{
-    const r=fmRationVon(k); if(!r || !r.fehlt.length) return "";
-    const namen=[...new Set(r.fehlt.map(n=>String(n).trim()))];
+    const r=fmRationVon(k); if(!r) return "";
+    // „Futter von Hand“ ohne NEL (ohneNel) zählt hier auch als ohne Nährwerte – nur Anzeige, gerechnet wird wie bisher
+    const ohneNel=r.komplett.filter(z=>{ const x=fmKomponente(z); return x && x.ohneNel; }).map(z=>z.name);
+    if(!r.fehlt.length && !ohneNel.length) return "";
+    const namen=[...new Set([...r.fehlt, ...ohneNel].map(n=>String(n).trim()))];
     return `<div data-karte="${k}">${fmEsc(String(globalCfg[k+"Name"]||k).trim())}: <b>${namen.map(fmEsc).join(", ")}</b></div>`;
   }).filter(Boolean);
   if(!zeilen.length) return "";
@@ -7102,6 +7105,7 @@ function fmFutterAendern(schl){
   // TS geändert: Nährstoffe je kg FM mitziehen (gleicher Gehalt in der Trockenmasse) – außer den hier neu eingegebenen
   if(alt && alt.ts>0 && t!==alt.ts) ["nel","rp","nxp","rnb","ca","p"].forEach(k=>{ neu[k]=alt[k]*t/alt.ts; });
   ["nel","rp","nxp"].forEach(k=>{ if(geaendert[k] || !alt) neu[k]=w[k]; });
+  if(geaendert.nel) delete neu.ohneNel;   // „Futter von Hand“ ohne NEL: jetzt eingetragen → nicht mehr „Ohne Nährwerte“
   neu.ts=t;
   ((fmCfg.komponenten=fmCfg.komponenten||{})[schl]=fmCfg.komponenten[schl]||[]).push(neu);
   fmSpeichern();
@@ -7123,8 +7127,111 @@ function fmRationenHtml(){
 `
     : `<div style="font-size:13px;color:#666">Noch keine Werte. Einmal das Berater-PDF hochladen – dann rechnet die App mit Preis, TS, Energie und Eiweiß.</div>`}
     <button class="save-btn" style="margin-top:8px" onclick="fmPdfFeld().click()">📄 Neues PDF</button>
+    <button class="save-btn" id="fm-hand-knopf" style="margin-top:8px" onclick="fmFutterHandOeffnen()">✍️ Futter von Hand</button>
     </div>
   </div>`;
+}
+
+// --- Futter von Hand (Wunsch Fritz 03.12.): eine Futterzeile genau wie im Berater-PDF eintragen (Mengen der Ration je Tier:
+// kg FM, kg TM, NEL MJ, XP g, nXP g, RNB g, Ca g, P g, Preis €/t). Umrechnung je kg FM wie beim PDF-Import (fmImportUebernehmen):
+// Wert ÷ kg FM, TS = kg TM ÷ kg FM × 100. Gleicher Name = neuer Stand für dieses Futter, neuer Name = neues Futter.
+// Leere Nährwerte = 0 und „geschätzt“ (≈); bleibt NEL leer, steht das Futter weiter im Kasten „Ohne Nährwerte“ (ohneNel).
+const FM_HAND_FELDER=[["fm","kg FM"],["tm","kg TM"],["nel","NEL MJ"],["rp","XP g"],["nxp","nXP g"],["rnb","RNB g"],["ca","Ca g"],["p","P g"],["preis","Preis €/t"]];
+function fmHandZahl(s){
+  s=String(s==null?"":s).trim().replace(/\s/g,"").replace(",",".");
+  if(!s) return null;
+  return /^-?\d*\.?\d+$/.test(s) || /^-?\d+\.$/.test(s) ? parseFloat(s) : NaN;
+}
+// Name → Schlüssel in fmCfg.komponenten (AGF/MLF über ihren Anzeigenamen)
+function fmHandSchluessel(name){
+  const n=String(name||"").trim(), l=n.toLowerCase();
+  if(l===String(globalCfg.agfName||"").trim().toLowerCase() || l==="agf") return "agf";
+  if(l===String(globalCfg.mlfName||"").trim().toLowerCase() || l==="mlf") return "mlf";
+  return n;
+}
+// Ähnliches vorhandenes Futter (Zusatzwunsch 03.12.): Groß/Klein, Leerzeichen, „-“ und „/“ egal, oder ein Name ist der Anfang
+// des anderen („Gras 05-25“ ↔ „Gras 05-25/Dairy“). Nur wenn es den Namen nicht genau gibt; bei mehreren der erste Treffer.
+function fmHandAehnlich(schl){
+  const komp=fmCfg.komponenten||{};
+  if(komp[schl]) return null;
+  const norm=s=>String(s||"").toLowerCase().replace(/[\s\-\/]+/g,"");
+  const n=norm(schl); if(n.length<3) return null;
+  return Object.keys(komp).filter(k=>k!=="wasser").find(k=>{
+    const m=norm(k==="agf" ? globalCfg.agfName : k==="mlf" ? globalCfg.mlfName : k);
+    return m.length>=3 && (m===n || m.startsWith(n) || n.startsWith(m));
+  }) || null;
+}
+function fmFutterHandWerte(){
+  const w={}; FM_HAND_FELDER.forEach(([k])=>{ const e=document.getElementById("fm-hand-"+k); w[k]=fmHandZahl(e ? e.value : ""); });
+  const e=document.getElementById("fm-hand-name"); w.name=e ? e.value.trim() : "";
+  return w;
+}
+function fmFutterHandOeffnen(){
+  fmFutterHandZu();
+  const komp=fmCfg.komponenten||{};
+  const anzeige=k=>k==="agf" ? globalCfg.agfName : k==="mlf" ? globalCfg.mlfName : k;
+  const namen=[...new Set([...Object.keys(komp).filter(k=>k!=="wasser").map(anzeige),
+    ...FM_RATIONSKARTEN.flatMap(k=>(data[k]||{items:[]}).items).filter(it=>!it.type && it.name && !/^Futter \d+$/.test(it.name)).map(it=>String(it.name).trim())])];
+  const d=document.createElement("div"); d.id="fm-hand";
+  d.style.cssText="position:fixed;left:0;right:0;bottom:0;z-index:55;background:#fff;box-shadow:0 -4px 16px rgba(0,0,0,.25);border-radius:14px 14px 0 0;padding:14px 16px 18px;max-height:85vh;overflow:auto;box-sizing:border-box";
+  const feld=(k,label)=>`<label style="display:flex;flex-direction:column;font-size:13px;color:#555;min-width:0">${label}
+      <input id="fm-hand-${k}" inputmode="decimal" autocomplete="off" oninput="fmFutterHandVorschau()" style="width:100%;box-sizing:border-box;font-size:16px"></label>`;
+  d.innerHTML=`<b>✍️ Futter von Hand</b>
+    <div style="font-size:13px;color:#555;margin:4px 0 8px">Werte einer Futterzeile wie im Berater-PDF (Menge der Ration je Tier).</div>
+    <label style="display:block;font-size:13px;color:#555">Name
+      <input id="fm-hand-name" list="fm-hand-namen" autocomplete="off" maxlength="40" oninput="fmFutterHandVorschau()" style="width:100%;box-sizing:border-box;font-size:16px"></label>
+    <datalist id="fm-hand-namen">${namen.map(n=>`<option value="${fmEsc(n)}">`).join("")}</datalist>
+    <div style="font-size:12px;color:#888;margin:2px 0 8px">Name so, wie die Zeile in der Mischung heißt.</div>
+    <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px 8px">
+      ${FM_HAND_FELDER.map(([k,l])=>feld(k,l)).join("")}
+    </div>
+    <div id="fm-hand-vorschau" style="font-size:14px;margin:10px 0 4px;color:#333"></div>
+    <div id="fm-hand-fehler" style="font-size:14px;color:#b30000;margin:4px 0"></div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">
+      <button class="save-btn" id="fm-hand-speichern" onclick="fmFutterHandSpeichern()">Speichern</button>
+      <button id="fm-hand-abbrechen" onclick="fmFutterHandZu()">Abbrechen</button></div>`;
+  document.body.appendChild(d);
+  fmFutterHandVorschau();
+}
+function fmFutterHandZu(){ const e=document.getElementById("fm-hand"); if(e) e.remove(); }
+function fmFutterHandVorschau(){
+  const v=document.getElementById("fm-hand-vorschau"); if(!v) return;
+  const w=fmFutterHandWerte(), z=(x,n)=>fmZahl(x.toFixed(n));
+  if(!(w.fm>0) || !(w.tm>0)){ v.textContent="TS: – · je kg TM: –"; return; }
+  const je=k=>(w[k]>0 || w[k]<0 ? w[k] : 0)/w.tm;
+  const schl=fmHandSchluessel(w.name), da=w.name && (fmCfg.komponenten||{})[schl];
+  v.innerHTML=`TS: ${z(w.tm/w.fm*100,1)} %<br>je kg TM: NEL ${w.nel==null?"–":z(je("nel"),1)} MJ · XP ${w.rp==null?"–":z(je("rp"),0)} g · nXP ${w.nxp==null?"–":z(je("nxp"),0)} g`
+    + (da ? `<div style="font-size:12px;color:#666;margin-top:2px">„${fmEsc(w.name)}“ gibt es schon – Speichern legt einen neuen Stand an.</div>` : "");
+}
+function fmFutterHandSpeichern(){
+  const w=fmFutterHandWerte(), f=document.getElementById("fm-hand-fehler");
+  const fehler=t=>{ if(f) f.textContent=t; else alert(t); return false; };
+  if(!w.name) return fehler("Bitte einen Namen eingeben.");
+  if(w.name.toLowerCase()==="wasser") return fehler("Wasser braucht keine Werte.");
+  const falsch=FM_HAND_FELDER.find(([k])=>Number.isNaN(w[k]));
+  if(falsch) return fehler(`${falsch[1]}: bitte eine Zahl eingeben (Komma ist erlaubt).`);
+  if(!(w.fm>0)) return fehler("Bitte kg FM eingeben (größer als 0).");
+  if(!(w.tm>0)) return fehler("Bitte kg TM eingeben (größer als 0).");
+  if(w.tm>w.fm) return fehler("kg TM kann nicht größer sein als kg FM.");
+  const minus=FM_HAND_FELDER.find(([k])=>k!=="rnb" && w[k]!=null && w[k]<0);
+  if(minus) return fehler(`${minus[1]} darf nicht negativ sein (nur RNB).`);
+  let schl=fmHandSchluessel(w.name);
+  const aehnlich=fmHandAehnlich(schl);
+  if(aehnlich){
+    const zeig=aehnlich==="agf" ? globalCfg.agfName : aehnlich==="mlf" ? globalCfg.mlfName : aehnlich;
+    if(confirm(`Meinst du „${zeig}“?\nOK = dort eintragen, Abbrechen = als neues Futter „${w.name}“ anlegen.`)) schl=aehnlich;
+  }
+  const leer=["nel","rp","nxp","rnb","ca","p"].filter(k=>w[k]==null);
+  const je=k=>(w[k]==null ? 0 : w[k])/w.fm;            // wie PDF-Import: Wert der Zeile ÷ kg FM
+  const neu={ ab:fmIso(new Date()), ts:w.tm/w.fm*100, nel:je("nel"), rp:je("rp"), nxp:je("nxp"), rnb:je("rnb"), ca:je("ca"), p:je("p") };
+  if(w.preis!=null) neu.preis=w.preis;
+  if(leer.length) neu.geschaetzt=true;
+  if(w.nel==null) neu.ohneNel=true;
+  neu.quelle="von Hand";
+  ((fmCfg.komponenten=fmCfg.komponenten||{})[schl]=fmCfg.komponenten[schl]||[]).push(neu);
+  fmFutterHandZu();
+  fmSpeichern();
+  return true;
 }
 
 // --- Hinweise zur Ration und Rationsvergleich (Paket Punkt 6, Unterschalter „Rationsvergleich“) ---
