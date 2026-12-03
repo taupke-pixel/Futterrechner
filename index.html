@@ -5350,7 +5350,7 @@ function zusammenKarteEinbauen(){
 
 /* === 📊 FRESSMENGE (Paket Fressmengen, nur Testversion-Zweig) ===
    Hauptschalter + Einstellungen › Module. AUS = Futterrechner exakt wie vorher (Punkt 1 des Pakets).
-   Gespeichert vorerst nur im Gerät ("fressmenge"); in den Testbereich test/{betriebId} erst nach Fritz' OK zur Regel. */
+   Gespeichert im Gerät ("fressmenge") und für alle Geräte des Betriebs unter test/{betriebId}/daten/… (siehe unten). */
 // Erweitert: alle Grenzwerte mit Standard, erlaubtem Bereich und Einheit (keine fest eingebauten Grenzwerte im Code)
 const FM_WERTE=[
   ["restZuschlag","Restzuschlag beim Mischen (Gruppen mit Restauswertung)",4,0,20,"%"],
@@ -5412,11 +5412,199 @@ const FM_SCHALTER=[["tierzahlHM","Tierzahl aus Herdenmanager"],["regen","Regenzu
 // Neue Betriebe starten mit AUS; die Testversion (nur Fritz' Betrieb) einmalig AN
 let fmCfg=(()=>{ let c=null; try{ c=JSON.parse(localStorage.getItem("fressmenge")||"null"); }catch(e){}
   return (c && typeof c==="object") ? c : { an:istTestversion, tierzahlHM:true, regen:true, hitze:true, rationsvergleich:true, werte:{} }; })();
+
+/* === ☁️ FRESSMENGE-EINSTELLUNGEN FÜR ALLE GERÄTE DES BETRIEBS (Wunsch Fritz 03.12.2026) ===
+   fmCfg (Einrichtung, Erweitert, Futterwerte, Futtergruppen, Gelerntes, Antworten …) liegt zusätzlich im Betrieb unter
+     test/{betriebId}/daten/fressmengeTestversion   (Testversion; alle Fressmenge-Geräte von Fritz)
+     test/{betriebId}/daten/fressmenge              (normale App – getrennt, damit die Testversion sie nie verändert)
+   – dem Bereich, in den auch die Testversion schreiben darf (Regel „test/“, live seit 19.11.; keine Regeländerung nötig).
+   Aufbau: teile.{Schlüssel} = Wert als Text (JSON); jeder Wert unter „Erweitert“ einzeln als teile.w_{Name} (zwei Geräte können
+   verschiedene Werte gleichzeitig ändern); zeiten.{Teil} = wann zuletzt geändert (ms; 0 = Stand von vor dieser Fassung).
+   Je Teil gewinnt der neuere Stand. Erster Abgleich eines Geräts (nur mit dem Stand vom Server): Teile von vor dieser Fassung
+   (Zeit 0 auf beiden Seiten) – es gewinnt das Gerät mit mehr Fressmengen-Daten („umfang“, das Tablet = Hauptgerät); was nur eine
+   Seite hat, wird übernommen. Der eigene Stand davor bleibt gesichert („fressmengeVorAbgleich“; weicht er ab: Hinweis + Knopf unter Erweitert).
+   Nur in diesem Gerät bleiben: rationStand, tagesZuschlag, restNass – sie beschreiben die Rationen DIESES Geräts (in der
+   Testversion mit eigener Kopie hat jedes Gerät eigene Rationen). Offline: Firestore-Offline-Speicher + Zeiten im Gerät. */
+const FM_GERAET_TEILE=["rationStand","tagesZuschlag","restNass"];
+const FM_TEIL_NAME=/^[A-Za-z][A-Za-z0-9_]{0,99}$/;
+const fmSync=(()=>{
+  const lesen=k=>{ try{ return JSON.parse(localStorage.getItem(k)||"null"); }catch(e){ return null; } };
+  let hatteLokal=false; try{ hatteLokal=localStorage.getItem("fressmenge")!==null; }catch(e){}
+  const zeiten=lesen("fressmengeZeiten");
+  return { zeiten:(zeiten && typeof zeiten==="object") ? zeiten : {}, erst:!zeiten, hatteLokal,
+    umfang: hatteLokal ? JSON.stringify(fmCfg).length : 0, letzte:lesen("fressmengeStand"),
+    ref:null, stand:null, timer:null, gestartet:false, offen:new Set(), umfangSenden:false, zuletzt:0, wartet:false };
+})();
+// fmCfg → { Teil: Wert als Text } (ohne die gerätelokalen Teile)
+function fmTeile(c){
+  const t={};
+  Object.keys(c||{}).forEach(k=>{
+    if(FM_GERAET_TEILE.includes(k)) return;
+    if(k==="werte"){ Object.keys(c.werte||{}).forEach(w=>{ if(typeof c.werte[w]==="number" && FM_TEIL_NAME.test(w)) t["w_"+w]=JSON.stringify(c.werte[w]); }); return; }
+    if(!FM_TEIL_NAME.test(k) || /^w_/.test(k)) return;
+    const s=JSON.stringify(c[k]); if(s!==undefined) t[k]=s;
+  });
+  return t;
+}
+function fmIstWertTeil(u){ return /^w_/.test(u) && FM_WERTE.some(w=>"w_"+w[0]===u); }
+// Zeit eines Teils in diesem Gerät: gemerkt, sonst beim ersten Abgleich 0 (Stand von vor dieser Fassung), sonst -1 (hat das Gerät nicht).
+// Nach dem ersten Abgleich zählen nur noch gemerkte Zeiten (sonst würde z. B. der Voreinstellungs-Hauptschalter später hochgeladen)
+function fmLokalZeit(u, lokal){
+  if(u in fmSync.zeiten) return fmSync.zeiten[u];
+  if(!fmSync.erst || !fmSync.hatteLokal) return -1;
+  return (u in lokal || fmIstWertTeil(u)) ? 0 : -1;
+}
+function fmCloudZeit(u){ const s=fmSync.stand; return (u in s.zeiten) ? s.zeiten[u] : (u in s.teile ? 0 : -1); }
+function fmZeitenMerken(){ try{ localStorage.setItem("fressmengeZeiten", JSON.stringify(fmSync.zeiten)); }catch(e){} }
+function fmStandMerken(){ try{ localStorage.setItem("fressmengeStand", JSON.stringify(fmSync.letzte||{})); }catch(e){} }
+// Speichern im Gerät (statt localStorage.setItem("fressmenge", …)) – geänderte Teile bekommen eine Zeit und gehen in den Betrieb
+function fmCfgMerken(){ try{ localStorage.setItem("fressmenge", JSON.stringify(fmCfg)); }catch(e){} fmStempeln(); }
+function fmStempeln(){
+  const neu=fmTeile(fmCfg), alt=fmSync.letzte||{};
+  // Vor dem ersten Abgleich gilt alles als „Stand von vor dieser Fassung“ (auch automatische Änderungen beim Start)
+  if(!fmSync.erst){
+    let geaendert=false;
+    new Set([...Object.keys(neu), ...Object.keys(alt)]).forEach(u=>{
+      if(neu[u]===alt[u]) return;
+      // immer neuer als der Stand, auf dem die Änderung beruht (falls die Uhr eines Geräts nachgeht)
+      const basis=fmSync.stand ? fmCloudZeit(u) : 0;
+      fmSync.zuletzt=Math.max(Date.now(), fmSync.zuletzt+1, basis+1, (fmSync.zeiten[u]||0)+1);
+      fmSync.zeiten[u]=fmSync.zuletzt; fmSync.offen.add(u); geaendert=true;
+    });
+    if(geaendert){ fmZeitenMerken(); fmSenden(); }
+  }
+  fmSync.letzte=neu;
+  if(!fmSync.erst) fmStandMerken();
+}
+// Beim Laden: Änderungen, die seit dem letzten Abgleich nur im Gerät gemacht wurden (z. B. mit einer älteren Fassung), merken
+if(!fmSync.erst && fmSync.letzte) fmStempeln(); else fmSync.letzte=fmTeile(fmCfg);
+function fmTeilSetzen(u, text){
+  let wert; const weg=text===undefined;
+  if(!weg){ try{ wert=JSON.parse(text); }catch(e){ return; } }
+  if(/^w_/.test(u)){ const w={...(fmCfg.werte||{})}; if(weg) delete w[u.slice(2)]; else w[u.slice(2)]=wert; fmCfg.werte=w; }
+  else if(weg) delete fmCfg[u]; else fmCfg[u]=wert;
+}
+// Stand aus dem Betrieb mit dem Gerät zusammenführen
+function fmAbgleichen(){
+  const s=fmSync.stand; if(!s) return;
+  const lokal=fmTeile(fmCfg), vorher=fmSync.erst && fmSync.hatteLokal ? kopie(fmCfg) : null;
+  const teile=new Set([...Object.keys(s.teile), ...Object.keys(s.zeiten), ...Object.keys(lokal), ...Object.keys(fmSync.zeiten)]);
+  if(fmSync.erst && fmSync.hatteLokal) FM_WERTE.forEach(w=>teile.add("w_"+w[0]));
+  const gleichstandLokal = fmSync.erst && fmSync.hatteLokal && fmSync.umfang > (s.umfang||0);
+  let anders=false, senden=false, vorAnders=false;
+  teile.forEach(u=>{
+    if(!FM_TEIL_NAME.test(u) || FM_GERAET_TEILE.includes(u)) return;
+    const lt=fmLokalZeit(u, lokal), ct=fmCloudZeit(u);
+    if(lt>ct || (fmSync.erst && lt===0 && ct===0 && gleichstandLokal)){
+      if(lokal[u]!==s.teile[u] || lt!==ct){ senden=true; fmSync.offen.add(u); }
+      if(!(u in fmSync.zeiten)) fmSync.zeiten[u]=lt;
+      return;
+    }
+    if(ct<0) return;                                   // weder hier noch im Betrieb
+    fmSync.zeiten[u]=ct;
+    if(lokal[u]!==s.teile[u]){
+      anders=true;
+      // eigener Stand von vor dieser Fassung wird ersetzt (beim ersten Abgleich, oder später durch ein Gerät mit mehr Daten)
+      if(lt>=0 && (fmSync.erst || ct===0)) vorAnders=true;
+      fmTeilSetzen(u, s.teile[u]);
+    }
+  });
+  if(fmSync.erst){
+    if(vorher){ try{ localStorage.setItem("fressmengeVorAbgleich", JSON.stringify({ zeit:new Date().toISOString(), cfg:vorher, anders:vorAnders })); }catch(e){} }
+    if(gleichstandLokal || (fmSync.hatteLokal && !(s.umfang>0) && senden)){ fmSync.umfangSenden=true; senden=true; }
+    fmSync.erst=false;
+  } else if(vorAnders){
+    try{ const v=JSON.parse(localStorage.getItem("fressmengeVorAbgleich")||"null"); if(v && v.cfg && !v.anders){ v.anders=true; localStorage.setItem("fressmengeVorAbgleich", JSON.stringify(v)); } }catch(e){}
+  }
+  fmZeitenMerken();
+  if(anders){ try{ localStorage.setItem("fressmenge", JSON.stringify(fmCfg)); }catch(e){} }
+  fmSync.letzte=fmTeile(fmCfg); fmStandMerken();
+  if(senden) fmSenden();
+  if(anders) fmCfgNeuZeichnen();
+}
+function fmSenden(){ clearTimeout(fmSync.timer); fmSync.timer=setTimeout(fmSendenJetzt, 300); }
+function fmSendenJetzt(){
+  const s=fmSync.stand; if(!fmSync.ref || !s) return;   // vor dem ersten Abgleich nichts schicken
+  const lokal=fmTeile(fmCfg), FV=firebase.firestore.FieldValue;
+  const daten={ teile:{}, zeiten:{}, geaendert:FV.serverTimestamp(), von:geraeteUid||null }, felder=["geaendert","von"];
+  let n=0;
+  new Set([...Object.keys(lokal), ...Object.keys(fmSync.zeiten), ...fmSync.offen]).forEach(u=>{
+    if(!FM_TEIL_NAME.test(u) || FM_GERAET_TEILE.includes(u)) return;
+    const lt=fmLokalZeit(u, lokal), ct=fmCloudZeit(u);
+    if(lt<0 || !(lt>ct || fmSync.offen.has(u))) return;
+    if(lokal[u]===s.teile[u] && lt===ct) return;
+    daten.zeiten[u]=lt; felder.push("zeiten."+u);
+    daten.teile[u]=lokal[u]!==undefined ? lokal[u] : FV.delete(); felder.push("teile."+u);
+    s.zeiten[u]=lt; if(lokal[u]!==undefined) s.teile[u]=lokal[u]; else delete s.teile[u];
+    n++;
+  });
+  fmSync.offen.clear();
+  if(fmSync.umfangSenden){ daten.umfang=Math.max(fmSync.umfang, s.umfang||0); felder.push("umfang"); s.umfang=daten.umfang; fmSync.umfangSenden=false; }
+  if(felder.length===2) return;
+  fmSync.ref.set(daten, { mergeFields:felder }).catch(e=>console.log("Fressmenge-Einstellungen nicht gespeichert:", e && (e.code||e.message)));
+}
+// Einstellungen des Betriebs abonnieren (nach dem Start, sobald Betrieb und Geräte-Anmeldung feststehen)
+function fmCloudStarten(){
+  if(fmSync.gestartet || !betriebId || !geraeteUid) return;
+  fmSync.gestartet=true;
+  // Gerät gehört jetzt zu einem anderen Betrieb (entfernt und neu aufgenommen): die gemerkten Zeiten gelten dort nicht
+  let frueher=null; try{ frueher=localStorage.getItem("fressmengeBetrieb"); localStorage.setItem("fressmengeBetrieb", betriebId); }catch(e){}
+  if(frueher && frueher!==betriebId){ fmSync.zeiten={}; fmSync.erst=true; fmSync.offen.clear(); try{ localStorage.removeItem("fressmengeZeiten"); }catch(e){} }
+  // Testversion eigenes Dokument: alle Testversion-Geräte teilen ihre Einstellungen, die normale App bleibt davon unberührt (Spiegel)
+  fmSync.ref=db.collection("test").doc(betriebId).collection("daten").doc(istTestversion ? "fressmengeTestversion" : "fressmenge");
+  cloud.abos.push(fmSync.ref.onSnapshot({ includeMetadataChanges:true }, s=>{
+    if(fmSync.erst && s.metadata.fromCache) return;    // erster Abgleich nur mit dem Stand vom Server
+    const d=s.exists ? s.data() : {};
+    fmSync.stand={ teile:{ ...(d.teile||{}) }, zeiten:{ ...(d.zeiten||{}) }, umfang:d.umfang||0 };
+    fmAbgleichen();
+  }, e=>console.log("Fressmenge-Einstellungen nicht lesbar:", e && (e.code||e.message))));
+}
+// Neu zeichnen nach Änderungen von einem anderen Gerät – nicht, während jemand gerade etwas eintippt
+function fmCfgNeuZeichnen(){
+  if(cloud.zeigerUnten && Date.now()-cloud.zeigerSeit<5000){ setTimeout(fmCfgNeuZeichnen,300); return; }
+  const a=document.activeElement;
+  if(a && /^(INPUT|SELECT|TEXTAREA)$/.test(a.tagName) && a.closest(".panel")){
+    if(!fmSync.wartet){ fmSync.wartet=true; a.addEventListener("blur",()=>{ fmSync.wartet=false; setTimeout(fmCfgNeuZeichnen,0); },{ once:true }); }
+    return;
+  }
+  const merk={};
+  FORMULAR_FELDER.forEach(id=>{ const e=document.getElementById(id); if(e) merk[id]=e.value; });
+  buildCalc(); buildHistory(); fmBauen();
+  FORMULAR_FELDER.forEach(id=>{ const e=document.getElementById(id); if(e && id in merk) e.value=merk[id]; });
+}
+// Eigener Stand von vor dem ersten Abgleich: Hinweis unter „Erweitert“, auf Wunsch für alle Geräte übernehmen
+// Gesichert wird beim ersten Abgleich immer; der Hinweis kommt nur, wenn dabei etwas ersetzt wurde, das dieses Gerät vorher hatte
+// (nur Dazugekommenes zählt nicht) – auch wenn das erst später passiert (z. B. das Tablet kommt nach dem Handy dazu)
+function fmVorAbgleich(){
+  let v=null; try{ v=JSON.parse(localStorage.getItem("fressmengeVorAbgleich")||"null"); }catch(e){}
+  return v && v.cfg && v.anders ? v : null;
+}
+function fmVorAbgleichHtml(){
+  const v=fmVorAbgleich(); if(!v) return "";
+  const d=String(v.zeit||"").slice(0,10).split("-").reverse().join(".");
+  return `<div class="fm-vor-abgleich" style="background:#fff8e1;padding:10px;border-radius:8px;margin-top:12px;font-size:14px">
+    Alle Geräte des Betriebs haben jetzt dieselben Fressmenge-Einstellungen. Dieses Gerät hatte vorher eigene, die sind gesichert (${d}).<br>
+    <button class="save-btn" style="margin-top:6px" onclick="fmVorAbgleichUebernehmen()">Einstellungen dieses Geräts für alle übernehmen</button>
+    <button style="margin-top:6px;font-size:13px" onclick="fmVorAbgleichVerwerfen()">Hinweis ausblenden</button></div>`;
+}
+function fmVorAbgleichUebernehmen(){
+  const v=fmVorAbgleich(); if(!v) return;
+  if(!confirm("Die Fressmenge-Einstellungen, die dieses Gerät vor dem Abgleich hatte, für ALLE Geräte des Betriebs übernehmen?\n\nDie jetzigen gemeinsamen Einstellungen werden dabei ersetzt.")) return;
+  const neu={ ...v.cfg };
+  FM_GERAET_TEILE.forEach(k=>{ delete neu[k]; if(fmCfg[k]!==undefined) neu[k]=fmCfg[k]; });
+  // alle Teile als geändert merken (auch solche, die es im alten Stand nicht gab → werden im Betrieb entfernt)
+  const alle=new Set([...Object.keys(fmSync.letzte||{}), ...Object.keys(fmTeile(neu)), ...FM_WERTE.map(w=>"w_"+w[0])]);
+  fmSync.letzte=Object.fromEntries([...alle].map(u=>[u,"\u0000"]));
+  Object.keys(fmCfg).forEach(k=>{ delete fmCfg[k]; }); Object.assign(fmCfg, neu);
+  try{ localStorage.removeItem("fressmengeVorAbgleich"); }catch(e){}
+  fmSpeichern(); buildCalc();
+}
+function fmVorAbgleichVerwerfen(){ try{ localStorage.removeItem("fressmengeVorAbgleich"); }catch(e){} fmBauen(); }
 let fmErweitertZu=true;
 function fmAn(){ return fmCfg.an===true; }
 function fmWert(k){ const d=FM_WERTE.find(w=>w[0]===k); return (fmCfg.werte && typeof fmCfg.werte[k]==="number") ? fmCfg.werte[k] : d[2]; }
 const fmZahl=v=>String(v).replace(".",",");
-function fmSpeichern(){ try{ localStorage.setItem("fressmenge", JSON.stringify(fmCfg)); }catch(e){} fmBauen(); }
+function fmSpeichern(){ fmCfgMerken(); fmBauen(); }
 function fmHauptschalter(an){ fmCfg.an=!!an; fmSpeichern(); if(an){ fmStallzahlenHolen(true); fmWetterHolen(true); fmRestAbonnieren(); } }
 function fmSchalter(k, an){ fmCfg[k]=!!an; fmSpeichern(); if(k==="tierzahlHM" && an) fmStallzahlenHolen(true); }
 // Ungültige Eingaben abfangen und erklären
@@ -5989,8 +6177,8 @@ function fmDemoReihe(g){
 }
 function fmDemoUmschalten(){ fmDemo=!fmDemo; fmBauen(); }
 function fmTestdatenZuruecksetzen(){
-  if(!confirm("Alle Testdaten der Fressmengen-Auswertung auf diesem Gerät löschen (Gruppen, Einstellungen, gemerkte Tage)? Deine echten Futterrechner-Daten bleiben unberührt.")) return;
-  ["fressmenge","fmTage","fmStallzahlen","fmRestZuletzt"].forEach(k=>{ try{ localStorage.removeItem(k); }catch(e){} });
+  if(!confirm("Alle Testdaten der Fressmengen-Auswertung auf diesem Gerät löschen (Gruppen, Einstellungen, gemerkte Tage)? Deine echten Futterrechner-Daten bleiben unberührt. Die gemeinsamen Fressmenge-Einstellungen des Betriebs bleiben und werden neu geladen.")) return;
+  ["fressmenge","fressmengeZeiten","fressmengeStand","fressmengeVorAbgleich","fmTage","fmStallzahlen","fmRestZuletzt"].forEach(k=>{ try{ localStorage.removeItem(k); }catch(e){} });
   location.reload();
 }
 
@@ -6304,7 +6492,7 @@ function fmRestBereinigen(){
       if(p.length && typeof p[0].vorher==="number"){ g.zuschlag=p[0].vorher; delete g.zuschlagSeit; }
     });
   }
-  try{ localStorage.setItem("fressmenge", JSON.stringify(fmCfg)); }catch(e){}
+  fmCfgMerken();
 }
 
 // --- Ergänzungen in den bestehenden Rechner-Karten (Paket Punkte 9/10), nur bei AN ---
@@ -6342,7 +6530,7 @@ function fmVorschlagOhne(g){
 function fmVorschlagOhneUebernehmen(gid, k){
   const g=fmGruppen().find(x=>x.id===gid), l=g && fmLern(g), f=fmVorschlagOhne(g); if(!l || !f) return;
   fmLernTsAnpassen(g, l); l.faktor*=f.verh; l.seit=fmIso(new Date()); l.quelle="futterzeiten";
-  try{ localStorage.setItem("fressmenge", JSON.stringify(fmCfg)); }catch(e){}
+  fmCfgMerken();
   const m=fmGruppeMenge(g);
   if(m) fmMengeUebernehmen(k, m.kg); else buildCalc();
 }
@@ -6766,7 +6954,7 @@ function fmRationStandPruefen(){
     const sig=JSON.stringify((data[k]||{items:[]}).items.filter(i=>i.kg>0).map(i=>[i.type||i.name, i.kg]));
     if(!st[k] || st[k].sig!==sig){ st[k]={ sig, datum:fmIso(new Date()) }; neu=true; }
   });
-  if(neu) try{ localStorage.setItem("fressmenge", JSON.stringify(fmCfg)); }catch(e){}
+  if(neu) fmCfgMerken();
 }
 // Futtermittel-Tabelle: Preis und TS je Futter; Zeile antippen = ändern (z. B. neuer Preis vom Händler)
 function fmFutterAendern(schl){
@@ -7353,6 +7541,7 @@ function fmBauen(){
     <div id="fm-erweitert" style="display:${fmErweitertZu ? 'none' : 'block'};margin-top:6px">
     ${fmErweitertGruppenHtml()}
     <button class="save-btn" style="margin-top:10px" onclick="fmStandard()">Standard wiederherstellen</button>
+    ${fmVorAbgleichHtml()}
     </div>
   </div>
     ${istTestversion ? `<button onclick="fmTestdatenZuruecksetzen()" style="margin-top:12px;font-size:13px">Testdaten zurücksetzen</button>` : ""}
@@ -7847,7 +8036,7 @@ importBackup=function(event){
     if(z.einstellungenZu && typeof z.einstellungenZu==="object") einstellungenZu=z.einstellungenZu;
     if(Array.isArray(z.calcHist)) history=z.calcHist;
     if(typeof z.timerDauer==="number" && timer && !timer.laeuft){ timer.dauer=z.timerDauer; timer.rest=z.timerDauer; timerMerken(); }
-    try{ localStorage.setItem("fressmenge", JSON.stringify(fmCfg)); }catch(x){}
+    fmCfgMerken();
     buildCalc(); buildHistory(); fmBauen();
   };
   r.readAsText(datei);
@@ -7997,7 +8186,7 @@ function fmRegenWaage(k, i, feld, leise){
   const p=Object.values(heuteWerte).reduce((s,x)=>s+x,0)/Object.values(heuteWerte).length, mm=fmRegenMm(heute);
   l.proben=l.proben.filter(x=>x.d!==heute); l.proben.push({ d:heute, p:Math.round(p*10)/10, mm:Math.round(mm*10)/10, nass:1, f:fmRegenJeSilage(heuteWerte) });
   if(l.proben.length>30) l.proben=l.proben.slice(-30);
-  try{ localStorage.setItem("fressmenge", JSON.stringify(fmCfg)); }catch(e){}
+  fmCfgMerken();
   feld.style.background="#e8f5e9";
 }
 function fmRegenWaageZeilen(){
@@ -8061,7 +8250,7 @@ function fmTagesZuschlagAufraeumen(){
   const t=fmCfg.tagesZuschlag; if(!t || t.datum===fmIso(new Date())) return;
   Object.entries(t.karten||{}).forEach(([k,l])=>{ const items=data[k] && data[k].items; if(items) l.forEach(x=>{ const it=fmZuschlagZeile(items,x); if(it && Math.abs(it.kg-x.nachher)<1e-9) it.kg=x.vorher; }); });
   delete fmCfg.tagesZuschlag;
-  try{ localStorage.setItem("fressmenge", JSON.stringify(fmCfg)); }catch(e){}
+  fmCfgMerken();
   save();
 }
 function fmWetterKarten(){ return ALLE_KATEGORIEN.filter(k=>k!=="restbullen" && data[k] && kategorieAn(k) && !(kuehe2Zusammen() && k==="kuehe2")); }
@@ -8414,6 +8603,7 @@ function zeigeApp(){
   fmWetterHolen();
   fmRestAbonnieren();
   fmWechselAnwenden();
+  fmCloudStarten();
 }
 
 async function starten(){
