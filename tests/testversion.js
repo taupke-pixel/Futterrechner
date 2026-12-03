@@ -108,6 +108,9 @@ async function main() {
       assert.strictEqual(await T.evaluate(() => fbApp.name), "testversion");
       await T.waitForFunction(() => historyData.length > 10);
       assert.strictEqual(await stand(T), await stand(A));
+      // Spiegel stellt nichts selbst um (z. B. Name „Restmischung Bullen“ → „Restmischung“, 02.12.), obwohl Fressmenge dort an ist
+      assert.strictEqual(await T.evaluate(() => fmAn() && globalCfg.restbullenName), "Restmischung Bullen");
+      assert.notStrictEqual(await T.evaluate(() => document.getElementById("testversion-hinweis").style.background), "rgb(196, 0, 0)", "Hinweisleiste rot, ohne dass etwas geändert wurde");
       assert.strictEqual(await rohDok(`einladungen/${pin}`), null, "Einladung nicht verbraucht");
     });
 

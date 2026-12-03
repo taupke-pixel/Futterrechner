@@ -158,7 +158,7 @@ async function main() {
     await pruefe("Rechner › Restmischung kompakt: „Rest Stall 1“ + Feld je Zeile, Waage-Feld bleibt, Eingaben wirken wie vorher", async () => {
       await page.evaluate(() => { data.restbullen.collapsed = false; showTab("calc"); buildCalc(); });
       const zeilen = await page.$$eval(".fm-rest-kompakt > div", d => d.map(e => e.textContent.replace(/\s+/g, " ").trim()));
-      assert.deepStrictEqual(zeilen, ["Rest Stall 1", "Rest Kühe Gruppe 2", "Waage zeigt insgesamt (kg)", "Ziel (kg)", "Bullen"], zeilen.join(" | "));
+      assert.deepStrictEqual(zeilen, ["Rest Stall 1", "Rest Kühe Gruppe 2", "Waage zeigt insgesamt (kg)", "Ziel (kg)", "Tiere"], zeilen.join(" | "));   // seit 491eae8 (02.12.): Zeile heißt „Tiere“ wie bei den anderen Karten
       const f = page.locator(".fm-rest-kompakt input").first();
       await f.fill("140"); await f.dispatchEvent("input");
       assert.strictEqual(await page.evaluate(() => data.restbullen.rest), 140);
@@ -180,7 +180,8 @@ async function main() {
       await page.evaluate(() => { showTab("settings"); buildSettings(); });
       const r = await page.evaluate(() => ({ h: document.getElementById("edit-restbullen").style.display, kopf: document.querySelector("#restquellen-wahl .history-header").textContent.trim(), text: document.getElementById("restquellen-wahl").textContent, name: !!document.querySelector(".fm-rest-name") }));
       assert.strictEqual(r.h, "none");
-      assert(r.kopf.includes("Restmischung Bullen"), r.kopf);
+      // seit 491eae8 (02.12.): mit Fressmenge heißt der alte Standardname „Restmischung Bullen“ einmalig „Restmischung“
+      assert(r.kopf.includes("Restmischung") && !r.kopf.includes("Bullen"), r.kopf);
       assert(r.name && r.text.includes("Reste kommen von") && r.text.includes("Gemischt für"), r.text);
     });
 

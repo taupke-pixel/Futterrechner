@@ -474,7 +474,8 @@ function drittesFutterErgaenzen(){
   if(!data.kuehe2) data.kuehe2=kuehe2Laden();
   if(!globalCfg.kuehe2Name) globalCfg.kuehe2Name=defaultGlobal.kuehe2Name;
   // Eigene Ration der Restmischung: beim ersten Start mit dieser Fassung einmalig die bisher benutzte Ration kopieren (Fritz 02.12.)
-  if(typeof restRationSicher==="function" && restRationSicher()) save();
+  // Testversion als Spiegel: Kopie nur im Speicher (zum Anzeigen), nicht speichern – sonst blinkt die Leiste rot, obwohl niemand etwas geändert hat
+  if(typeof restRationSicher==="function" && restRationSicher() && !(typeof fmNurAnsehen==="function" && fmNurAnsehen())) save();
   if(typeof restNameUmstellen==="function") restNameUmstellen();
   ["kuehe","kuehe2","faersen","bullen","trocken","kaelber","restRation"].forEach(c=>{
     if(data[c] && Array.isArray(data[c].items) && !data[c].items.some(i=>i.type==="wasser"))
@@ -1112,7 +1113,8 @@ function restNameAendern(el){
 // Name „Restmischung Bullen“ (alter Standard, nie umbenannt) heißt bei Betrieben mit Fressmenge ab jetzt „Restmischung“ (Wunsch Fritz 02.12.).
 // Einmalig (Merker restNameGeprueft) – ein später bewusst vergebener Name bleibt.
 function restNameUmstellen(){
-  if(globalCfg.restNameGeprueft || typeof fmAn!=="function" || !fmAn()) return;
+  // Testversion als Spiegel: zeigt den Namen genau wie die echte App (umgestellt wird nur dort bzw. in der eigenen Kopie)
+  if(globalCfg.restNameGeprueft || typeof fmAn!=="function" || !fmAn() || fmNurAnsehen()) return;
   if(globalCfg.restbullenName==="Restmischung Bullen") globalCfg.restbullenName="Restmischung";
   globalCfg.restNameGeprueft=true;
   saveGlobal();
