@@ -167,8 +167,9 @@ async function main() {
 
     await pruefe("Futtermittel-Zeile antippen → Preis und TS ändern (Nährstoffe je kg passen sich der TS an)", async () => {
       page.removeAllListeners("dialog");
-      const antworten = ["48", "33"];
-      page.on("dialog", d => { meldungen.push(d.message()); d.accept(d.type() === "prompt" ? antworten.shift() : undefined); });
+      // seit 8c26246 zuerst „Name“ (unverändert), seit 03.12. danach NEL/XP/nXP (vorbelegt bestätigen)
+      const antworten = ["Maissilage neu", "48", "33"];
+      page.on("dialog", d => { meldungen.push(d.message()); d.accept(d.type() === "prompt" ? (antworten.length ? antworten.shift() : d.defaultValue()) : undefined); });
       await page.click('#fm-rationen tr[data-futter="Maissilage neu"]');
       const m = await page.evaluate(() => { const l = fmCfg.komponenten["Maissilage neu"]; return l[l.length - 1]; });
       assert.strictEqual(m.preis, 48); assert.strictEqual(m.ts, 33); nah(m.nel, 70 / 30 * 33 / 35, 1e-9, "NEL je kg nach TS");

@@ -5367,6 +5367,7 @@ const FM_WERTE=[
   ["ausreisserQuote","Ausreißer: Restquote ±",2.5,0.5,20,"%-Punkte"],
   ["ausreisserTm","Ausreißer: Fressmenge ±",1.5,0.2,10,"kg TM"],
   ["neuRechnenTage","Wartezeit „Ration neu rechnen“",14,1,90,"Tage"],
+  ["kleineAenderung","Wartezeit startet nicht neu bei Änderung unter",5,0,50,"% der TM"],
   ["ansatzAbw","Abweichung vom Ansatz",1,0.1,10,"kg TM"],
   ["ohneAnstiegTage","Tage ohne Anstieg",10,1,60,"Tage"],
   ["mlpAbstand","Abstand MLP-Milch zu Milch aus Energie",1,0.1,10,"kg"],
@@ -5384,6 +5385,9 @@ const FM_WERTE=[
   ["lernfrageMinAbw","nicht unter",3,0,50,"% Abweichung"],
   ["erhaltungNel","Erhaltungsbedarf Kuh",37.3,20,60,"MJ NEL"],
   ["erhaltungKg","bei Lebendgewicht",650,300,1000,"kg"],
+  // Obergrenzen (Freigabe Fritz 03.12.): nur Meldung, der Vorschlag bleibt unverändert
+  ["tmMaxLg","Fressmenge höchstens (vom Lebendgewicht)",3.8,1,6,"%"],
+  ["zuschlagMax","Rest-Zuschlag höchstens",15,1,50,"%"],
   ["fett1","Fett ohne MLP – Gruppe 1",4.53,2,7,"%"],
   ["eiweiss1","Eiweiß ohne MLP – Gruppe 1",3.51,2,5,"%"],
   ["fett2","Fett ohne MLP – Gruppe 2",5.13,2,7,"%"],
@@ -5632,11 +5636,11 @@ function fmStandard(){
 function fmErweitertUmklappen(){ fmErweitertZu=!fmErweitertZu; fmBauen(); }
 // „Erweitert“ in Gruppen zum Auf- und Zuklappen (Wunsch Fritz 17.11.2026); immer nur eine Gruppe offen
 const FM_ERW_GRUPPEN=[
-  ["Reste und Mischen", ["restZuschlag","restZielVon","restZielBis","restSchritt","leerTage"]],
+  ["Reste und Mischen", ["restZuschlag","zuschlagMax","restZielVon","restZielBis","restSchritt","leerTage"]],
   ["Waage und Futterwagen", ["waageToleranz","wagenRest"]],
   ["Bewertung und Ausreißer", ["bewertungTage","bewertungMin","ausreisserQuote","ausreisserTm","wochenendTm","fruehTm","fruehTage"]],
   ["Wetter (Regen, Hitze, Standort)", ["regenMm","regenPhaseTage","regenLernTage","hitzeMax","lernTage","lernZeitraum","wetterLat","wetterLon"]],
-  ["Ration und Milch", ["neuRechnenTage","ansatzAbw","ohneAnstiegTage","mlpAbstand","erhaltungNel","erhaltungKg","fett1","eiweiss1","fett2","eiweiss2","erhaltungNxp","nxpJeKgMilch"]],
+  ["Ration und Milch", ["neuRechnenTage","kleineAenderung","ansatzAbw","ohneAnstiegTage","mlpAbstand","erhaltungNel","erhaltungKg","tmMaxLg","fett1","eiweiss1","fett2","eiweiss2","erhaltungNxp","nxpJeKgMilch"]],
   ["Richtwerte Ration", ["rwTsMin","rwTsMax","rwRnbMin","rwRnbMax","rwCaMin","rwCaMax","rwPMin","rwPMax","rwXpMin","rwXpMax"]],
   ["MLP-Check", ["mlpFrischAnteil","harnstoffMin","harnstoffMax"]],
   ["Gruppen ohne Reste (Lernfragen)", ["lernfrageTage","lernfrageNeinTage","lernfrageMinAbw"]]
@@ -6097,12 +6101,36 @@ function fmNeuRechnen(g, reihe){
   }
   return aus;
 }
+// Obergrenzen (Freigabe Fritz 03.12.): gefressen je Kuh (Ø der letzten Bewertungstage, kg TM) über „Fressmenge höchstens“ % vom
+// Gewicht, Rest-Zuschlag über „Rest-Zuschlag höchstens“. Nur Meldung – Vorschlag und Mengen bleiben unverändert.
+function fmGefressenTm(reihe){
+  const ok=reihe.filter(t=>t.jeTierTm!=null && !t.ausreisser && !t.ausgelassen).slice(-fmWert("bewertungTage"));
+  return ok.length ? ok.reduce((s,t)=>s+t.jeTierTm,0)/ok.length : null;
+}
+function fmGrenzen(g, reihe, zuschlagNeu){
+  const lg=fmWert("erhaltungKg"), p=fmWert("tmMaxLg"), max=lg*p/100, tm=fmGefressenTm(reihe), zMax=fmWert("zuschlagMax");
+  const z=fmZuschlag(g);
+  return { tm, lg, p, max, tmHoch: tm!==null && tm>max, zuschlag:z, zMax, zuschlagHoch: z>zMax || (typeof zuschlagNeu==="number" && zuschlagNeu>zMax) };
+}
+function fmGrenzMeldungen(g, reihe){
+  const gr=fmGrenzen(g, reihe), aus=[], erl=fmCfg.erledigt||{}, monat=fmIso(new Date()).slice(0,7);
+  const neu=(art,text)=>{ const s=g.id+"|"+monat+"|"+art; if(!erl[s]) aus.push({ schluessel:s, text }); };
+  if(gr.tmHoch) neu("tmhoch", `⚠ Fressmenge hoch: ${fmZahl(gr.tm.toFixed(1))} kg TM je Kuh (über ${fmZahl(gr.p)} % von ${fmZahl(gr.lg)} kg = ${fmZahl(gr.max.toFixed(1))} kg TM)`);
+  if(gr.zuschlag>gr.zMax) neu("zuschlaghoch", `⚠ Rest-Zuschlag über ${fmZahl(gr.zMax)} % (jetzt ${fmZahl(gr.zuschlag)} %) – erst Ration prüfen`);
+  return aus;
+}
+// Zusatz nur, wenn der Vorschlag MEHR Futter will (weniger hilft ja gegen die Grenze)
+function fmGrenzZusatz(g, reihe, zuschlagNeu, art){
+  if(art!=="mehr") return "";
+  const gr=fmGrenzen(g, reihe, zuschlagNeu);
+  return (gr.tmHoch || gr.zuschlagHoch) ? " – erst Ration prüfen" : "";
+}
 // Alle offenen Meldungen einer Kuhgruppe (jede mit „erledigt“)
 function fmMeldungen(g, reihe){
   const f=fmFruehwarnung(g, reihe);
   const mo=fmMontag(g, reihe), moSchl=g.id+"|"+fmIso(new Date()).slice(0,7)+"|montag";
   const montag = mo && !(fmCfg.erledigt||{})[moSchl] ? [{ schluessel:moSchl, text:`📅 Montags fressen die Kühe ${fmZahl(Math.abs(mo.diff).toFixed(1))} ${mo.einheit} je Tier ${mo.diff<0?"weniger":"mehr"} – Montage zählen für die Empfehlung nicht` }] : [];
-  return [...(f ? [f] : []), ...fmMlpCheck(g), ...fmNeuRechnen(g, reihe), ...montag];
+  return [...(f ? [f] : []), ...fmMlpCheck(g), ...fmNeuRechnen(g, reihe), ...fmGrenzMeldungen(g, reihe), ...montag];
 }
 // Kennzahlen + Markierungen (Ausreißer, Regen/Hitze in der Lernphase)
 function fmReiheBewerten(reihe){
@@ -6412,8 +6440,9 @@ function fmAuswertungHtml(){
     const reihe=fmReihe(g), b=fmBewertung(g, reihe);
     const farbe = b.art==="ok" ? "#2e7d32" : b.art==="warten" ? "#666" : "#d97a00";
     const ts=fmTsVon(g.karte);
+    const zNeu=Math.max(0, fmZuschlag(g)+(b.art==="mehr"?1:-1)*fmWert("restSchritt"));
     const ziel = (b.art==="mehr"||b.art==="weniger") && b.proKuh>0
-      ? ` → Rest-Zuschlag ${fmZahl(Math.max(0, fmZuschlag(g)+(b.art==="mehr"?1:-1)*fmWert("restSchritt")))} %` : "";
+      ? ` → Rest-Zuschlag ${fmZahl(zNeu)} %${fmGrenzZusatz(g, reihe, zNeu, b.art)}` : "";
     return `
     <div class="history-box fm-auswertung" data-gruppe="${g.id}" style="margin-top:8px">
       <div onclick="fmGruppeOeffnen('${g.id}')" style="cursor:pointer;display:flex;justify-content:space-between;align-items:center;gap:8px">
@@ -6454,11 +6483,25 @@ function fmAuswertungHtml(){
   ${istTestversion ? `<div style="text-align:right;margin-bottom:6px"><button onclick="fmDemoUmschalten()" style="font-size:13px">${fmDemo?"Beispieldaten ausblenden":"Beispieldaten anzeigen"}</button></div>` : ""}
   ${fmDemo ? `<div style="background:#fff3cd;padding:6px 10px;border-radius:8px;margin-bottom:6px;font-size:13px">Beispieldaten (30 Tage) – nicht deine echten Werte.</div>` : ""}
   ${wetter}
+  ${fmOhneWerteHtml()}
   ${fmWechselHtml()}
   ${fmKorrekturZeilen()}
   ${fmOhneHtml()}
   ${zeilen || `<div class="history-box" style="color:#666">Noch keine Kuhgruppe „mit Restauswertung“ – unten unter „Einrichtung“ anlegen.</div>`}
   ${offen ? `<div class="history-box" style="margin-top:8px;color:#b36b00;font-weight:bold" onclick="fmEinrichtungZu=false;fmBauen()">${offen===1?"1 Stall ist":offen+" Ställe sind"} noch keiner Futtergruppe zugeordnet</div>` : ""}`;
+}
+// Futter ohne Nährwerte in einer eingeschalteten Ration – deutlich oben im Reiter (Freigabe Fritz 03.12.). Wasser/Salz wie bisher
+// ausgenommen (fmNaehrstoffe). Namen nur für die Anzeige ohne Leerzeichen am Ende; die Suche der Werte bleibt unverändert.
+function fmOhneWerteHtml(){
+  const zeilen=FM_RATIONSKARTEN.filter(k=>data[k] && kategorieAn(k)).map(k=>{
+    const r=fmRationVon(k); if(!r || !r.fehlt.length) return "";
+    const namen=[...new Set(r.fehlt.map(n=>String(n).trim()))];
+    return `<div data-karte="${k}">${fmEsc(String(globalCfg[k+"Name"]||k).trim())}: <b>${namen.map(fmEsc).join(", ")}</b></div>`;
+  }).filter(Boolean);
+  if(!zeilen.length) return "";
+  return `<div class="history-box" id="fm-ohne-werte" style="background:#fff3cd;border:1px solid #e0c060;margin-bottom:8px;font-size:14px">
+    <b>⚠ Ohne Nährwerte</b>${zeilen.join("")}
+    <div style="font-size:13px;color:#555;margin-top:4px">Unter „Futtermittel“ das passende Futter antippen und genauso nennen oder neues PDF hochladen.</div></div>`;
 }
 // „Übernehmen“: Fressmenge je Kuh der Ration um den Schritt ändern (alle Futter gleichmäßig). Nur in der normalen App.
 function fmUebernehmen(id, art){
@@ -6520,7 +6563,8 @@ function fmVorschlagRest(g, k){
 }
 function fmVorschlagRestHtml(g, k, name){
   const v=fmVorschlagRest(g, k); if(!v) return "";
-  return `<div class="fm-vorschlag" style="${FM_VORSCHLAG_STIL}">💡 ${name?fmEsc(name)+": ":""}${v.grund} → Rest-Zuschlag ${fmZahl(v.vorher)} % → ${fmZahl(v.neu)} %: <b>${fmZahl(v.tiere)} Tiere</b> <button onclick="fmVorschlagRestUebernehmen('${g.id}','${k}')" style="font-size:13px">übernehmen</button></div>`;
+  const zusatz=fmGrenzZusatz(g, fmReihe(g), v.neu, v.art);
+  return `<div class="fm-vorschlag" style="${FM_VORSCHLAG_STIL}">💡 ${name?fmEsc(name)+": ":""}${v.grund} → Rest-Zuschlag ${fmZahl(v.vorher)} % → ${fmZahl(v.neu)} %: <b>${fmZahl(v.tiere)} Tiere</b>${zusatz ? `<span class="fm-grenze" style="color:#b00020">${zusatz}</span>` : ""} <button onclick="fmVorschlagRestUebernehmen('${g.id}','${k}')" style="font-size:13px">übernehmen</button></div>`;
 }
 function fmVorschlagRestUebernehmen(gid, k){
   const g=fmGruppen().find(x=>x.id===gid), v=fmVorschlagRest(g, k); if(!v) return;
@@ -6953,12 +6997,53 @@ function fmRationVon(karte, alt){
 }
 // TS der Mischung nur, wenn für alle Futter Werte da sind (sonst wäre sie falsch)
 function fmTsVon(karte, alt){ const r=fmRationVon(karte, alt); return r && !r.fehlt.length && r.total.fm>0 ? r.total.tm/r.total.fm : null; }
-// Seit wann gilt die Ration? (für „Ration neu rechnen“ nach der Wartezeit) – merkt sich jede Änderung der Mengen
+// Seit wann gilt die Ration? (für „Ration neu rechnen“ nach der Wartezeit). Freigabe Fritz 03.12.: die Uhr startet nur neu, wenn sich
+// die Ration seit dem letzten Neustart („basis“) um mindestens „kleine Änderung“ (Standard 5 % der TM) geändert hat – kleine Schritte
+// eines stufenweisen Wechsels zählen zusammen. Heutiger Regen-Zuschlag/Hitze-Abzug zählt nicht (normale Menge x.vorher), Umbenennen
+// einer Zeile ohne Mengenänderung auch nicht. Alte Einträge ohne „basis“: aktuelle Ration wird Basis, das Datum bleibt.
+function fmRationMengen(k){
+  const items=(data[k]||{items:[]}).items, t=fmCfg.tagesZuschlag;
+  const zl = t && t.datum===fmIso(new Date()) ? (t.karten||{})[k] : null;
+  return items.map(i=>{
+    let kg=num(i.kg)||0;
+    const x=zl && zl.find(x=>fmZuschlagZeile(items,x)===i);
+    if(x && Math.abs(kg-x.nachher)<1e-9) kg=x.vorher;
+    return { typ:i.type||"futter", name:i.type ? null : i.name, kg };
+  }).filter(z=>z.kg>0);
+}
+// TS-Anteil einer Zeile (Wasser 0, Salz ≈ 1); null = unbekannt
+function fmRationTs(z){
+  if(z.typ==="wasser") return 0;
+  const k=fmKomponente(z);
+  if(k && k.ts>0) return k.ts/100;
+  return fmSalz(z) ? 1 : null;
+}
+// Änderung von „basis“ zu „neu“ als Anteil der TM der Basis (fehlt eine TS: Anteil an kg FM). Gibt auch die Basis mit den neuen
+// Namen umbenannter Zeilen zurück (gleiche Menge, anderer Name = umbenannt).
+function fmRationAenderung(basis, neu){
+  const schl=z=>z.typ==="futter" ? String(z.name||"").trim() : z.typ;
+  const kopie=basis.map(z=>({ ...z })), alt=kopie.slice(), rest=neu.slice(), paare=[];
+  neu.forEach(n=>{ const i=alt.findIndex(a=>schl(a)===schl(n)); if(i>=0){ paare.push([alt[i],n]); alt.splice(i,1); rest.splice(rest.indexOf(n),1); } });
+  rest.slice().forEach(n=>{ if(n.typ!=="futter") return; const i=alt.findIndex(a=>a.typ==="futter" && Math.abs(a.kg-n.kg)<1e-9); if(i>=0){ paare.push([alt[i],n]); alt.splice(i,1); rest.splice(rest.indexOf(n),1); } });
+  const posten=[...paare.map(([a,n])=>{ const t=fmRationTs(n); return [Math.abs(n.kg-a.kg), t!==null ? t : fmRationTs(a)]; }), ...alt.map(a=>[a.kg, fmRationTs(a)]), ...rest.map(n=>[n.kg, fmRationTs(n)])];
+  const basisTs=kopie.map(z=>[z.kg, fmRationTs(z)]);
+  const mitTs=[...posten, ...basisTs].every(([,t])=>t!==null);
+  const summe=l=>l.reduce((s,[kg,t])=>s+kg*(mitTs ? t : 1),0);
+  const b=summe(basisTs), d=summe(posten);
+  paare.forEach(([a,n])=>{ if(a.typ==="futter") a.name=n.name; });
+  return { anteil: b>0 ? d/b : (d>0 ? 1 : 0), basis:kopie };
+}
 function fmRationStandPruefen(){
-  const st=fmCfg.rationStand=fmCfg.rationStand||{}; let neu=false;
+  const st=fmCfg.rationStand=fmCfg.rationStand||{}, heute=fmIso(new Date()); let neu=false;
   FM_RATIONSKARTEN.forEach(k=>{
-    const sig=JSON.stringify((data[k]||{items:[]}).items.filter(i=>i.kg>0).map(i=>[i.type||i.name, i.kg]));
-    if(!st[k] || st[k].sig!==sig){ st[k]={ sig, datum:fmIso(new Date()) }; neu=true; }
+    const m=fmRationMengen(k), sig=JSON.stringify(m.map(z=>[z.typ==="futter" ? z.name : z.typ, z.kg])), alt=st[k];
+    if(!alt){ st[k]={ sig, datum:heute, basis:m }; neu=true; return; }
+    if(!Array.isArray(alt.basis)){ alt.basis=m; alt.sig=sig; neu=true; return; }
+    if(alt.sig===sig) return;
+    const a=fmRationAenderung(alt.basis, m);
+    if(a.anteil*100>=fmWert("kleineAenderung")-1e-9) st[k]={ sig, datum:heute, basis:m };
+    else { alt.sig=sig; alt.basis=a.basis; }
+    neu=true;
   });
   if(neu) fmCfgMerken();
 }
@@ -6989,17 +7074,34 @@ function fmFutterAendern(schl){
   }
   const l=(fmCfg.komponenten||{})[schl], alt=l && l[l.length-1];
   const name = schl==="agf" ? globalCfg.agfName : schl==="mlf" ? globalCfg.mlfName : schl;
-  const preis=prompt(`${name}: Preis in € je t`, alt && typeof alt.preis==="number" ? fmZahl(alt.preis) : "");
-  if(preis===null) return;
-  const ts=prompt(`${name}: Trockensubstanz in %`, alt && alt.ts ? fmZahl(Math.round(alt.ts*10)/10) : "");
-  if(ts===null) return;
-  const p=parseFloat(String(preis).replace(",",".")), t=parseFloat(String(ts).replace(",","."));
-  if(isNaN(p) || p<0 || p>5000 || isNaN(t) || t<=0 || t>100){ alert("Bitte Preis (0–5000 €/t) und TS (1–100 %) eingeben."); return; }
-  // nur umbenannt, Preis/TS unverändert bestätigt: keinen neuen Eintrag „von Hand“ anlegen (Werte bleiben wie aus dem PDF)
-  if(umbenannt && alt && p===alt.preis && t===Math.round(alt.ts*10)/10) return;
+  // Fragen nacheinander, vorbelegt mit den jetzigen Werten; Abbrechen = nichts ändern. Unverändert bestätigt = genauer alter Wert.
+  // NEL/XP/nXP je kg FM dazu (Freigabe Fritz 03.12., z. B. Kraftfutter-Wechsel ohne neues PDF) – auch bei AGF/MLF.
+  const fragen=[
+    ["preis", `${name}: Preis in € je t`, alt && typeof alt.preis==="number" ? alt.preis : null, 0, 5000, x=>fmZahl(x), "Preis (0–5000 €/t)"],
+    ["ts", `${name}: Trockensubstanz in %`, alt && alt.ts ? alt.ts : null, 1, 100, x=>fmZahl(Math.round(x*10)/10), "TS (1–100 %)"],
+    ["nel", `${name}: Energie in MJ NEL je kg Frischmasse`, alt && typeof alt.nel==="number" ? alt.nel : null, 0, 10, x=>fmZahl(Math.round(x*100)/100), "NEL (0–10 MJ je kg FM)"],
+    ["rp", `${name}: Rohprotein (XP) in g je kg Frischmasse`, alt && typeof alt.rp==="number" ? alt.rp : null, 0, 600, x=>fmZahl(Math.round(x*10)/10), "XP (0–600 g je kg FM)"],
+    ["nxp", `${name}: nXP in g je kg Frischmasse`, alt && typeof alt.nxp==="number" ? alt.nxp : null, 0, 400, x=>fmZahl(Math.round(x*10)/10), "nXP (0–400 g je kg FM)"]
+  ];
+  const w={}, geaendert={};
+  for(const [k, frage, jetzt, min, max, zeigen, text] of fragen){
+    const vor = jetzt!==null ? zeigen(jetzt) : "";
+    let a=prompt(frage, vor);
+    if(a===null) return;
+    if(a===undefined) a=vor;
+    a=String(a).trim();
+    if(jetzt!==null && a===vor){ w[k]=jetzt; geaendert[k]=false; continue; }
+    const v=parseFloat(a.replace(",","."));
+    if(isNaN(v) || v<min || v>max || (k==="ts" && v<=0)){ alert(`Bitte ${text} eingeben.`); return; }
+    w[k]=v; geaendert[k]=true;
+  }
+  const p=w.preis, t=w.ts;
+  // nichts geändert (auch nach dem Umbenennen): keinen neuen Eintrag „von Hand“ anlegen (Werte bleiben wie aus dem PDF)
+  if(alt && !Object.values(geaendert).some(Boolean)) return;
   const neu={ ...(alt||{ nel:0, rp:0, nxp:0, rnb:0, ca:0, p:0, geschaetzt:true }), ab:fmIso(new Date()), preis:p, quelle:"von Hand" };
-  // TS geändert: Nährstoffe je kg FM mitziehen (gleicher Gehalt in der Trockenmasse)
+  // TS geändert: Nährstoffe je kg FM mitziehen (gleicher Gehalt in der Trockenmasse) – außer den hier neu eingegebenen
   if(alt && alt.ts>0 && t!==alt.ts) ["nel","rp","nxp","rnb","ca","p"].forEach(k=>{ neu[k]=alt[k]*t/alt.ts; });
+  ["nel","rp","nxp"].forEach(k=>{ if(geaendert[k] || !alt) neu[k]=w[k]; });
   neu.ts=t;
   ((fmCfg.komponenten=fmCfg.komponenten||{})[schl]=fmCfg.komponenten[schl]||[]).push(neu);
   fmSpeichern();
