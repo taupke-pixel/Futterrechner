@@ -6493,13 +6493,22 @@ function fmAuswertungHtml(){
 // Futter ohne Nährwerte in einer eingeschalteten Ration – deutlich oben im Reiter (Freigabe Fritz 03.12.). Wasser/Salz wie bisher
 // ausgenommen (fmNaehrstoffe). Namen nur für die Anzeige ohne Leerzeichen am Ende; die Suche der Werte bleibt unverändert.
 function fmOhneWerteHtml(){
+  const gefragt=new Set();
+  const frage=n=>{
+    if(gefragt.has(n)) return ""; const f=fmZuordnungVorschlag(n); if(!f) return ""; gefragt.add(n);
+    const d=`data-zeile="${fmEsc(n)}" data-futter="${fmEsc(f)}"`;
+    return `<div class="fm-zuordnung-frage" ${d} style="margin:3px 0 3px 10px">„${fmEsc(String(n).trim())}“ = „${fmEsc(f)}“?
+      <button ${d} onclick="fmZuordnungAntwort(this,true)" style="padding:2px 12px">Ja</button>
+      <button ${d} onclick="fmZuordnungAntwort(this,false)" style="padding:2px 12px">Nein</button></div>`;
+  };
   const zeilen=FM_RATIONSKARTEN.filter(k=>data[k] && kategorieAn(k)).map(k=>{
     const r=fmRationVon(k); if(!r) return "";
     // „Futter von Hand“ ohne NEL (ohneNel) zählt hier auch als ohne Nährwerte – nur Anzeige, gerechnet wird wie bisher
     const ohneNel=r.komplett.filter(z=>{ const x=fmKomponente(z); return x && x.ohneNel; }).map(z=>z.name);
     if(!r.fehlt.length && !ohneNel.length) return "";
     const namen=[...new Set([...r.fehlt, ...ohneNel].map(n=>String(n).trim()))];
-    return `<div data-karte="${k}">${fmEsc(String(globalCfg[k+"Name"]||k).trim())}: <b>${namen.map(fmEsc).join(", ")}</b></div>`;
+    return `<div data-karte="${k}">${fmEsc(String(globalCfg[k+"Name"]||k).trim())}: <b>${namen.map(fmEsc).join(", ")}</b></div>`
+      + [...new Set(r.fehlt)].map(frage).join("");
   }).filter(Boolean);
   if(!zeilen.length) return "";
   return `<div class="history-box" id="fm-ohne-werte" style="background:#fff3cd;border:1px solid #e0c060;margin-bottom:8px;font-size:14px">
@@ -7151,15 +7160,33 @@ function fmHandSchluessel(name){
 }
 // Ähnliches vorhandenes Futter (Zusatzwunsch 03.12.): Groß/Klein, Leerzeichen, „-“ und „/“ egal, oder ein Name ist der Anfang
 // des anderen („Gras 05-25“ ↔ „Gras 05-25/Dairy“). Nur wenn es den Namen nicht genau gibt; bei mehreren der erste Treffer.
+function fmNamenAehnlich(a, b){
+  const norm=s=>String(s||"").toLowerCase().replace(/[\s\-\/]+/g,"");
+  const n=norm(a), m=norm(b);
+  return n.length>=3 && m.length>=3 && (m===n || m.startsWith(n) || n.startsWith(m));
+}
 function fmHandAehnlich(schl){
   const komp=fmCfg.komponenten||{};
   if(komp[schl]) return null;
-  const norm=s=>String(s||"").toLowerCase().replace(/[\s\-\/]+/g,"");
-  const n=norm(schl); if(n.length<3) return null;
-  return Object.keys(komp).filter(k=>k!=="wasser").find(k=>{
-    const m=norm(k==="agf" ? globalCfg.agfName : k==="mlf" ? globalCfg.mlfName : k);
-    return m.length>=3 && (m===n || m.startsWith(n) || n.startsWith(m));
-  }) || null;
+  return Object.keys(komp).filter(k=>k!=="wasser").find(k=>fmNamenAehnlich(schl, k==="agf" ? globalCfg.agfName : k==="mlf" ? globalCfg.mlfName : k)) || null;
+}
+// Zeile einer Mischung ohne Futtermittel (Freigabe Fritz 03.12.): gibt es GENAU EIN ähnliches Futter (Regel wie oben), fragt der
+// Kasten „Ohne Nährwerte“ nach. Ja → fmCfg.tsZuordnung (bestehende Zuordnung, wie unter „Was die App gelernt hat“);
+// Nein → fmCfg.tsZuordnungNein[Zeile]=Futter, dann wird nicht mehr gefragt. Ohne Antwort wird nichts verbunden.
+function fmZuordnungVorschlag(zeile){
+  const komp=fmCfg.komponenten||{};
+  if(komp[zeile] || (komp[(fmCfg.tsZuordnung||{})[zeile]])) return null;
+  const t=Object.keys(komp).filter(k=>!["agf","mlf","wasser"].includes(k) && fmNamenAehnlich(zeile, k));
+  if(t.length!==1 || (fmCfg.tsZuordnungNein||{})[zeile]===t[0]) return null;
+  return t[0];
+}
+function fmZuordnungAntwort(knopf, ja){
+  const zeile=knopf.dataset.zeile, futter=knopf.dataset.futter;
+  if(ja){
+    (fmCfg.tsZuordnung=fmCfg.tsZuordnung||{})[zeile]=futter;
+    if(fmCfg.tsZuordnungNein) delete fmCfg.tsZuordnungNein[zeile];
+  } else (fmCfg.tsZuordnungNein=fmCfg.tsZuordnungNein||{})[zeile]=futter;
+  fmSpeichern();
 }
 function fmFutterHandWerte(){
   const w={}; FM_HAND_FELDER.forEach(([k])=>{ const e=document.getElementById("fm-hand-"+k); w[k]=fmHandZahl(e ? e.value : ""); });
