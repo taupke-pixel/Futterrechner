@@ -126,7 +126,7 @@ async function main() {
           ist: ["tmMaxLg", "zuschlagMax", "kleineAenderung"].map(fmIstWertTeil.bind(null)).length };
         ["tmMaxLg", "zuschlagMax", "kleineAenderung"].forEach(k => delete fmCfg.werte[k]); fmSpeichern(); return x; });
       assert.deepStrictEqual(r.t, ["3.5", "12", "4"]);
-      assert.deepStrictEqual(r.g, ["Ration und Milch", "Reste und Mischen", "Ration und Milch"]);
+      assert.deepStrictEqual(r.g, ["Ration und Milch", "Reste und Mischen", "Für Berater"]);   // „Für Berater“ seit 04.12.
       assert(await page.evaluate(() => ["w_tmMaxLg", "w_zuschlagMax", "w_kleineAenderung"].every(fmIstWertTeil)));
     });
 

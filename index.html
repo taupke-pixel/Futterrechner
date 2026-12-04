@@ -5412,7 +5412,8 @@ const FM_WERTE=[
 ];
 // Paare „mindestens“/„höchstens“ der Richtwerte: mindestens muss kleiner sein als höchstens
 const FM_RW_PAARE=[["rwTsMin","rwTsMax","TS"],["rwRnbMin","rwRnbMax","RNB"],["rwCaMin","rwCaMax","Calcium"],["rwPMin","rwPMax","Phosphor"],["rwXpMin","rwXpMax","Rohprotein"]];
-const FM_SCHALTER=[["tierzahlHM","Tierzahl aus Herdenmanager"],["regen","Regenzuschlag automatisch"],["hitze","Hitzeabzug automatisch"],["rationsvergleich","Rationsvergleich"]];
+// „Regen/Hitze“: es wird nur ein Vorschlag gezeigt, geändert wird erst nach „übernehmen“ (Namen seit 04.12., Schlüssel unverändert)
+const FM_SCHALTER=[["tierzahlHM","Tierzahl aus Herdenmanager"],["regen","Regen-Vorschlag zeigen"],["hitze","Hitze-Vorschlag zeigen"],["rationsvergleich","Rationsvergleich"]];
 // Neue Betriebe starten mit AUS; die Testversion (nur Fritz' Betrieb) einmalig AN
 let fmCfg=(()=>{ let c=null; try{ c=JSON.parse(localStorage.getItem("fressmenge")||"null"); }catch(e){}
   return (c && typeof c==="object") ? c : { an:istTestversion, tierzahlHM:true, regen:true, hitze:true, rationsvergleich:true, werte:{} }; })();
@@ -5671,16 +5672,18 @@ function fmStandard(){
   fmCfg.werte={}; fmSpeichern();
 }
 function fmErweitertUmklappen(){ fmErweitertZu=!fmErweitertZu; fmBauen(); }
-// „Erweitert“ in Gruppen zum Auf- und Zuklappen (Wunsch Fritz 17.11.2026); immer nur eine Gruppe offen
+// „Erweitert“ in Gruppen zum Auf- und Zuklappen (Wunsch Fritz 17.11.2026); immer nur eine Gruppe offen (alle starten zu).
+// Selten gebrauchte Fachwerte stehen seit 04.12. in der letzten Gruppe „Für Berater“ (Werte und Wirkung unverändert).
 const FM_ERW_GRUPPEN=[
   ["Reste und Mischen", ["restZuschlag","zuschlagMax","restZielVon","restZielBis","restSchritt","leerTage"]],
   ["Waage und Futterwagen", ["waageToleranz","wagenRest"]],
-  ["Bewertung und Ausreißer", ["bewertungTage","bewertungMin","ausreisserQuote","wochenendTm","fruehTm","fruehTage"]],
-  ["Wetter (Regen, Hitze, Standort)", ["regenMm","regenLernTage","hitzeMax","lernTage","lernZeitraum","wetterLat","wetterLon"]],
-  ["Ration und Milch", ["neuRechnenTage","kleineAenderung","ansatzAbw","ohneAnstiegTage","mlpAbstand","erhaltungNel","erhaltungKg","tmMaxLg","fett1","eiweiss1","fett2","eiweiss2","erhaltungNxp","nxpJeKgMilch"]],
+  ["Bewertung und Ausreißer", ["bewertungTage","bewertungMin","ausreisserQuote"]],
+  ["Wetter (Regen, Hitze, Standort)", ["regenMm","hitzeMax","wetterLat","wetterLon"]],
+  ["Ration und Milch", ["neuRechnenTage","tmMaxLg","fett1","eiweiss1","fett2","eiweiss2"]],
   ["Richtwerte Ration", ["rwTsMin","rwTsMax","rwRnbMin","rwRnbMax","rwCaMin","rwCaMax","rwPMin","rwPMax","rwXpMin","rwXpMax"]],
-  ["MLP-Check", ["mlpFrischAnteil","harnstoffMin","harnstoffMax"]],
-  ["Gruppen ohne Reste (Lernfragen)", ["lernfrageTage","lernfrageNeinTage","lernfrageMinAbw"]]
+  ["MLP-Check", ["harnstoffMin","harnstoffMax"]],
+  ["Für Berater", ["kleineAenderung","ansatzAbw","ohneAnstiegTage","mlpAbstand","erhaltungNel","erhaltungKg","erhaltungNxp","nxpJeKgMilch",
+    "lernTage","lernZeitraum","regenLernTage","mlpFrischAnteil","fruehTm","fruehTage","wochenendTm","lernfrageTage","lernfrageNeinTage","lernfrageMinAbw"]]
 ];
 let fmErwOffen=null;
 function fmErwGruppeVon(k){ const g=FM_ERW_GRUPPEN.find(([,ks])=>ks.includes(k)); return g ? g[0] : (FM_WERTE.some(w=>w[0]===k) ? "Weitere" : null); }
@@ -5696,9 +5699,49 @@ function fmErweitertGruppenHtml(){
         <div style="flex:1">${t}<div style="font-size:12px;color:${a?"#b36b00":"#888"}">Standard ${fmZahl(std)} ${e}${a?" · geändert":""}</div></div>
         <div style="white-space:nowrap"><input type="text" inputmode="decimal" id="fm-${k}" value="${fmZahl(fmWert(k))}" style="width:60px" onchange="fmWertSetzen('${k}',this)"> <span style="font-size:13px">${e.length>8?"":e}</span></div></div>`; };
   const teil=(name, inhalt)=>`<div class="fm-erw-inhalt" style="display:${fmErwOffen===name?"block":"none"};padding:0 0 6px 14px">${inhalt}</div>`;
-  return gruppen.map(([name, ks])=>{ const n=ks.filter(anders).length; return kopf(name, n ? n+" geändert" : ks.length+" Werte", n>0) + teil(name, ks.map(zeile).join("")); }).join("")
+  const inhalt=(name, ks)=>{
+    if(name==="Für Berater") return `<div style="font-size:12px;color:#666;padding:6px 0">Fachwerte für die Rechnung und das Lernen – normalerweise nicht ändern.</div>` + ks.map(zeile).join("");
+    if(!/^Wetter/.test(name)) return ks.map(zeile).join("");
+    // Standort: Ort oder PLZ suchen (Open-Meteo, wie das Wetter) – füllt Breite/Länge; die Gradfelder bleiben darunter („genau“)
+    const grad=["wetterLat","wetterLon"];
+    return ks.filter(k=>!grad.includes(k)).map(zeile).join("") + fmOrtSucheHtml()
+      + `<div style="font-size:12px;color:#666;padding:6px 0 0">genau (Grad):</div>` + ks.filter(k=>grad.includes(k)).map(zeile).join("");
+  };
+  return gruppen.map(([name, ks])=>{ const n=ks.filter(anders).length; return kopf(name, n ? n+" geändert" : ks.length+" Werte", n>0) + teil(name, inhalt(name, ks)); }).join("")
     + kopf("Standard-Fressmengen (Gruppen ohne Reste)", "", false) + teil("Standard-Fressmengen (Gruppen ohne Reste)", fmStandardTabelleHtml())
     + kopf("Was die App gelernt hat", "", false) + teil("Was die App gelernt hat", fmLernstandHtml());
+}
+// Wetter-Standort über Ort oder PLZ (Wunsch Fritz 04.12.): kostenlose Ortssuche von Open-Meteo (derselbe Dienst wie das Wetter)
+let fmOrtTreffer=null, fmOrtText="", fmOrtMeldung="";
+function fmOrtSucheHtml(){
+  const ort=fmCfg.wetterOrt ? `<div style="font-size:13px;margin-top:2px">Jetzt: <b>${fmEsc(fmCfg.wetterOrt)}</b></div>` : "";
+  const liste=(fmOrtTreffer||[]).map((t,i)=>`<button class="fm-ort-treffer" style="display:block;margin:4px 0;font-size:13px;text-align:left" onclick="fmOrtWaehlen(${i})">${fmEsc(t.text)}</button>`).join("");
+  return `<div class="fm-ort" style="padding:8px 0;border-bottom:1px solid #eee">Standort Wetter: Ort oder PLZ
+    <div style="display:flex;gap:6px;margin-top:4px"><input id="fm-ort" type="text" value="${fmEsc(fmOrtText)}" style="flex:1;min-width:0" onkeydown="if(event.key==='Enter')fmOrtSuchen()">
+      <button onclick="fmOrtSuchen()" style="font-size:13px">suchen</button></div>
+    ${fmOrtMeldung ? `<div style="font-size:13px;color:#b36b00;margin-top:4px">${fmEsc(fmOrtMeldung)}</div>` : ""}${liste}${ort}</div>`;
+}
+async function fmOrtSuchen(){
+  const feld=document.getElementById("fm-ort"), text=String(feld ? feld.value : "").trim();
+  fmOrtText=text; fmOrtTreffer=null; fmOrtMeldung="";
+  if(text.length<2){ fmOrtMeldung="Bitte einen Ort oder eine Postleitzahl eingeben."; fmBauen(); return; }
+  try{
+    const r=await fetch(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(text)}&count=5&language=de&countryCode=DE`);
+    const d=await r.json();
+    const lat=FM_WERTE.find(w=>w[0]==="wetterLat"), lon=FM_WERTE.find(w=>w[0]==="wetterLon");
+    fmOrtTreffer=(d.results||[]).filter(x=>x.latitude>=lat[3] && x.latitude<=lat[4] && x.longitude>=lon[3] && x.longitude<=lon[4])
+      .map(x=>({ lat:Math.round(x.latitude*100)/100, lon:Math.round(x.longitude*100)/100,
+        text:[x.name, (x.postcodes||[])[0], x.admin3 || x.admin2, x.admin1].filter(Boolean).filter((v,i,a)=>a.indexOf(v)===i).join(", ") }));
+    if(!fmOrtTreffer.length) fmOrtMeldung="Nichts gefunden – anders schreiben oder Breite/Länge unten eintragen.";
+  }catch(e){ fmOrtMeldung="Die Suche braucht Internet."; }
+  fmBauen();
+}
+function fmOrtWaehlen(i){
+  const t=(fmOrtTreffer||[])[i]; if(!t) return;
+  const w={ ...(fmCfg.werte||{}), wetterLat:t.lat, wetterLon:t.lon };
+  FM_WERTE.filter(x=>x[0]==="wetterLat" || x[0]==="wetterLon").forEach(x=>{ if(w[x[0]]===x[2]) delete w[x[0]]; });
+  fmCfg.werte=w; fmCfg.wetterOrt=t.text; fmOrtTreffer=null; fmOrtText=""; fmOrtMeldung="";
+  fmSpeichern(); fmWetterHolen(true);
 }
 // --- Futtergruppen + Stallzahlen aus dem Herdenmanager (Paket Punkt 3) ---
 // Der Herdenmanager legt anonyme Zahlen je Stall/Bucht in SEINEM Projekt ab (test/{bid}/{schluessel}/stallzahlen).
@@ -7708,17 +7751,23 @@ function fmStandardSetzen(schl, feld){
   if(isNaN(v) || v<0 || v>30){ alert("Bitte kg TM je Tier und Tag von 0 bis 30 eingeben."); feld.value=fmZahl(fmStandardWert(schl.replace(/_fv$/,""), /_fv$/.test(schl))); return; }
   (fmCfg.standardTm=fmCfg.standardTm||{})[schl]=v; fmSpeichern();
 }
+// Fleckvieh-Spalte nur, wenn im Betrieb Fleckvieh vorkommt (Rassecodes eingetragen oder Fleckvieh-Werte geändert) oder auf Wunsch
+let fmFvZeigen=false;
+function fmMitFleckvieh(){
+  return fmFvZeigen || !!String(fmCfg.fvCodes||"").trim() || Object.keys(fmCfg.standardTm||{}).some(k=>/_fv$/.test(k));
+}
 function fmStandardTabelleHtml(){
-  const lern=fmGruppen().filter(g=>g.art!=="rest" && fmLern(g));
+  const lern=fmGruppen().filter(g=>g.art!=="rest" && fmLern(g)), fv=fmMitFleckvieh();
   return `<div style="margin-top:14px"><b>Standard-Fressmengen</b> <span style="font-size:12px;color:#666">kg TM je Tier und Tag · ${FM_STANDARD_QUELLE}</span>
-    <div style="font-size:13px;display:grid;grid-template-columns:1fr auto auto;gap:4px 8px;align-items:center;margin-top:6px">
-      <span></span><span style="color:#666">Holstein</span><span style="color:#666">Fleckvieh</span>
+    <div class="fm-standard-tabelle" style="font-size:13px;display:grid;grid-template-columns:1fr auto${fv?" auto":""};gap:4px 8px;align-items:center;margin-top:6px">
+      <span></span><span style="color:#666">Holstein</span>${fv?`<span style="color:#666">Fleckvieh</span>`:""}
       ${FM_STANDARD.map(([k,t])=>`<span>${t}</span>
         <input type="text" inputmode="decimal" value="${fmZahl(fmStandardWert(k,false))}" style="width:52px" onchange="fmStandardSetzen('${k}',this)">
-        <input type="text" inputmode="decimal" value="${fmZahl(fmStandardWert(k,true))}" style="width:52px" onchange="fmStandardSetzen('${k}_fv',this)">`).join("")}
+        ${fv?`<input type="text" inputmode="decimal" value="${fmZahl(fmStandardWert(k,true))}" style="width:52px" onchange="fmStandardSetzen('${k}_fv',this)">`:""}`).join("")}
     </div>
-    <div style="margin-top:6px;font-size:13px">Rassecodes Fleckvieh (aus dem Herdenmanager, mit Komma):
-      <input value="${fmEsc(fmCfg.fvCodes||"")}" style="width:90px" onchange="fmCfg.fvCodes=this.value.trim();fmSpeichern()"></div>
+    ${fv ? `<div style="margin-top:6px;font-size:13px">Rassecodes Fleckvieh (aus dem Herdenmanager, mit Komma):
+      <input value="${fmEsc(fmCfg.fvCodes||"")}" style="width:90px" onchange="fmCfg.fvCodes=this.value.trim();fmSpeichern()"></div>`
+      : `<div style="margin-top:6px;font-size:13px"><a href="#" class="fm-fv-zeigen" onclick="fmFvZeigen=true;fmBauen();return false">Fleckvieh zeigen</a></div>`}
     ${lern.length ? `<div style="margin-top:8px;font-size:13px"><b>Stand des Lernens</b>${lern.map(g=>`<div>${fmEsc(g.name)}: Faktor ${fmZahl(fmLern(g).faktor.toFixed(2))} (seit ${fmKurz(fmLern(g).seit)})</div>`).join("")}</div>` : ""}
   </div>`;
 }
