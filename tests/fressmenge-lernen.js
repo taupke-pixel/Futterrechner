@@ -96,7 +96,7 @@ async function main() {
       await anlegen(35, n => tagMinus(n).getDay() === 1 ? 300 : 80);
       const m = await page.evaluate(() => fmMeldungen(fmCfg.gruppen[0], fmReihe(fmCfg.gruppen[0])).map(x => x.text));
       assert(m.some(x => x.startsWith("📅 Montags fressen die Kühe") && x.includes("weniger")), m.join(" | "));
-      assert((await page.textContent('.fm-auswertung[data-gruppe="g1"] .fm-text')).includes("Rest 4,0 % · passt"), "Montage verfälschen die Empfehlung");
+      assert(/Rest (von gestern|vom \d\d\.\d\d\.:) 4,0 % · passt/.test(await page.textContent('.fm-auswertung[data-gruppe="g1"] .fm-text')), "Montage verfälschen die Empfehlung");
     });
 
     await pruefe("Keine Seitenfehler", async () => {

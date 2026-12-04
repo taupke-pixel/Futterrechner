@@ -19,6 +19,8 @@ Die normale App (https://taupke-pixel.github.io/Futterrechner/) ist **unverände
 - Kasten „Ohne Nährwerte“ zeigt Futter ohne Werte; bei genau einem ähnlichen Futter wird nachgefragt.
 - Obergrenzen für Fressmenge und Rest-Zuschlag; kleine Änderungen starten die Wartezeit nicht neu.
 - Restmischung mit eigener Ration (`data.restRation`, seit 02.12.), Karte heißt bei eingeschalteter Fressmenge „Restmischung“.
+- Rest-Vorschlag (seit 04.12.): beruht auf dem **neuesten Tag mit eingetragenem Rest** (auf 24 Std. umgerechnet), nicht auf einem Mittelwert; älter als 3 Tage → kein Vorschlag. „Vergessen“ zählt nicht mehr, sobald der Rest nachgetragen ist (Test `tests/fressmenge-vortag.js`).
+- Karte „Restmischung“ merkt sich das Zuklappen; „Für Berater“ unter Erweitert heißt jetzt „Feineinstellungen Rechnung“.
 - Alle prüfenden Tests auf einmal: `cd tests; npm run alle` (`tests/alle.js`).
 
 ## Fertig (in der Testversion)
@@ -31,7 +33,7 @@ Die normale App (https://taupke-pixel.github.io/Futterrechner/) ist **unverände
 | 9/10 (Teil) | Rechner: Tierzahl aus dem Herdenmanager an der Karte (antippen = übernehmen, Plakette „+2 seit letzter Mischung“), grüne Zeilen „▼ Stall abladen bis … kg“ |
 | 11 (Teil) | Reste aus den bestehenden Feldern der Restmischung werden mit Tag gemerkt (solange die Testversion offen ist) |
 | 12 (Teil) | Wetter von Open-Meteo (Höchsttemperatur, Luftfeuchte, Regen; 92 Tage + Vorhersage), Hitzetag nach THI |
-| 13 | Restquote, gleitendes Mittel, Ampel/Empfehlung ±3 %, Leergefressen, Ausreißer, Regen/Hitze zählen in der Lernphase nicht, Hitze angesagt → nicht erhöhen |
+| 13 | Restquote, Ampel/Empfehlung ±3 % (seit 04.12. nach dem Vortag statt gleitendem Mittel), Leergefressen, Ausreißer, Regen/Hitze zählen in der Lernphase nicht, Hitze angesagt → nicht erhöhen |
 | 16 | Reiter „Fressmenge“: je Kuhgruppe Zeile mit Haken/Empfehlung; antippen → Verlauf (Diagramm Reste/Temperatur/Regen, Gefressen je Tier, Liste, 7/30/90 Tage) |
 | 15 (Teil) | Fragen (einmal, Fenster von unten): „Heute etwas anders?“ bei Ausreißer; „Normale Bullenration heute – Kühe leergefressen?“; nach 2 Tagen „Keine Reste eingetragen – leergefressen oder vergessen?“. Frühwarnung bei Fressmengen-Einbruch (mit „erledigt“). Reiter färbt sich bei offener Frage/Meldung |
 | 4/5 | Berater-PDF (GS agri) einlesen: zwei Leseverfahren, Gegenprobe Summen/Kennziffern, „Mischung …“-Zeile gegen Grundration geprüft, komplette Ration für Stall 2 (Rest + Zugabe), Vorschau mit änderbaren Namen/Art, Komponenten mit TS/Nährstoffen/Preis; Test mit Fritz’ echtem PDF (privat, nicht im Repo) |

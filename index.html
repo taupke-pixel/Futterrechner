@@ -1343,7 +1343,7 @@ rows += `
   el.innerHTML+=`
   <div class="category ${data.restbullen.collapsed?'collapsed':''}">
     <div class="cat-header cat-restbullen"
-      onclick="data.restbullen.collapsed=!data.restbullen.collapsed;buildCalc();">
+      onclick="data.restbullen.collapsed=!data.restbullen.collapsed;save();buildCalc();">
       ${globalCfg.restbullenName}
       <span>${data.restbullen.collapsed?'▼':'▲'}</span>
     </div>
@@ -5673,7 +5673,7 @@ function fmStandard(){
 }
 function fmErweitertUmklappen(){ fmErweitertZu=!fmErweitertZu; fmBauen(); }
 // „Erweitert“ in Gruppen zum Auf- und Zuklappen (Wunsch Fritz 17.11.2026); immer nur eine Gruppe offen (alle starten zu).
-// Selten gebrauchte Fachwerte stehen seit 04.12. in der letzten Gruppe „Für Berater“ (Werte und Wirkung unverändert).
+// Selten gebrauchte Fachwerte stehen seit 04.12. in der letzten Gruppe „Feineinstellungen Rechnung“ (Werte und Wirkung unverändert).
 const FM_ERW_GRUPPEN=[
   ["Reste und Mischen", ["restZuschlag","zuschlagMax","restZielVon","restZielBis","restSchritt","leerTage"]],
   ["Waage und Futterwagen", ["waageToleranz","wagenRest"]],
@@ -5682,7 +5682,7 @@ const FM_ERW_GRUPPEN=[
   ["Ration und Milch", ["neuRechnenTage","tmMaxLg","fett1","eiweiss1","fett2","eiweiss2"]],
   ["Richtwerte Ration", ["rwTsMin","rwTsMax","rwRnbMin","rwRnbMax","rwCaMin","rwCaMax","rwPMin","rwPMax","rwXpMin","rwXpMax"]],
   ["MLP-Check", ["harnstoffMin","harnstoffMax"]],
-  ["Für Berater", ["kleineAenderung","ansatzAbw","ohneAnstiegTage","mlpAbstand","erhaltungNel","erhaltungKg","erhaltungNxp","nxpJeKgMilch",
+  ["Feineinstellungen Rechnung", ["kleineAenderung","ansatzAbw","ohneAnstiegTage","mlpAbstand","erhaltungNel","erhaltungKg","erhaltungNxp","nxpJeKgMilch",
     "lernTage","lernZeitraum","regenLernTage","mlpFrischAnteil","fruehTm","fruehTage","wochenendTm","lernfrageTage","lernfrageNeinTage","lernfrageMinAbw"]]
 ];
 let fmErwOffen=null;
@@ -5700,7 +5700,7 @@ function fmErweitertGruppenHtml(){
         <div style="white-space:nowrap"><input type="text" inputmode="decimal" id="fm-${k}" value="${fmZahl(fmWert(k))}" style="width:60px" onchange="fmWertSetzen('${k}',this)"> <span style="font-size:13px">${e.length>8?"":e}</span></div></div>`; };
   const teil=(name, inhalt)=>`<div class="fm-erw-inhalt" style="display:${fmErwOffen===name?"block":"none"};padding:0 0 6px 14px">${inhalt}</div>`;
   const inhalt=(name, ks)=>{
-    if(name==="Für Berater") return `<div style="font-size:12px;color:#666;padding:6px 0">Fachwerte für die Rechnung und das Lernen – normalerweise nicht ändern.</div>` + ks.map(zeile).join("");
+    if(name==="Feineinstellungen Rechnung") return `<div style="font-size:12px;color:#666;padding:6px 0">Werte für die Rechnung und das Lernen – nur ändern, wenn du weißt, was sie bewirken.</div>` + ks.map(zeile).join("");
     if(!/^Wetter/.test(name)) return ks.map(zeile).join("");
     // Standort: Ort oder PLZ suchen (Open-Meteo, wie das Wetter) – füllt Breite/Länge; die Gradfelder bleiben darunter („genau“)
     const grad=["wetterLat","wetterLon"];
@@ -6071,10 +6071,13 @@ function fmTmErgaenzen(g, reihe){
 // Die Trockenmasse (t.jeTierTm) steht im Verlauf zusätzlich daneben, sobald die TS der Mischung bekannt ist (fmMitTm).
 function fmFeld(g){ return { k:"jeTier", e:"kg FM" }; }
 function fmMitTm(g){ return !!fmTsVon(g.karte); }
-// Antworten auf „Heute etwas anders?“: „Alles normal“ = Tag zählt doch, „Später gefüttert“/„Problem“ = Tag zählt nicht
+// Antworten auf „Heute etwas anders?“: „Alles normal“ = Tag zählt doch, „Später gefüttert“/„Problem“ = Tag zählt nicht.
+// „Vergessen“/„Reste anders verwertet“ (Antworten auf fehlende Reste) gelten nur, solange für den Tag kein Rest eingetragen ist –
+// wird der Rest nachgetragen, zählt der Tag normal (Freigabe Fritz 04.12.).
 function fmAntwortenAnwenden(g, reihe){
   const a=fmCfg.antworten||{};
-  reihe.forEach(t=>{ const x=a[g.id+"|"+t.datum]; if(x==="normal") t.ausreisser=false; if(x==="spaeter"||x==="problem"||x==="anders"||x==="vergessen") t.ausgelassen=true; t.antwort=x||null; });
+  reihe.forEach(t=>{ let x=a[g.id+"|"+t.datum]; if((x==="vergessen"||x==="anders") && t.rest!==null) x=null;
+    if(x==="normal") t.ausreisser=false; if(x==="spaeter"||x==="problem"||x==="anders"||x==="vergessen") t.ausgelassen=true; t.antwort=x||null; });
   return reihe;
 }
 function fmAntworten(gid, tage, x){ fmCfg.antworten=fmCfg.antworten||{}; String(tage).split(",").forEach(d=>{ fmCfg.antworten[gid+"|"+d]=x; }); fmSpeichern(); }
@@ -6228,32 +6231,42 @@ function fmReiheBewerten(reihe){
   });
   return reihe;
 }
-// Bewertung: gleitendes Mittel der letzten Tage → Haken oder Empfehlung (die App schlägt vor, der Mensch entscheidet)
+// Bewertung (Freigabe Fritz 04.12.): Grundlage ist der NEUESTE Tag mit eingetragenem Rest (der Vortag), kein Mittelwert –
+// „wenn ich gestern nur 3 % über hatte, kann ich nicht mit dem Durchschnitt füttern“. Ein automatisch markierter Ausreißer und
+// Regen-/Hitzetage verdrängen ihn nicht. Nicht zählen: vom Nutzer ausgelassene Tage („Später gefüttert“, „Problem“, ohne Rest
+// „Vergessen“/„anders verwertet“), Tage vor der letzten Zuschlag-Änderung und Montage, wenn der Montag-Effekt erkannt ist
+// (Meldung „Montage zählen für die Empfehlung nicht“). Älter als 3 Kalendertage → kein Vorschlag.
+// t.quote ist der auf 24 Std. umgerechnete Rest (fmReiheBewerten): früher gefüttert = mehr Rest ist normal und zählt nicht 1:1.
+// Die App schlägt vor, der Mensch entscheidet.
 function fmBewertung(g, reihe){
-  // auffällige Montage (Wochenend-Effekt) zählen nicht
   const montag=fmMontag(g, reihe), istMo=t=>montag && new Date(t.datum+"T12:00:00").getDay()===1;
   const seit=g.zuschlagSeit, danach=t=>!seit || (t.zeit ? t.zeit>seit : t.datum>seit.slice(0,10));
-  const ok=reihe.filter(t=>t.quote!==null && !t.ausreisser && !t.ausgelassen && !t.regenTag && !t.hitzeTag && !istMo(t) && danach(t));
-  const letzte=ok.slice(-fmWert("bewertungTage"));
+  const heute=fmIso(new Date());
+  const t=reihe.filter(t=>t.quote!==null && !t.ausgelassen && !istMo(t) && danach(t)).pop();
   const leer=reihe.filter(t=>t.quote!==null && danach(t)).slice(-fmWert("leerTage"));
   const proKuh=(data[g.karte] ? data[g.karte].items : []).reduce((s,i)=>s+(num(i.kg)||0),0);
-  const morgen=fmTage[fmTagPlus(fmIso(new Date()),1)], wm=morgen && morgen.wetter;
+  const morgen=fmTage[fmTagPlus(heute,1)], wm=morgen && morgen.wetter;
   const hitzeKommt = wm && fmThi(wm.tmax, wm.rh)>=68;
-  const b={ proKuh, tage:letzte.length };
-  if(leer.length>=fmWert("leerTage") && leer.every(t=>t.rest===0) && !hitzeKommt){
+  const b={ proKuh, tage:t ? 1 : 0 };
+  if(!t){ b.art="warten"; b.text = seit
+    ? `Rest-Zuschlag jetzt ${fmZahl(fmZuschlag(g))} % · sammelt neue Werte (wartet auf den nächsten Rest)`
+    : `sammelt noch Werte (noch kein Rest eingetragen)`; return b; }
+  b.quote=t.quote; b.datum=t.datum;
+  // Weicht die Zeit bis zum Wiegen deutlich von 24 Std. ab, steht sie dabei (Wert ist schon auf 24 Std. umgerechnet)
+  b.std = t.stunden && Math.abs(t.stunden-24)>=2 ? ` (nach ${fmZahl(Math.round(t.stunden))} Std., auf 24 Std. gerechnet)` : "";
+  const q=fmZahl(t.quote.toFixed(1))+" %"+b.std;
+  // „Rest von gestern“ = Rest der gestrigen Mischung (heute gewogen); sonst mit dem Tag der Mischung
+  b.wann = t.datum===fmTagPlus(heute,-1) ? "Rest von gestern" : `Rest vom ${fmKurz(t.datum)}:`;
+  if(t.datum<fmTagPlus(heute,-3)){ b.art="alt"; b.text=`${b.wann} ${q} – zu alt für einen Vorschlag`; return b; }
+  if(leer.length>=fmWert("leerTage") && leer.every(x=>x.rest===0) && leer[leer.length-1]===t && !hitzeKommt){
     b.art="mehr"; b.text=`Leergefressen (${leer.length} Tage) · Fressmenge +${fmZahl(fmWert("restSchritt"))} %`; return b;
   }
-  if(letzte.length<fmWert("bewertungMin")){ b.art="warten"; b.text = seit
-    ? `Rest-Zuschlag jetzt ${fmZahl(fmZuschlag(g))} % · sammelt neue Werte (${letzte.length} von ${fmWert("bewertungMin")} Tagen)`
-    : `sammelt noch Werte (${letzte.length} von ${fmWert("bewertungMin")} Tagen)`; return b; }
-  b.mittel=letzte.reduce((s,t)=>s+t.quote,0)/letzte.length;
-  const q=fmZahl(b.mittel.toFixed(1));
-  if(b.mittel<fmWert("restZielVon")){
-    if(hitzeKommt){ b.art="ok"; b.text=`Rest ${q} % · Hitze angesagt, nicht erhöhen`; return b; }
-    b.art="mehr"; b.text=`Rest ${q} % · fressen alles auf · Fressmenge +${fmZahl(fmWert("restSchritt"))} %`; return b;
+  if(t.quote<fmWert("restZielVon")){
+    if(hitzeKommt){ b.art="ok"; b.text=`${b.wann} ${q} · Hitze angesagt, nicht erhöhen`; return b; }
+    b.art="mehr"; b.text=`${b.wann} ${q} · fressen alles auf · Fressmenge +${fmZahl(fmWert("restSchritt"))} %`; return b;
   }
-  if(b.mittel>fmWert("restZielBis")){ b.art="weniger"; b.text=`Rest ${q} % · zu viel übrig · Fressmenge −${fmZahl(fmWert("restSchritt"))} %`; return b; }
-  b.art="ok"; b.text=`Rest ${q} % · passt`; return b;
+  if(t.quote>fmWert("restZielBis")){ b.art="weniger"; b.text=`${b.wann} ${q} · zu viel übrig · Fressmenge −${fmZahl(fmWert("restSchritt"))} %`; return b; }
+  b.art="ok"; b.text=`${b.wann} ${q} · passt`; return b;
 }
 
 // Beispieldaten (nur Testversion): 30 Tage mit Regentag, Ausreißer, Hitzetag – damit alle Ansichten sofort sichtbar sind
@@ -6516,7 +6529,7 @@ function fmAuswertungHtml(){
   }
   const zeilen=kuehe.map(g=>{
     const reihe=fmReihe(g), b=fmBewertung(g, reihe);
-    const farbe = b.art==="ok" ? "#2e7d32" : b.art==="warten" ? "#666" : "#d97a00";
+    const farbe = b.art==="ok" ? "#2e7d32" : (b.art==="warten"||b.art==="alt") ? "#666" : "#d97a00";
     const ts=fmTsVon(g.karte);
     const zNeu=Math.max(0, fmZuschlag(g)+(b.art==="mehr"?1:-1)*fmWert("restSchritt"));
     const ziel = (b.art==="mehr"||b.art==="weniger") && b.proKuh>0
@@ -6645,8 +6658,9 @@ function fmVorschlagRest(g, k){
   if(neu===vorher) return null;
   const n=fmTierzahlGruppe(g);
   const tiere = n>0 ? Math.round(n*(1+neu/100)*10)/10 : Math.round(num(data[k].anz)*(1+neu/100)/(1+vorher/100)*10)/10;
-  const grund = typeof b.mittel!=="number" ? `Leergefressen (${fmWert("leerTage")} Tage)`
-    : b.art==="mehr" ? `Reste zuletzt nur ${fmZahl(b.mittel.toFixed(1))} %` : `Reste zuletzt ${fmZahl(b.mittel.toFixed(1))} % (zu viel übrig)`;
+  // Grundlage ist der neueste Tag mit Rest (Vortag), siehe fmBewertung
+  const grund = /^Leergefressen/.test(b.text) ? `Leergefressen (${fmWert("leerTage")} Tage)`
+    : b.art==="mehr" ? `${b.wann} nur ${fmZahl(b.quote.toFixed(1))} %${b.std}` : `${b.wann} ${fmZahl(b.quote.toFixed(1))} %${b.std} (zu viel übrig)`;
   return { art:b.art, vorher, neu, tiere, grund };
 }
 function fmVorschlagRestHtml(g, k, name){

@@ -75,18 +75,18 @@ async function main() {
       for (let i = 0; i < quoten.length; i++) await restMerken(quoten.length - i - 1, quoten[i] === null ? null : 2000 * quoten[i] / 100);
     };
 
-    await pruefe("Reste im Ziel (4 %) → „✓ Rest 4,0 % · passt“", async () => {
+    await pruefe("Reste im Ziel (4 %) → „✓ Rest von gestern 4,0 % · passt“ (seit 04.12.: Grundlage ist der Vortag)", async () => {
       await historyAnlegen([4, 4, 4, 4, 4, 4]);
       await page.evaluate(() => fmBauen());
       const t = await page.textContent('.fm-auswertung[data-gruppe="g1"] .fm-text');
-      assert(t.includes("✓") && t.includes("Rest 4,0 % · passt"), t);
+      assert(t.includes("✓") && t.includes("Rest von gestern 4,0 % · passt"), t);
     });
 
     await pruefe("Reste zu niedrig (1 %) → Empfehlung +3 % mit neuer Fressmenge je Kuh; in der Testversion nur ansehen", async () => {
       await historyAnlegen([1, 1, 1, 1, 1, 1]);
       await page.evaluate(() => { data.kuehe.items.forEach((it, i) => it.kg = i === 0 ? 50 : 0); fmBauen(); });
       const t = await page.textContent('.fm-auswertung[data-gruppe="g1"] .fm-text');
-      assert(t.includes("Rest 1,0 % · fressen alles auf · Fressmenge +3 %") && t.includes("→ Rest-Zuschlag 7 %"), t);
+      assert(t.includes("Rest von gestern 1,0 % · fressen alles auf · Fressmenge +3 %") && t.includes("→ Rest-Zuschlag 7 %"), t);
       assert(await page.locator('.fm-auswertung[data-gruppe="g1"] button:has-text("Übernehmen")').isDisabled());
     });
 
@@ -96,17 +96,19 @@ async function main() {
       assert((await page.textContent('.fm-auswertung[data-gruppe="g1"] .fm-text')).includes("zu viel übrig · Fressmenge −3 %"));
     });
 
-    await pruefe("Ausreißer (ein Tag 12 %) zählt nicht; Regentag (7,5 mm) zählt in der Lernphase nicht", async () => {
+    await pruefe("Ausreißer (ein älterer Tag 12 %) wird markiert, Regentag (7,5 mm) erkannt; Vorschlag nach dem Vortag (4 %)", async () => {
       await historyAnlegen([4, 4, 12, 4, 4, 4, 4]);
       await page.evaluate(() => fmBauen());
       const reihe = await page.evaluate(() => fmReihe(fmCfg.gruppen[0]).map(t => ({ q: t.quote, a: !!t.ausreisser, r: t.regenTag })));
       assert(reihe.find(t => t.q === 12).a, JSON.stringify(reihe));
       assert(reihe.some(t => t.r), "kein Regentag erkannt");
-      assert((await page.textContent('.fm-auswertung[data-gruppe="g1"] .fm-text')).includes("Rest 4,0 % · passt"));
+      assert((await page.textContent('.fm-auswertung[data-gruppe="g1"] .fm-text')).includes("Rest von gestern 4,0 % · passt"));
     });
 
-    await pruefe("Frage „Heute etwas anders?“ bei frischem Ausreißer: „Alles normal“ → Tag zählt; „Später gefüttert“ → Tag zählt nicht; Frage nur einmal", async () => {
-      await historyAnlegen([4, 4, 4, 4, 12, 4]);
+    await pruefe("Frage „Heute etwas anders?“ bei frischem Ausreißer: Ausreißer am Vortag zählt trotzdem (seit 04.12.); „Später gefüttert“ → Tag zählt nicht; Frage nur einmal", async () => {
+      await historyAnlegen([4, 4, 4, 4, 4, 12]);
+      await page.evaluate(() => { fmCfg.antworten = {}; fmBauen(); });
+      assert((await page.textContent('.fm-auswertung[data-gruppe="g1"] .fm-text')).includes("Rest von gestern 12,0 % · zu viel übrig"), "Ausreißer am Vortag verdrängt");
       await page.evaluate(() => { fmCfg.antworten = {}; fmBauen(); });
       assert(await page.locator("#fm-frage").isVisible(), "keine Frage");
       assert((await page.textContent("#fm-frage")).includes("Rest 12,0 %"));
@@ -116,7 +118,7 @@ async function main() {
       await page.evaluate(() => { fmCfg.antworten = {}; fmBauen(); });
       await page.click("#fm-frage >> text=Später gefüttert");
       assert.strictEqual(await page.locator("#fm-frage").count(), 0);
-      assert((await page.textContent('.fm-auswertung[data-gruppe="g1"] .fm-text')).includes("Rest 4,0 % · passt"));
+      assert(/Rest vom \d\d\.\d\d\.: 4,0 % · passt/.test(await page.textContent('.fm-auswertung[data-gruppe="g1"] .fm-text')), "ausgelassener Vortag zählt noch");
       await page.evaluate(() => { fmCfg.antworten = {}; fmSpeichern(); });
     });
 
@@ -131,10 +133,15 @@ async function main() {
       await page.evaluate(() => fmWetterHolen(true));
     });
 
-    await pruefe("Zu wenige Tage → „sammelt noch Werte“; Tag ohne gemerkten Rest wird ausgelassen", async () => {
-      await historyAnlegen([4, null, null, null, null, 4]);
+    await pruefe("Tage ohne gemerkten Rest werden übersprungen; neuester Rest älter als 3 Tage → kein Vorschlag (seit 04.12.)", async () => {
+      await historyAnlegen([8, null, null, null, null, 4]);
       await page.evaluate(() => fmBauen());
-      assert((await page.textContent('.fm-auswertung[data-gruppe="g1"] .fm-text')).includes("sammelt noch Werte (2 von 3 Tagen)"));
+      assert((await page.textContent('.fm-auswertung[data-gruppe="g1"] .fm-text')).includes("Rest von gestern 4,0 % · passt"));
+      await historyAnlegen([8, null, null, null, null]);
+      await page.evaluate(() => fmBauen());
+      const t = await page.textContent('.fm-auswertung[data-gruppe="g1"] .fm-text');
+      assert(/Rest vom \d\d\.\d\d\.: 8,0 % – zu alt für einen Vorschlag/.test(t), t);
+      assert.strictEqual(await page.locator('.fm-auswertung[data-gruppe="g1"] button:has-text("Übernehmen")').count(), 0);
     });
 
     // History frei zusammenstellen: je Tag n (Tage zurück) Vorlage Kühe und am Folgetag Restmischung / normale Bullenration / nichts
