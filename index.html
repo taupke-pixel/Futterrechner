@@ -25,8 +25,16 @@ if (istTestversion) {
   document.addEventListener("DOMContentLoaded", function(){
     var b = document.createElement("div");
     b.id = "testversion-hinweis";
-    var kopie = localStorage.getItem("eigeneDaten");
-    b.textContent = kopie
+    var kopie = localStorage.getItem("eigeneDaten"), tablet = localStorage.getItem("tabletAnsehen");
+    if (tablet) {
+      // „Tablet ansehen“ (Wunsch Fritz 04.12.): zeigt den hochgeladenen Stand des Tablets, nichts änderbar
+      var d = new Date(tablet), zz = function(n){ return (n < 10 ? "0" : "") + n; };
+      var wann = isNaN(d) ? "" : " (zuletzt " + zz(d.getDate()) + "." + zz(d.getMonth() + 1) + ". " + zz(d.getHours()) + ":" + zz(d.getMinutes()) + ")";
+      b.textContent = "🧪 TESTVERSION – zeigt den Stand vom Tablet" + wann + ". Eintragen nur auf dem Tablet. ";
+      var z = document.createElement("button"); z.textContent = "Zurück zum Spiegel"; z.style.cssText = "font-size:13px;margin-left:6px";
+      z.onclick = function(){ if (typeof testTabletBeenden === "function") testTabletBeenden(); };
+      b.appendChild(z);
+    } else b.textContent = kopie
       ? "🧪 TESTVERSION – eigene Kopie deiner Daten vom " + kopie.split("-").reverse().join(".") + ". Speichert nur auf diesem Gerät, die normale App bleibt unverändert."
       : "🧪 TESTVERSION – zeigt deine echten Zahlen. Änderungen hier werden nicht gespeichert (eintragen in der normalen App).";
     b.style.cssText = "background:#f2a900;color:#fff;text-align:center;font-weight:bold;padding:6px;font-size:15px";
@@ -383,8 +391,122 @@ if(istTestversion){
 }
 // Testversion mit eigener Kopie (Wunsch Fritz 15.11.2026): einmal die echten Daten kopiert, danach speichert sie nur auf diesem Gerät.
 // Der Betrieb (normale App) wird dabei nie verändert – die Sperre oben bleibt aktiv. Daten später per Backup übertragbar.
-function testEigeneDaten(){ try{ return istTestversion && !!localStorage.getItem("eigeneDaten"); }catch(e){ return false; } }
-function fmNurAnsehen(){ return istTestversion && !testEigeneDaten(); }
+// „Tablet ansehen“ (Wunsch Fritz 04.12.): dritter Modus – das Gerät zeigt den Stand, den das Tablet (eigene Kopie) nach
+// test/{betriebId}/kopie hochlädt. Daten liegen dafür im Gerätespeicher der Testversion (wie bei der eigenen Kopie, kein Abgleich
+// mit dem Betrieb), aber nichts ist änderbar (fmNurAnsehen), nichts wird hochgeladen (fmKopieAnstossen aus) und die
+// Fressmenge-Einstellungen werden nicht abgeglichen (fmCloudStarten aus). Liest nur, schreibt nie in test/{betriebId}/kopie.
+function testTabletAnsehen(){ try{ return istTestversion && !!localStorage.getItem("tabletAnsehen"); }catch(e){ return false; } }
+function testEigeneDaten(){ try{ return istTestversion && (!!localStorage.getItem("eigeneDaten") || testTabletAnsehen()); }catch(e){ return false; } }
+function fmNurAnsehen(){ return istTestversion && (!testEigeneDaten() || testTabletAnsehen()); }
+// Diese Einträge gehören zum Gerät und werden nicht vom Tablet übernommen
+const TABLET_EIGENE=["deviceID","betriebId","eigeneDaten","hiddenWarnings","calcHist","timer","einstellungenZu","fmZu","fmFehler","lagerEigene",
+  "fressmengeZeiten","fressmengeStand","fressmengeVorAbgleich","fressmengeBetrieb","tabletAnsehen","vorTabletAnsehen"];
+let testTabletStand=null, testTabletIntern=false;   // _stand des Tablets (Spiegel: für den Knopf) · true = Übernahme schreibt gerade
+// Einträge der Kopie lesen (alle oder nur die seit „seit“ geänderten) → { schlüssel: Text }; unvollständige Teile → null (dann alles neu)
+async function testTabletLesen(seit){
+  let q=db.collection("test").doc(betriebId).collection("kopie");
+  if(seit) q=q.where("zeit",">",seit);
+  const snap=await q.get({ source:"server" }), teile={};
+  snap.forEach(d=>{ if(d.id==="_stand") return; const f=d.data(); if(!f || typeof f.schluessel!=="string") return; (teile[f.schluessel]=teile[f.schluessel]||[])[f.teil||0]={ wert:f.wert, teile:f.teile }; });
+  const daten={};
+  for(const [k,l] of Object.entries(teile)){
+    const n=(l[0]||{}).teile||l.length;
+    if(l.length<n || [...l].some(x=>!x)) return null;
+    daten[k]=l.map(x=>x.wert||"").join("");
+  }
+  return daten;
+}
+function testTabletSchreiben(daten, alles){
+  testTabletIntern=true;
+  try{
+    if(alles){
+      // vorher alle eigenen Daten-Einträge entfernen (Gesichert in vorTabletAnsehen), damit genau der Stand des Tablets gilt
+      Object.keys(testTabletDatenSchluessel()).forEach(k=>{ if(!(k in daten)) localStorage.removeItem(k); });
+    }
+    Object.entries(daten).forEach(([k,v])=>{ if(!TABLET_EIGENE.includes(k)) localStorage.setItem(k, v); });
+  } finally { testTabletIntern=false; }
+}
+// alle Daten-Einträge der Testversion in diesem Gerät (ohne die gerätebezogenen)
+function testTabletDatenSchluessel(){
+  const roh=Storage.prototype.key, l={};
+  for(let i=0;i<localStorage.length;i++){ const n=roh.call(localStorage,i); if(n && n.indexOf("fmtest:")===0){ const k=n.slice(7); if(!TABLET_EIGENE.includes(k)) l[k]=localStorage.getItem(k); } }
+  return l;
+}
+async function testTabletStarten(){
+  if(!istTestversion || testEigeneDaten() || !betriebId) return;
+  try{
+    const st=await db.collection("test").doc(betriebId).collection("kopie").doc("_stand").get({ source:"server" });
+    if(!st.exists){ alert("Vom Tablet ist noch kein Stand da."); return; }
+    const daten=await testTabletLesen(null);
+    if(!daten || !Object.keys(daten).length){ alert("Der Stand vom Tablet ist gerade unvollständig – bitte gleich noch einmal versuchen."); return; }
+    localStorage.setItem("vorTabletAnsehen", JSON.stringify(testTabletDatenSchluessel()));
+    testTabletSchreiben(daten, true);
+    const z=st.data().zeit;
+    localStorage.setItem("tabletAnsehen", z && z.toDate ? z.toDate().toISOString() : new Date().toISOString());
+  }catch(e){ alert("Stand vom Tablet konnte nicht geladen werden ("+(e && (e.code||e.message))+")."); return; }
+  cloud.abos.forEach(a=>a()); cloud.abos=[]; cloud.aktiv=false;
+  location.reload();
+}
+function testTabletBeenden(){
+  if(!testTabletAnsehen()) return;
+  testTabletIntern=true;
+  try{
+    Object.keys(testTabletDatenSchluessel()).forEach(k=>localStorage.removeItem(k));
+    let vor={}; try{ vor=JSON.parse(localStorage.getItem("vorTabletAnsehen")||"{}")||{}; }catch(e){}
+    Object.entries(vor).forEach(([k,v])=>{ if(typeof v==="string") localStorage.setItem(k, v); });
+    localStorage.removeItem("vorTabletAnsehen"); localStorage.removeItem("tabletAnsehen");
+  } finally { testTabletIntern=false; }
+  location.reload();
+}
+// Neuer Stand vom Tablet: _stand beobachten (ein Dokument), dann nur die geänderten Einträge lesen; neu zeichnen per Neuladen –
+// höchstens etwa einmal je Minute und nicht während einer Eingabe
+let testTabletZuletzt=Date.now(), testTabletWartet=null;
+function testTabletAbo(){
+  if(!testTabletAnsehen() || !betriebId) return;
+  cloud.abos.push(db.collection("test").doc(betriebId).collection("kopie").doc("_stand").onSnapshot(async s=>{
+    if(!s.exists || s.metadata.hasPendingWrites) return;
+    const z=s.data().zeit, neu=z && z.toDate ? z.toDate() : null, alt=new Date(localStorage.getItem("tabletAnsehen")||0);
+    if(!neu || neu<=alt) return;
+    try{
+      let daten=await testTabletLesen(firebase.firestore.Timestamp.fromDate(alt));
+      let alles=false;
+      if(daten===null){ daten=await testTabletLesen(null); alles=true; }
+      if(!daten) return;
+      testTabletSchreiben(daten, alles);
+      testTabletIntern=true; try{ localStorage.setItem("tabletAnsehen", neu.toISOString()); } finally { testTabletIntern=false; }
+      testTabletNeuZeichnen();
+    }catch(e){ console.log("Stand vom Tablet:", e && (e.code||e.message)); }
+  }, ()=>{}));
+}
+function testTabletNeuZeichnen(){
+  clearTimeout(testTabletWartet);
+  const warten=Math.max(0, 60000-(Date.now()-testTabletZuletzt));
+  const a=document.activeElement, tippt=a && /^(INPUT|SELECT|TEXTAREA)$/.test(a.tagName);
+  if(warten>0 || tippt || document.getElementById("fm-anders")){ testTabletWartet=setTimeout(testTabletNeuZeichnen, Math.max(warten, 3000)); return; }
+  location.reload();
+}
+// Spiegel: gibt es einen Stand vom Tablet (anderes Gerät)? → Knopf „Stand vom Tablet ansehen“ unter Fressmenge
+async function testTabletPruefen(){
+  if(!istTestversion || testEigeneDaten() || !betriebId) return;
+  try{
+    const st=await db.collection("test").doc(betriebId).collection("kopie").doc("_stand").get();
+    const d=st.exists ? st.data() : null;
+    testTabletStand = d && d.geraet && d.geraet!==geraeteUid ? { zeit: d.zeit && d.zeit.toDate ? d.zeit.toDate() : null } : null;
+    if(testTabletStand && typeof fmBauen==="function") fmBauen();
+  }catch(e){}
+}
+// „Tablet ansehen“: Speichern im Gerät abfangen – nur die Übernahme vom Tablet und gerätebezogene Einträge dürfen schreiben
+if(testTabletAnsehen()){
+  (function(){
+    const S=Storage.prototype, setz=S.setItem, weg=S.removeItem;
+    let zuletztBedient=0;
+    ["pointerdown","keydown"].forEach(t=>document.addEventListener(t, ()=>{ zuletztBedient=Date.now(); }, true));
+    const darf=n=>testTabletIntern || TABLET_EIGENE.includes(String(n)) || String(n).indexOf("firestore_")===0 || String(n).indexOf("firebase:")===0;
+    const melden=()=>{ if(Date.now()-zuletztBedient<5000 && typeof testversionHinweis==="function") testversionHinweis(); };
+    S.setItem=function(n, v){ if(this===localStorage && !darf(n)){ melden(); return; } return setz.call(this, n, v); };
+    S.removeItem=function(n){ if(this===localStorage && !darf(n)){ melden(); return; } return weg.call(this, n); };
+  })();
+}
 function testDatenKopieren(){
   if(!istTestversion || testEigeneDaten() || !cloud.aktiv) return;
   if(!confirm("Jetzt deine echten Daten (Rationen, Einstellungen, Lager, History, Lieferungen) in die Testversion kopieren?\n\nDanach speichert die Testversion nur noch auf diesem Gerät. Die normale App bleibt unverändert.")) return;
@@ -5634,7 +5756,7 @@ function fmSendenJetzt(){
 }
 // Einstellungen des Betriebs abonnieren (nach dem Start, sobald Betrieb und Geräte-Anmeldung feststehen)
 function fmCloudStarten(){
-  if(fmSync.gestartet || !betriebId || !geraeteUid) return;
+  if(fmSync.gestartet || !betriebId || !geraeteUid || testTabletAnsehen()) return;   // „Tablet ansehen“: Einstellungen nur vom Tablet
   fmSync.gestartet=true;
   // Gerät gehört jetzt zu einem anderen Betrieb (entfernt und neu aufgenommen): die gemerkten Zeiten gelten dort nicht
   let frueher=null; try{ frueher=localStorage.getItem("fressmengeBetrieb"); localStorage.setItem("fressmengeBetrieb", betriebId); }catch(e){}
@@ -5810,6 +5932,7 @@ function fmRest(v){
   return null;
 }
 async function fmStallzahlenHolen(erzwingen){
+  if(testTabletAnsehen()) return;   // „Tablet ansehen“: Stallzahlen so, wie das Tablet sie hat
   if(!fmAn() || fmCfg.tierzahlHM===false || !fmCfg.kopplung || fmStallLaedt) return;
   if(!erzwingen && Date.now()-fmStallZuletzt<60000) return;
   const [bid, schl]=String(fmCfg.kopplung).split(".");
@@ -6608,12 +6731,17 @@ function fmAuswertungHtml(){
         : frage.knoepfe.map(([text,wert])=>`<button class="save-btn" onclick="fmAntworten('${frage.g.id}','${frage.tage.join(",")}','${wert}')">${text}</button>`).join("")}
     </div>
   </div>` : "";
-  const testKasten = !istTestversion ? "" : testEigeneDaten()
+  const testKasten = !istTestversion ? "" : testTabletAnsehen()
+    ? `<div class="history-box" id="fm-testdaten" style="margin-bottom:8px;font-size:14px">🧪 Du siehst den Stand vom Tablet – nur ansehen, eintragen auf dem Tablet.
+       <button onclick="testTabletBeenden()" style="margin-top:6px;font-size:13px">Zurück zum Spiegel</button></div>`
+    : testEigeneDaten()
     ? `<div class="history-box" id="fm-testdaten" style="margin-bottom:8px;font-size:14px">🧪 Eigene Kopie deiner Daten vom ${fmKurz(localStorage.getItem("eigeneDaten"))}${localStorage.getItem("eigeneDaten").slice(0,4)} – alles, was du hier speicherst, bleibt auf diesem Gerät.
        <div style="font-size:12px;color:#666;margin-top:4px">Regelmäßig im Tab History „Backup erstellen“ – und den Browserverlauf auf diesem Gerät nicht löschen.</div>
        <button onclick="testZurueckZumSpiegel()" style="margin-top:6px;font-size:13px">Zurück zum Spiegel</button></div>`
     : `<div class="history-box" id="fm-testdaten" style="margin-bottom:8px;font-size:14px">🧪 Die Testversion zeigt gerade deine echten Daten nur an.
-       <button class="save-btn" style="margin-top:6px" onclick="testDatenKopieren()">Echte Daten kopieren und in der Testversion weiterarbeiten</button></div>`;
+       <button class="save-btn" style="margin-top:6px" onclick="testDatenKopieren()">Echte Daten kopieren und in der Testversion weiterarbeiten</button>
+       ${testTabletStand ? `<button class="save-btn fm-tablet-ansehen" style="margin-top:6px;background:#2f80ed" onclick="testTabletStarten()">Stand vom Tablet ansehen</button>
+       <div style="font-size:12px;color:#666;margin-top:2px">Zeigt genau, was auf dem Tablet eingetragen ist${testTabletStand.zeit ? " (zuletzt "+testTabletStand.zeit.toLocaleString("de-DE",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"})+")" : ""} – nur ansehen.</div>` : ""}</div>`;
   return frageHtml + testKasten + `
   ${istTestversion ? `<div style="text-align:right;margin-bottom:6px"><button onclick="fmDemoUmschalten()" style="font-size:13px">${fmDemo?"Beispieldaten ausblenden":"Beispieldaten anzeigen"}</button></div>` : ""}
   ${fmDemo ? `<div style="background:#fff3cd;padding:6px 10px;border-radius:8px;margin-bottom:6px;font-size:13px">Beispieldaten (30 Tage) – nicht deine echten Werte.</div>` : ""}
@@ -8851,9 +8979,9 @@ function fmRestNassZurueck(){
 // Gerätespeicher der Testversion nach test/{betriebId}/kopie/… geschrieben – je Eintrag ein Dokument (große in Teilen),
 // nur geänderte Einträge. Dazu ein Fehlerprotokoll (fmFehler). Lesen/schreiben dürfen dort nur Geräte des Betriebs (Regel).
 let fmKopieTimer=null, fmKopieLaeuft=false; const fmKopieStand={};
-function fmKopieAktiv(){ return istTestversion && testEigeneDaten() && !!betriebId && !!(auth && auth.currentUser); }
+function fmKopieAktiv(){ return istTestversion && testEigeneDaten() && !testTabletAnsehen() && !!betriebId && !!(auth && auth.currentUser); }
 function fmKopieAnstossen(sofort){
-  if(!istTestversion || !testEigeneDaten()) return;
+  if(!istTestversion || !testEigeneDaten() || testTabletAnsehen()) return;   // „Tablet ansehen“: nie hochladen
   clearTimeout(fmKopieTimer);
   fmKopieTimer=setTimeout(fmKopieHochladen, sofort ? 0 : 10000);
 }
@@ -9077,7 +9205,8 @@ async function starten(){
   // Testversion mit eigener Kopie: es gelten die Daten in diesem Gerät, kein Abgleich mit dem Betrieb
   if(testEigeneDaten()){
     cloud.aktiv=false; zeigeApp();
-    const st=document.getElementById("sync-status"); if(st) st.textContent="📱 nur auf diesem Gerät";
+    const st=document.getElementById("sync-status"); if(st) st.textContent = testTabletAnsehen() ? "📱 Stand vom Tablet" : "📱 nur auf diesem Gerät";
+    testTabletAbo();
     return;
   }
   try{
@@ -9092,6 +9221,7 @@ async function starten(){
     return;
   }
   cloud.aktiv=true;
+  testTabletPruefen();
   if(cloud.lagerNachsenden && !istTestversion){ cloud.lagerNachsenden=false; cloudSpeichern("lager"); }
   zeigeSyncStatus();
   zeigeApp();

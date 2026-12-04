@@ -7,6 +7,9 @@ Die normale App (https://taupke-pixel.github.io/Futterrechner/) ist **unverände
 - **Spiegel:** zeigt live deine echten Futterrechner-Daten, kann daran aber **nichts ändern** (Sperre im Code, Test `tests/testversion.js`).
   Eingetragen wird weiter in der normalen App.
 - Eigene Geräte-Anmeldung, eigener Gerätespeicher – stört die normale App nicht.
+- **Tablet ansehen** (seit 04.12.): im Spiegel unter Fressmenge „Stand vom Tablet ansehen“ – das Gerät zeigt genau den Stand, den das Tablet
+  (eigene Kopie) nach `test/{betriebId}/kopie` hochlädt, aktualisiert sich (höchstens etwa einmal je Minute), nichts änderbar, lädt nichts hoch,
+  gleicht keine Fressmenge-Einstellungen ab. „Zurück zum Spiegel“ in der gelben Leiste (Test `tests/testversion-tablet.js`). Keine Regeländerung nötig.
 - Regel-Ergänzung für den Bereich `test/` ist seit **19.11.2026 live** im echten Projekt (Fritz' OK).
 - Seit 03.12. werden die Fressmengen-Einstellungen (`fmCfg`: Einrichtung, Erweitert, Futterwerte, Futtergruppen, Gelerntes, Antworten)
   **betriebsweit abgeglichen**: `test/{betriebId}/daten/fressmengeTestversion` (Testversion) bzw. `test/{betriebId}/daten/fressmenge`
