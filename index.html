@@ -5130,6 +5130,17 @@ Abbrechen = ${globalCfg.kuehe2Name} normal füttern (die Mehrmenge wird bei den 
 // Gruppe 2 „Anders geladen? Waage eintragen“ (Wunsch Fritz 04.12., wie Stall 1): was zeigt die Waage vor dem Abladen bei Gruppe 2?
 // Gilt nur heute und bis Gruppe 2 gespeichert ist (data.kuehe2.zus2Echt, geht mit save() an alle Geräte). Beim Speichern wird der
 // Eintrag von Gruppe 2 auf diese Menge gesetzt (Futter/Lager im selben Verhältnis), mehr als geplant zählt wie bei Stall 1 als „mehr“.
+// Heute gespeicherte Menge einer Gruppe (History) – null, wenn nicht gespeichert oder heute Regen-Zuschlag übernommen wurde
+// (dann steht in der History das trockene Futter, die Waage zeigte aber die nasse Menge → weiter die Rechner-Menge zeigen)
+function zusammenGespeichertKg(cat){
+  const e=historyData.find(x=>x && x.kategorie===cat && x.datum===getToday());
+  if(!e || fmRegenHeute(cat==="kuehe2" ? "kuehe" : cat)) return null;
+  const g=num(e.gesamt); return g>0 ? g : null;
+}
+function fmRegenHeute(k){
+  if(typeof fmAn!=="function" || !fmAn()) return false;
+  const t=fmCfg.tagesZuschlag; return !!(t && t.art==="regen" && t.datum===fmIso(new Date()) && ((t.karten||{})[k]||[]).length);
+}
 function zusammenEcht2(){ const k=data.kuehe2; return k && typeof k.zus2Echt==="number" && k.zus2Echt>0 && k.zus2EchtTag===getToday() ? k.zus2Echt : null; }
 function zusammenLauf2(p){ return p.rest2+p.zugabe.reduce((s,z)=>s+z.kg,0); }
 function zusammen2Eingeben(){
@@ -5286,14 +5297,18 @@ function zusammenKarteHtml(){
   // (kleine Hinweiszeilen in der Karte entfernt, Wunsch Fritz 04.12.: „diese kleinen Texte braucht keiner“ – Logik bleibt)
   // grüne Zeilen wie „▼ Stall abladen bis … kg“ in den anderen Karten
   const gruen="background:#e8f5e9;color:#1b5e20;border-radius:6px;padding:6px 8px;margin-top:4px;font-weight:bold";
-  const echt2=zusammenEcht2(), geplant2=lauf2; if(echt2!==null) lauf2=echt2;   // Gruppe 2: Waage eingetragen (Fritz 04.12.)
-  const hm=zusammenHm(), st1=hm && zusammenStaelle(hm.g1, p.G-p.geplant), st2=hm && zusammenStaelle(hm.g2, lauf2);
+  // Angezeigt wird die wirklich geladene Menge (Fritz 04.12.): gespeichert → Menge aus dem History-Eintrag, sonst die eingetragene Waage,
+  // sonst wie geplant. Nur Anzeige (Leisten und Abladen-Zeilen) – Mischliste, Rechnung und gespeicherte Daten bleiben.
+  const echt2=zusammenEcht2(), g2kg=zusammenGespeichertKg("kuehe2"), g1kg=zusammenGespeichertKg("kuehe");
+  if(g2kg!==null) lauf2=g2kg; else if(echt2!==null) lauf2=echt2;
+  const kg1 = g1kg!==null ? g1kg : p.echt!==null ? p.menge1 : p.plan1;
+  const hm=zusammenHm(), st1=hm && zusammenStaelle(hm.g1, kg1), st2=hm && zusammenStaelle(hm.g2, lauf2);
   // nur ein Stall in der Futtergruppe → dessen Name statt Gruppenname
   const einStall=(g, ersatz)=>{ const pl=g ? (g.staelle||[]).map(fmPlatz).filter(x=>x && !x.entfernt) : []; return pl.length===1 ? fmPlatzName(pl[0]) : ersatz; };
   const zeile=(inhalt)=>`<div class="zusammen-stall" style="${gruen}">${inhalt}</div>`;
   let wagen=p.G;
-  const teile1 = st1 ? st1.map(({p:pl,menge,fest},i)=>{ wagen-=menge; return { name:fmPlatzName(pl), bis:i===st1.length-1?p.geplant:wagen, menge, fest }; })
-    : [{ name:einStall(hm && hm.g1, n1), bis:p.geplant, menge:p.G-p.geplant }];
+  const teile1 = st1 ? st1.map(({p:pl,menge,fest},i)=>{ wagen-=menge; return { name:fmPlatzName(pl), bis:i===st1.length-1?p.G-kg1:wagen, menge, fest }; })
+    : [{ name:einStall(hm && hm.g1, n1), bis:p.G-kg1, menge:kg1 }];
   const ablade1 = teile1.map(t=>zeile(`▼ ${t.name} abladen bis ${t.bis.toFixed(0)} kg <span class="ablade-klein" style="font-weight:normal">(${t.menge.toFixed(0)} kg${fmProzent(t.menge,p.G)})</span>${t.fest?" ✎":""}`)).join("");
   let wagen2=lauf2;
   const teile2 = st2 ? st2.map(({p:pl,menge,fest},i)=>{ wagen2-=menge; return { name:fmPlatzName(pl), bis:wagen2, menge, fest, letzter:i===st2.length-1 }; })
@@ -5326,7 +5341,7 @@ function zusammenKarteHtml(){
       ${anteil}${warnung}
       <table><tr><th>Futter</th><th>kg</th><th>Summe</th><th>Zeit</th></tr>${zeilen||"<tr><td colspan=4>–</td></tr>"}</table>
       <div class="zusammen-abladen" style="cursor:pointer" onclick="zusammenAbladenOeffnen()">${ablade1}</div>
-      ${zusammenGruppeLeiste(1, p.plan1, knopf(1, gespeichert1), fest)}
+      ${zusammenGruppeLeiste(1, kg1, knopf(1, gespeichert1), fest)}
       ${zug ? `<div style="font-weight:bold;margin-top:8px">${p.echt!==null&&p.echt<p.geplant?"Nachladen und dazumischen":"Dazumischen"} für ${einStall(hm && hm.g2, n2)}</div>
       <table>${zug}</table>` : ""}
       <div class="zusammen-rest" style="cursor:pointer" onclick="zusammenAbladenOeffnen(2)">${ablade2}</div>
@@ -7708,7 +7723,8 @@ function fmAbladenKorrigieren(gid, stallId, art){
 function fmAbladenSoll(g, stallId){
   // „zusammen mischen“ (Fritz 04.12.): Menge des Stalls wie in der gemeinsamen Karte (Stall 1 bzw. Gruppe 2)
   if(kuehe2Zusammen() && (g.karte==="kuehe" || g.karte==="kuehe2")){
-    const p=zusammenPlan(), e2=zusammenEcht2(), menge = g.karte==="kuehe" ? p.G-p.geplant : (e2!==null ? e2 : zusammenLauf2(p));
+    const p=zusammenPlan(), e2=zusammenEcht2(), s1=zusammenGespeichertKg("kuehe"), s2=zusammenGespeichertKg("kuehe2");
+    const menge = g.karte==="kuehe" ? (s1!==null ? s1 : p.echt!==null ? p.menge1 : p.plan1) : (s2!==null ? s2 : e2!==null ? e2 : zusammenLauf2(p));
     const st=zusammenStaelle(g, menge), x=st && st.find(y=>y.p.id===stallId); return x ? x.menge : 0;
   }
   const z=fmAbladenZeilen(g); const x=z && z.find(y=>y.p.id===stallId); return x ? x.menge : 0;
@@ -9192,7 +9208,23 @@ function restGesamtSetzen(wert){
   save(); buildCalc();
 }
 const _buildCalcVorDesign=buildCalc;
-buildCalc=function(){ _buildCalcVorDesign(); designRestKarte(); };
+buildCalc=function(){ _buildCalcVorDesign(); designRestKarte(); gesamtWieGespeichert(); };
+// Einzelkarten (nur mit Fressmenge, Fritz 04.12.): nach dem Speichern zeigt „Gesamt“ die gespeicherte Menge (History des Tages),
+// z. B. wenn danach die Tierzahl geändert wurde. Restmischung: gespeichert + mitverfütterte Kuh-Reste (wie die Endsumme der Tabelle).
+// Nur Anzeige; an Regen-Tagen mit übernommenem Zuschlag bleibt die Rechner-Menge (History hat dann das trockene Futter).
+function gesamtWieGespeichert(){
+  if(!fmAn()) return;
+  ALLE_KATEGORIEN.forEach(k=>{
+    if(kuehe2Zusammen() && (k==="kuehe" || k==="kuehe2")) return;
+    const span=document.getElementById("total-"+k); if(!span || span.querySelector("input")) return;
+    const e=historyData.find(x=>x && x.kategorie===k && x.datum===getToday()); if(!e) return;
+    if(fmRegenHeute(k==="restbullen" ? "restRation" : k)) return;
+    const reste = k==="restbullen" ? Object.values(e.reste||{}).reduce((s,v)=>s+(typeof v==="number" && v>0 ? v : 0),0) : 0;
+    const kg=(num(e.gesamt)||0)+reste;
+    if(!(kg>0) || Math.abs(kg-(parseFloat(span.dataset.val)||0))<0.05) return;
+    span.dataset.val=kg.toFixed(1); span.textContent="Gesamt: "+kg.toFixed(1)+" kg";
+  });
+}
 
 // 2) Fressmenge: Rest-Vorschlag mit „Übernehmen“ nicht doppelt – nur ausblenden, wenn ihn die Rechner-Karte wirklich zeigt
 function designFmDoppelt(){

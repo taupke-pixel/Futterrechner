@@ -109,6 +109,11 @@ async function main() {
       const e = await A.evaluate(() => { const x = historyData.find(e => e.kategorie === "restbullen" && e.datum === getToday()); return x && { tiere: x.tiere, reste: x.reste }; });
       assert(e && e.tiere === 27 && e.reste && e.reste.kuehe === 180 && e.reste.kuehe2 === 95, JSON.stringify(e));
       assert((await restKarte(A).locator(".total").innerText()).includes("Gespeichert"));
+      // nach dem Speichern zeigt „Gesamt“ die gespeicherte Menge (+ Kuh-Reste), auch wenn danach das Ziel geändert wird
+      const r2 = await A.evaluate(() => { const x = historyData.find(e => e.kategorie === "restbullen" && e.datum === getToday()); const ziel = data.restbullen.ziel;
+        data.restbullen.ziel = 700; buildCalc(); const v = document.getElementById("total-restbullen").dataset.val; data.restbullen.ziel = ziel; save(); buildCalc();
+        return { v, soll: (x.gesamt + 180 + 95).toFixed(1) }; });
+      assert.strictEqual(r2.v, r2.soll, JSON.stringify(r2));
     });
 
     await pruefe("Gruppe 2: grüne Zeilen antippen → „Kühe Gruppe 2: anders geladen? Waage eintragen“ → 2290 statt 2235 kg; Mischliste bleibt", async () => {
@@ -163,6 +168,17 @@ async function main() {
       assert.deepStrictEqual(r, { gefragt: false, wert: 2290 });
     });
 
+    await pruefe("Stall 1 „Waage eintragen“: Leiste und Abladen-Zeile zeigen die Waage-Menge, gespeichert die echte Menge", async () => {
+      const r = await A.evaluate(() => {
+        const alt = [data.kuehe2.zusRest, data.kuehe2.zusRestTag, data.kuehe2.zusAnpassen];
+        data.kuehe2.zusRest = 2000; data.kuehe2.zusRestTag = getToday(); data.kuehe2.zusAnpassen = false; buildCalc();
+        const p = zusammenPlan(), out = { leiste: document.getElementById("total-zusammen1").dataset.val, soll: p.menge1.toFixed(1), zeile: document.querySelector(".zusammen-karte .zusammen-abladen").innerText, G: p.G };
+        [data.kuehe2.zusRest, data.kuehe2.zusRestTag, data.kuehe2.zusAnpassen] = alt; save(); buildCalc();
+        return out;
+      });
+      assert(r.leiste === r.soll && r.zeile.includes("abladen bis 2000 kg (" + (r.G - 2000).toFixed(0) + " kg"), JSON.stringify(r));
+    });
+
     await pruefe("Stall 1 gespeichert: Fenster geht für Gruppe 2 noch auf (Waage + Strohstall „anders abgeladen“ 900 kg ✎)", async () => {
       await A.evaluate(() => { zusammenSpeichern(1); showTab("calc"); buildCalc(); });
       await A.locator(".zusammen-karte .zusammen-rest").click();
@@ -192,6 +208,10 @@ async function main() {
       assert.strictEqual(r.echt, null, "Waage nach dem Speichern nicht zurückgesetzt");
       await A.evaluate(() => buildCalc());
       assert(!(await A.locator(".zusammen-karte").innerText()).includes("gespeichert mit"), "Hinweistext noch da");
+      // angezeigt wird die gespeicherte Menge: Gruppe 2 2290 kg (Strohstall 900 ✎, Rest Stall 2 1390), Stall 1 wie gespeichert
+      const anz = await A.evaluate(() => ({ g1: document.getElementById("total-zusammen1").dataset.val, g2: document.getElementById("total-zusammen2").dataset.val,
+        e1: historyData.find(e => e.kategorie === "kuehe" && e.datum === getToday()).gesamt.toFixed(1), rest: document.querySelector(".zusammen-karte .zusammen-rest").innerText }));
+      assert(anz.g2 === "2290.0" && anz.g1 === anz.e1 && anz.rest.includes("Rest: Stall 2 1390 kg"), JSON.stringify(anz));
       antwort = "2500"; await A.evaluate(() => zusammen2Eingeben());
       assert(meldungen[meldungen.length - 1].includes("schon gespeichert"), meldungen[meldungen.length - 1]);
     });

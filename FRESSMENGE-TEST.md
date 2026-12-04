@@ -30,6 +30,8 @@ Die normale App (https://taupke-pixel.github.io/Futterrechner/) ist **unverände
   Das kurzzeitige „± zu viel / zu wenig geladen“ je Zutat ist wieder entfernt (alte `ladeKorr`-Daten werden weggeräumt).
 - Zeile „Reste weggeworfen? [Tag nicht werten]“ an der Restmischung entfernt (04.12.): kein Rest = leergefressen (Fritz).
 - Karte „Kühe + Gruppe 2“: die kleinen grünen Hinweistexte („Waage zeigte …“, „… gespeichert um …“, „gleich lange …“) sind weg (04.12.), die Rechnung bleibt.
+  Leisten und Abladen-Zeilen zeigen die wirklich geladene Menge: gespeichert → Menge aus der History, sonst eingetragene Waage, sonst geplant
+  (nur Anzeige; an Regen-Tagen mit übernommenem Zuschlag bleibt die Rechner-Menge). Einzelkarten: „Gesamt“ nach dem Speichern = gespeicherte Menge.
 - Karte „Restmischung“ merkt sich das Zuklappen; „Für Berater“ unter Erweitert heißt jetzt „Feineinstellungen Rechnung“.
 - Alle prüfenden Tests auf einmal: `cd tests; npm run alle` (`tests/alle.js`).
 
