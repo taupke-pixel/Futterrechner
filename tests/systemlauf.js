@@ -99,8 +99,8 @@ async function main() {
       await T.evaluate(() => { data.restbullen.rest = 130; data.restbullen.rest2 = 150; data.restbullen.ziel = 900; data.restbullen.anz = 0; save(); buildCalc(); });
       const vor = await lager();
       const r = await T.evaluate(() => {
-        // Erwartung unabhängig von der App nachrechnen: Soll laut Bullenration minus vorhanden aus den Resten
-        const bull = data[restZiel()].items, erwartet = [], auff = restAuffuellen();   // Grundfutter anteilig aufs Zielgewicht (Fritz 28.11., einzeln geprüft in restmischung.js)
+        // Erwartung unabhängig von der App nachrechnen: Soll laut eigener Ration der Restmischung (data.restRation, seit 02.12.) minus vorhanden aus den Resten
+        const bull = data.restRation.items, erwartet = [], auff = restAuffuellen();   // Grundfutter anteilig aufs Zielgewicht (Fritz 28.11., einzeln geprüft in restmischung.js)
         restMischungZeilen().forEach(({ it, ist }) => {
           if ((it.type === "agf" || it.type === "mlf" || it.type === "wasser") && !bull.some(b => b.type === it.type && b.kg > 0)) return;
           const b = bull.find(b => (it.type && b.type) ? it.type === b.type : b.name === it.name);

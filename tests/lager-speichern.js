@@ -29,7 +29,9 @@ const szenarien = require("./szenarien");
   await zugang.warteAufApp(page, "emulator", true);
   await page.waitForTimeout(3000);
   const nachher = await page.evaluate(() => [lagerData.agf.bestand, lagerData.mlf.bestand]);
+  const richtig = JSON.stringify(direkt) === JSON.stringify(nachher);
   console.log(wurzel.includes("live") ? "LIVE-FASSUNG" : "NEUE FASSUNG", "warte", warte, "vorher", vorher, "nach Speichern", direkt, "nach Neuladen", nachher,
-    JSON.stringify(direkt) === JSON.stringify(nachher) ? "RICHTIG" : "FALSCH!");
+    richtig ? "RICHTIG" : "FALSCH!");
   await browser.close(); server.close();
-})();
+  process.exit(richtig ? 0 : 1);
+})().catch(e => { console.error(e); process.exit(1); });

@@ -1,11 +1,12 @@
 // Bildschirmfotos: Reiter „Fressmenge“ mit Futtergruppen (tests/.tmp/gruppen-*.png), Handy-Format.
-// Mit echten Stallzahlen: Kopplungscode als Umgebungsvariable FM_KOPPLUNG (nie ins Repository schreiben), sonst ohne Verbindung.
+// Braucht echte Stallzahlen: Kopplungscode als Umgebungsvariable FM_KOPPLUNG (nie ins Repository schreiben), sonst „übersprungen“ (Exit 0).
 const path = require("path");
 const { chromium, devices } = require("playwright");
 const { starteServer } = require("./server");
 const zugang = require("./zugang");
 
 (async () => {
+  if (!process.env.FM_KOPPLUNG) { console.log("bild-gruppen übersprungen: Umgebungsvariable FM_KOPPLUNG (Kopplungscode) fehlt."); return; }
   const server = await starteServer(path.join(__dirname, ".."), 5076);
   const browser = await chromium.launch();
   const context = await browser.newContext({ ...devices["Pixel 7"], locale: "de-DE", timezoneId: "Europe/Berlin" });
@@ -15,7 +16,7 @@ const zugang = require("./zugang");
   await page.goto("http://localhost:5076/?emulator=1&testversion=1");
   await zugang.warteAufApp(page, "emulator");
   await page.click("#fm-tab");
-  const code = process.env.FM_KOPPLUNG || "";
+  const code = process.env.FM_KOPPLUNG;
   if (code) {
     await page.fill("#fm-kopplung", code);
     await page.click("#fressmenge >> text=Verbinden");

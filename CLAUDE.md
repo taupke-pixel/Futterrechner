@@ -9,7 +9,7 @@ Eigentümer: Fritz (Milchviehhalter, kein Programmierer). Sprache im Umgang mit 
   https://taupke-pixel.github.io/Futterrechner/
 - Bibliotheken per `<script>`-Tag: Firebase JS SDK **8.10.0** (app, **auth**, firestore; Namespaced-API), EmailJS (`emailjs-com@3`),
   qrcode-generator 1.4.4 (cdnjs, QR wird im Gerät erzeugt). Weitere Seiten: `agb.html`, `datenschutz.html`, `download.html`.
-- **LIVE seit 06.10.2026** (von Fritz freigegeben): `main` = 782e30d (alles aus `fix/fehler-behebung`), neue
+- **LIVE seit 06.10.2026** (von Fritz freigegeben): `main` = 9310ae2 (Livegang 782e30d aus `fix/fehler-behebung`, seitdem Folgestände), neue
   `firestore.rules` im echten Projekt `futterrechner` aktiv, anonyme Anmeldung dort an. Fritz' Betrieb „Taupke-Westerhaus“
   (afDp00bdLNdynQ) ist `system/betreiber`. Ab jetzt gelten Regel 4/5 wieder streng: Änderungen erst auf Branch + Testprojekt,
   `main`/echte Rules/echte Daten nur mit ausdrücklicher Freigabe. Alte Fassung zum Vergleich: Commit d250375.
@@ -72,12 +72,13 @@ App als APK-Link (`download.html`).
   Kein Rollensystem – wer die PIN kennt, darf es. Details UMBAUPLAN.md Phase 3b. Branch `umbau/05-verwaltungs-pin`.
 - 06.10.2026: Fritz hat F1–F4, F8, F10 freigegeben (behoben auf `fix/fehler-behebung`, Test `tests/fehler.js`), F9 bleibt.
   Vergleichstest-Erwartung wurde dafür bewusst festgeschrieben (`vergleich.js --festschreiben`) – sonst nie.
+  Ausnahme: auf `fressmenge-test` dreimal mit Freigabe von Fritz festgeschrieben (3057249, a3e39c3, 85d14a3).
   AGB (`agb.html`, AGB-2026-10-06) und Datenschutzerklärung (`datenschutz.html`, Datenschutz-2026-10-06) ausgefüllt
   (Anbieter: Fritz Taupke-Westerhaus, Bersenbrücker Straße 11, 49434 Neuenkirchen-Vörden, taupkewesterhausfritz@gmail.com),
   rechtliche Prüfung steht aus. Neue Dienstleister/Datenarten → Datenschutzerklärung + Fassung anpassen.
 - Handy-Ansicht: zweiter `<style>`-Block in index.html (nur Aussehen). Test `tests/handy.js` (nichts breiter als Bildschirm).
 - Teilen: Einladungs-Link + WhatsApp/Kopieren unter dem QR-Code, „App weitergeben“; in der App über `FutterrechnerApp.teilen`.
-  App-Version bei Änderungen am Android-Teil erhöhen (`android/app/build.gradle`, zuletzt 2 / 1.1).
+  App-Version bei Änderungen am Android-Teil erhöhen (`android/app/build.gradle`, zuletzt 4 / 1.3).
 - Android: `android/` (WebView, Varianten live/probe). Signatur-Schlüssel `android/futterrechner.jks` + `keystore.properties`
   sind **nicht im Repo** (gitignored) – nie löschen. Werkzeuge: JDK Temurin 21, Android SDK in `%LOCALAPPDATA%\Android\Sdk`.
 - Kostenloser Firebase-Tarif: keine APK-Dateien auf Firebase Hosting (Test-APK kommt aus dem GitHub-Branch).
@@ -86,6 +87,9 @@ App als APK-Link (`download.html`).
 
 - Alles läuft im Emulator über `tests\emulator.ps1` (beendet Reste, startet auth+firestore, Projekt `demo-futterrechner`):
   `cd tests; npm test` oder einzeln `powershell -File tests\emulator.ps1 "node tests/vergleich.js"`.
+  - `npm test` = schnelle Grundtests. **Alle** prüfenden Tests nacheinander: `cd tests; npm run alle` (`tests/alle.js`; nimmt
+    `fressmenge-*`/`fm-*` automatisch mit, je Test eigener Emulator-Lauf mit Sperre `tests/.tmp/emulator-lock`, am Ende Übersicht
+    grün/rot; `node tests/alle.js <Suchwort>` nur passende). Bildschirmfotos (`bild-*`, `bilder`) und Android sind nicht dabei.
   - `vergleich.js` – Vergleichstest gegen Original `d250375` (Erwartung in `tests/erwartet/`, neu: `node vergleich.js --basis`).
     Muss **identisch** sein, inkl. zweitem Gerät.
   - `uebernahme.js` – alte Fassung → neue unter derselben Adresse, Datenübernahme 1:1, zweites altes Handy warnt.

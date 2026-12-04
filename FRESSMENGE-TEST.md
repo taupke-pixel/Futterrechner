@@ -7,9 +7,19 @@ Die normale App (https://taupke-pixel.github.io/Futterrechner/) ist **unverände
 - **Spiegel:** zeigt live deine echten Futterrechner-Daten, kann daran aber **nichts ändern** (Sperre im Code, Test `tests/testversion.js`).
   Eingetragen wird weiter in der normalen App.
 - Eigene Geräte-Anmeldung, eigener Gerätespeicher – stört die normale App nicht.
-- Die neuen Einstellungen (Gruppen, Werte, gemerkte Tage) liegen vorerst **nur auf dem jeweiligen Gerät**.
-  Für alle Geräte gemeinsam braucht es die Regel-Ergänzung für den Bereich `test/` (liegt fertig in `firestore.rules`,
-  Tests grün, **noch nicht veröffentlicht** – wartet auf Fritz' OK).
+- Regel-Ergänzung für den Bereich `test/` ist seit **19.11.2026 live** im echten Projekt (Fritz' OK).
+- Seit 03.12. werden die Fressmengen-Einstellungen (`fmCfg`: Einrichtung, Erweitert, Futterwerte, Futtergruppen, Gelerntes, Antworten)
+  **betriebsweit abgeglichen**: `test/{betriebId}/daten/fressmengeTestversion` (Testversion) bzw. `test/{betriebId}/daten/fressmenge`
+  (normale App, getrennt). Je Teil gewinnt der neuere Stand (Test `tests/fm-einstellungen-sync.js`).
+  Nur im Gerät bleiben `rationStand`, `tagesZuschlag`, `restNass` (beschreiben die Rationen dieses Geräts).
+
+## Aktueller Stand (04.12.2026)
+- Futtermittel von Hand eintragen wie im Berater-PDF (TS, NEL, XP, nXP …); Futtermittel umbenennen.
+- Bei mehreren Einträgen zu einem Futter gilt der **neueste**; TS-Änderung fragt vor dem Umrechnen.
+- Kasten „Ohne Nährwerte“ zeigt Futter ohne Werte; bei genau einem ähnlichen Futter wird nachgefragt.
+- Obergrenzen für Fressmenge und Rest-Zuschlag; kleine Änderungen starten die Wartezeit nicht neu.
+- Restmischung mit eigener Ration (`data.restRation`, seit 02.12.), Karte heißt bei eingeschalteter Fressmenge „Restmischung“.
+- Alle prüfenden Tests auf einmal: `cd tests; npm run alle` (`tests/alle.js`).
 
 ## Fertig (in der Testversion)
 | Punkt | Was |
@@ -41,5 +51,5 @@ Die normale App (https://taupke-pixel.github.io/Futterrechner/) ist **unverände
 ## Für Fritz zu tun
 1. Tablet: Testversion neu laden → Reiter „Fressmenge“ → „⚙ Einrichtung“ → Kopplungscode eintragen → „Verbinden“.
 2. Futtergruppen anlegen und Ställe zuordnen; Rest als „nicht füttern“ abhaken.
-3. Regel-Ergänzung `test/`: **nicht nötig** – Fritz testet nur auf dem Tablet (Entscheidung 14.11.2026). Bleibt unveröffentlicht.
+3. ~~Regel-Ergänzung `test/`~~ erledigt – seit 19.11.2026 live (Fritz' OK).
 4. ~~Berater-PDF schicken~~ erledigt (14.11.) – in der Testversion „📄 Neue Ration hochladen“ ausprobieren.

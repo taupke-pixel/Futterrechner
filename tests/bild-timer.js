@@ -22,6 +22,8 @@ const szenarien = require("./szenarien");
   // 1) Rechner: alle Gruppen zugeklappt, Timer unten, Countdown 8 Minuten eingestellt
   await page.evaluate(() => { showTab("calc"); ["kuehe","faersen","bullen","restbullen","trocken","kaelber"].forEach(c => data[c].collapsed = true); buildCalc(); });
   await page.locator("#timer-kasten").scrollIntoViewIfNeeded();
+  // Timer startet eingeklappt (Design Fritz 29.11.) → aufklappen wie in tests/timer.js
+  if (await page.locator("#timer-kasten.collapsed").count()) await page.click("#timer-kasten .cat-header");
   await page.screenshot({ path: ziel("timer-rechner.png") });
   // laufend
   await page.click("#timer-box .start");
@@ -29,9 +31,7 @@ const szenarien = require("./szenarien");
   await page.locator("#timer-kasten").screenshot({ path: ziel("timer-rechner-laeuft.png") });
   await page.click("#timer-box .pause");
   await page.click("#timer-box button:has-text('Zurücksetzen')");
-  // 2) Taschenrechner
-  await page.evaluate(() => { TIMER_ORT = "calc2"; buildCalc(); buildCalc2(); showTab("calc2"); window.scrollTo(0, 0); });
-  await page.screenshot({ path: ziel("timer-taschenrechner.png"), fullPage: true });
+  // (Bild „Taschenrechner“ entfällt: Timer steht fest auf dem Rechner, TIMER_ORT ist seit 23.10. eine Konstante)
   // Alarm-Ansicht
   await page.evaluate(() => { timer.dauer = 2; timer.rest = 2; timerNeuZeichnen(); });
   await page.click("#timer-box .start");

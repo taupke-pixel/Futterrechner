@@ -501,7 +501,10 @@ async function main() {
 
     await pruefe("Ohne „zusammen“ ist der Rechner Zeichen für Zeichen wie vorher (Ausgangsstand)", async () => {
       await page.evaluate(() => { const k2 = data.kuehe2.items; k2.forEach(i => i.kg = 0); k2.find(i => i.type === "mlf").kg = 4; data.kuehe2.items.slice(0, 4).forEach((it, i) => { it.name = "Futter " + (i + 1); }); historyData = historyData.filter(h => h.datum !== getToday()); save(); showTab("calc"); buildCalc(); });
-      assert.strictEqual(await page.evaluate(() => document.getElementById("calc").innerHTML), vorher);
+      // Einzige erlaubte Abweichung: Fressmenge war zwischendurch an → Karte „Restmischung Bullen“ heißt seitdem „Restmischung“ (restNameUmstellen, gewollt)
+      const umbenannt = await page.evaluate(() => !!globalCfg.restNameGeprueft && globalCfg.restbullenName === "Restmischung");
+      const erwartet = umbenannt ? vorher.split("Restmischung Bullen").join("Restmischung") : vorher;
+      assert.strictEqual(await page.evaluate(() => document.getElementById("calc").innerHTML), erwartet);
     });
 
     await pruefe("Keine Seitenfehler", async () => {

@@ -131,6 +131,14 @@ Kurz und einfach: Was ist fertig, was kommt als Nächstes, was du testen kannst.
 - [ ] In der App „Backup erstellen“ → Speicherort wählen → Datei ist da.
 - [ ] Im Handy-Browser den Verlauf löschen → App öffnen → immer noch freigeschaltet.
 
+## 🐄 Paket Fressmengen (Testversion)
+- **Wo:** eigene Test-Adresse https://taupke-pixel.github.io/futterrechner-test/ – die **normale App bleibt unverändert**.
+- **Was es kann:** schaut, wie viel deine Tiere wirklich fressen (aus den Resten), zeigt Restquote und Ampel mit Empfehlung,
+  holt Tierzahlen aus dem Herdenmanager, rechnet mit Wetter (Regen, Hitze), liest das Berater-PDF ein, Futter auch von Hand
+  eintragen, Hinweise zur Ration und Rationswechsel über mehrere Tage. Gruppen ohne Reste bekommen Standard-Fressmengen, die dazulernen.
+- Die Fressmengen-Einstellungen gelten seit 03.12. für alle deine Geräte gleich.
+- Genauer Stand: `FRESSMENGE-TEST.md`.
+
 ## ⏭️ Als Nächstes
 - **Livegang** – nur mit deiner ausdrücklichen Freigabe. Ablauf steht in `UMBAUPLAN.md` (Abschnitt „Livegang“):
   Backup, anonyme Anmeldung im echten Projekt einschalten, Regeln + `main` gleichzeitig, dich als Betreiber eintragen,

@@ -39,6 +39,17 @@ const ZIEL = path.join(__dirname, ".tmp", "bilder");
   await A.waitForTimeout(800);
   await A.evaluate(() => document.getElementById("betrieb").scrollIntoView());
   await bild(A, "4a-vor-klick");
+  // Ohne Verwaltungs-PIN bricht einladungErzeugen ab → PIN festlegen wie in tests/geraete.js
+  const pinEingeben = async p => {
+    await A.waitForFunction(() => document.getElementById("pinDialog").style.display === "flex", null, { timeout: 15000 });
+    await A.fill("#pinDialog-feld", p);
+    await A.click("#pinDialog-ok");
+  };
+  await A.waitForSelector("text=Verwaltungs-PIN festlegen", { timeout: 15000 });
+  await A.click("#verwaltung-hinweis button");
+  await pinEingeben("246810");
+  await pinEingeben("246810");
+  await A.waitForFunction(() => document.getElementById("verwaltung-hinweis").textContent.includes("PIN ändern"), null, { timeout: 15000 });
   await A.click("#einladen-knopf", { timeout: 5000 }).catch(async e => { console.log("Klick blockiert"); await A.evaluate(() => einladungErzeugen()); });
   await A.waitForSelector("#einladung-qr svg");
   await A.evaluate(() => document.getElementById("betrieb").scrollIntoView());
