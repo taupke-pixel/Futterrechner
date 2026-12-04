@@ -22,10 +22,13 @@ Die normale App (https://taupke-pixel.github.io/Futterrechner/) ist **unverände
 - Rest-Vorschlag (seit 04.12.): beruht auf dem **neuesten Tag mit eingetragenem Rest** (auf 24 Std. umgerechnet), nicht auf einem Mittelwert; älter als 3 Tage → kein Vorschlag. „Vergessen“ zählt nicht mehr, sobald der Rest nachgetragen ist (Test `tests/fressmenge-vortag.js`).
 - Karte „Restmischung“ (seit 04.12., mit Fressmenge) wie die anderen Karten: oben „Tiere“ + „Aus den Ställen … übernehmen“, darunter die Rest-Felder,
   unten „Gesamt … kg“ mit kilo + Speichern (Gesamt mit kilo antippen = Zielgewicht; das Feld „Ziel“ oben entfällt).
-- „± zu viel / zu wenig geladen“ (seit 04.12.) an jeder Karte (bei „zusammen“ je Gruppe): Zutat antippen → kg → „+ zu viel“/„− zu wenig“,
-  oder „Waage zeigte insgesamt … kg“. Mischliste bleibt; Fressmenge/Reste rechnen mit der wirklich vorgelegten Menge (TS des Tages gewogen),
-  AGF/MLF/Wasser werden einmal im Lager nachgebucht. Gespeichert in `fmCfg.ladeKorr` (geht an alle Geräte, 365 Tage), im Spiegel nur Anzeige
-  (Test `tests/fressmenge-zuviel.js`). Bei „zusammen“ kann Gruppe 2 jetzt auch je Stall „anders abgeladen“ eintragen (auch nach Speichern von Stall 1).
+- Gruppe 2 bei „zusammen“ (seit 04.12.) wie Stall 1: grüne Abladen-Zeilen antippen → „Kühe Gruppe 2: anders geladen? Waage eintragen“ →
+  wirklich geladenes Gewicht. Gilt heute bis zum Speichern von Gruppe 2 (`data.kuehe2.zus2Echt`, geht mit den Futterdaten an alle Geräte);
+  der Eintrag bekommt diese Menge (Futter/Lager im selben Verhältnis), mehr als geplant zählt wie bei Stall 1 als „mehr“. Je Stall
+  „anders abgeladen“ (Strohstall) geht auch nach dem Speichern von Stall 1. Im Spiegel nicht änderbar (Test `tests/fressmenge-waage2.js`).
+  Das kurzzeitige „± zu viel / zu wenig geladen“ je Zutat ist wieder entfernt (alte `ladeKorr`-Daten werden weggeräumt).
+- Zeile „Reste weggeworfen? [Tag nicht werten]“ an der Restmischung entfernt (04.12.). Dafür fragt der Reiter bei einem Rest von genau 0 kg
+  „Rest 0 kg – wirklich leergefressen?“ [Ja, leergefressen] / [Reste weggeworfen / anders verwertet] – letzteres nimmt den Tag ganz aus der Wertung.
 - Karte „Restmischung“ merkt sich das Zuklappen; „Für Berater“ unter Erweitert heißt jetzt „Feineinstellungen Rechnung“.
 - Alle prüfenden Tests auf einmal: `cd tests; npm run alle` (`tests/alle.js`).
 
