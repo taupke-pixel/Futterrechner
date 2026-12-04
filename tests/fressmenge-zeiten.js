@@ -158,8 +158,8 @@ async function main() {
     await pruefe("Rechner › Restmischung kompakt: „Rest Stall 1“ + Feld je Zeile, Waage-Feld bleibt, Eingaben wirken wie vorher", async () => {
       await page.evaluate(() => { data.restbullen.collapsed = false; showTab("calc"); buildCalc(); });
       const zeilen = await page.$$eval(".fm-rest-kompakt > div", d => d.map(e => e.textContent.replace(/\s+/g, " ").trim()));
-      assert.deepStrictEqual(zeilen, ["Rest Stall 1", "Rest Kühe Gruppe 2", "Waage zeigt insgesamt (kg)", "Ziel (kg)", "Tiere"], zeilen.join(" | "));   // seit 491eae8 (02.12.): Zeile heißt „Tiere“ wie bei den anderen Karten
-      const f = page.locator(".fm-rest-kompakt input").first();
+      assert.deepStrictEqual(zeilen, ["Tiere", "Rest Stall 1", "Rest Kühe Gruppe 2", "Waage zeigt insgesamt (kg)"], zeilen.join(" | "));   // seit 04.12. wie die anderen Karten: Tiere oben, Ziel = Gesamt unten (kilo)
+      const f = page.locator(".fm-rest-kompakt > div", { hasText: "Rest Stall 1" }).locator("input");
       await f.fill("140"); await f.dispatchEvent("input");
       assert.strictEqual(await page.evaluate(() => data.restbullen.rest), 140);
       assert(!(await page.locator("#calc .cat-header.cat-restbullen >> xpath=..").innerText()).includes("vorhanden (kg)"));

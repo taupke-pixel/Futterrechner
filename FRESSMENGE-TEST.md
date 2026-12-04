@@ -20,6 +20,12 @@ Die normale App (https://taupke-pixel.github.io/Futterrechner/) ist **unverände
 - Obergrenzen für Fressmenge und Rest-Zuschlag; kleine Änderungen starten die Wartezeit nicht neu.
 - Restmischung mit eigener Ration (`data.restRation`, seit 02.12.), Karte heißt bei eingeschalteter Fressmenge „Restmischung“.
 - Rest-Vorschlag (seit 04.12.): beruht auf dem **neuesten Tag mit eingetragenem Rest** (auf 24 Std. umgerechnet), nicht auf einem Mittelwert; älter als 3 Tage → kein Vorschlag. „Vergessen“ zählt nicht mehr, sobald der Rest nachgetragen ist (Test `tests/fressmenge-vortag.js`).
+- Karte „Restmischung“ (seit 04.12., mit Fressmenge) wie die anderen Karten: oben „Tiere“ + „Aus den Ställen … übernehmen“, darunter die Rest-Felder,
+  unten „Gesamt … kg“ mit kilo + Speichern (Gesamt mit kilo antippen = Zielgewicht; das Feld „Ziel“ oben entfällt).
+- „± zu viel / zu wenig geladen“ (seit 04.12.) an jeder Karte (bei „zusammen“ je Gruppe): Zutat antippen → kg → „+ zu viel“/„− zu wenig“,
+  oder „Waage zeigte insgesamt … kg“. Mischliste bleibt; Fressmenge/Reste rechnen mit der wirklich vorgelegten Menge (TS des Tages gewogen),
+  AGF/MLF/Wasser werden einmal im Lager nachgebucht. Gespeichert in `fmCfg.ladeKorr` (geht an alle Geräte, 365 Tage), im Spiegel nur Anzeige
+  (Test `tests/fressmenge-zuviel.js`). Bei „zusammen“ kann Gruppe 2 jetzt auch je Stall „anders abgeladen“ eintragen (auch nach Speichern von Stall 1).
 - Karte „Restmischung“ merkt sich das Zuklappen; „Für Berater“ unter Erweitert heißt jetzt „Feineinstellungen Rechnung“.
 - Alle prüfenden Tests auf einmal: `cd tests; npm run alle` (`tests/alle.js`).
 

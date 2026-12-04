@@ -5232,7 +5232,11 @@ function zusammenStaelle(g, menge){
   const pl=g ? (g.staelle||[]).map(fmPlatz).filter(x=>x && !x.entfernt) : [];
   const summe=pl.reduce((s,p)=>s+(p.anzahl||0),0);
   if(pl.length<2 || !(summe>0) || !(menge>0)) return null;
-  return pl.map(p=>({ p, menge:menge*(p.anzahl||0)/summe }));
+  // „anders abgeladen“ je Stall (Fritz 04.12., wie in den anderen Karten): fester Wert, der Rest verteilt sich auf die übrigen Ställe
+  const fest=((fmTage[fmIso(new Date())]||{}).abladen||{})[g.id]||{};
+  const festSumme=pl.reduce((s,p)=>s+(p.id in fest ? fest[p.id] : 0),0), offen=pl.filter(p=>!(p.id in fest)).reduce((s,p)=>s+(p.anzahl||0),0);
+  if(!Object.keys(fest).some(id=>pl.some(p=>p.id===id))) return pl.map(p=>({ p, menge:menge*(p.anzahl||0)/summe }));
+  return pl.map(p=>({ p, fest:p.id in fest, menge: p.id in fest ? fest[p.id] : (offen>0 ? Math.max(0,menge-festSumme)*(p.anzahl||0)/offen : 0) }));
 }
 function zusammenHmTiere(g, k){
   if(!g) return "";
@@ -5259,13 +5263,13 @@ function zusammenKarteHtml(){
   const einStall=(g, ersatz)=>{ const pl=g ? (g.staelle||[]).map(fmPlatz).filter(x=>x && !x.entfernt) : []; return pl.length===1 ? fmPlatzName(pl[0]) : ersatz; };
   const zeile=(inhalt)=>`<div class="zusammen-stall" style="${gruen}">${inhalt}</div>`;
   let wagen=p.G;
-  const teile1 = st1 ? st1.map(({p:pl,menge},i)=>{ wagen-=menge; return { name:fmPlatzName(pl), bis:i===st1.length-1?p.geplant:wagen, menge }; })
+  const teile1 = st1 ? st1.map(({p:pl,menge,fest},i)=>{ wagen-=menge; return { name:fmPlatzName(pl), bis:i===st1.length-1?p.geplant:wagen, menge, fest }; })
     : [{ name:einStall(hm && hm.g1, n1), bis:p.geplant, menge:p.G-p.geplant }];
-  const ablade1 = teile1.map(t=>zeile(`▼ ${t.name} abladen bis ${t.bis.toFixed(0)} kg <span class="ablade-klein" style="font-weight:normal">(${t.menge.toFixed(0)} kg${fmProzent(t.menge,p.G)})</span>`)).join("");
+  const ablade1 = teile1.map(t=>zeile(`▼ ${t.name} abladen bis ${t.bis.toFixed(0)} kg <span class="ablade-klein" style="font-weight:normal">(${t.menge.toFixed(0)} kg${fmProzent(t.menge,p.G)})</span>${t.fest?" ✎":""}`)).join("");
   let wagen2=lauf2;
-  const teile2 = st2 ? st2.map(({p:pl,menge},i)=>{ wagen2-=menge; return { name:fmPlatzName(pl), bis:wagen2, menge, letzter:i===st2.length-1 }; })
+  const teile2 = st2 ? st2.map(({p:pl,menge,fest},i)=>{ wagen2-=menge; return { name:fmPlatzName(pl), bis:wagen2, menge, fest, letzter:i===st2.length-1 }; })
     : [{ name:einStall(hm && hm.g2, n2), menge:lauf2, letzter:true }];
-  const ablade2 = teile2.map(t=>zeile(t.letzter ? `→ Rest: ${t.name} ${t.menge.toFixed(0)} kg<span class="ablade-klein" style="font-weight:normal">${fmProzent(t.menge,lauf2)}</span>` : `▼ ${t.name} abladen bis ${t.bis.toFixed(0)} kg <span class="ablade-klein" style="font-weight:normal">(${t.menge.toFixed(0)} kg${fmProzent(t.menge,lauf2)})</span>`)).join("");
+  const ablade2 = teile2.map(t=>zeile((t.letzter ? `→ Rest: ${t.name} ${t.menge.toFixed(0)} kg<span class="ablade-klein" style="font-weight:normal">${fmProzent(t.menge,lauf2)}</span>` : `▼ ${t.name} abladen bis ${t.bis.toFixed(0)} kg <span class="ablade-klein" style="font-weight:normal">(${t.menge.toFixed(0)} kg${fmProzent(t.menge,lauf2)})</span>`)+(t.fest?" ✎":""))).join("");
   const info = p.echt===null ? "" : `<div style="font-size:13px;color:#1b5e20;margin-top:4px">✎ Waage zeigte ${p.echt.toFixed(0)} kg → ${n1} hat ${p.menge1.toFixed(0)} kg bekommen</div>`
     + (data.kuehe2.zusAnpassen===false && p.menge1>p.plan1+fmWert("waageToleranz") ? `<div class="zusammen-faktor" style="font-size:13px;color:#1b5e20">${n2} wird normal gefüttert – die ${(p.menge1-p.plan1).toFixed(0)} kg mehr rechnet die Auswertung beim Rest mit.</div>` : "")
     + (p.faktor2>1.005 ? `<div class="zusammen-faktor" style="font-size:13px;color:#1b5e20">Damit beide gleich lange reichen, bekommt ${n2} auch +${Math.round((p.faktor2-1)*100)} %.</div>` : "");
@@ -5488,6 +5492,9 @@ function fmCfgKuerzen(){
   const kuerzen=(k, tag)=>{ const l=fmCfg[k]; if(!Array.isArray(l)) return; const neu=l.filter(x=>{ const d=x && tag(x); return typeof d!=="string" || d.slice(0,10)>=grenze; }); if(neu.length!==l.length) fmCfg[k]=neu; };
   kuerzen("protokoll", x=>x.zeit);
   kuerzen("korrekturen", x=>x.datum);
+  // „zu viel / zu wenig geladen“ je Tag (Fritz 04.12.): Tage älter als 365 Tage fallen weg
+  const lk=fmCfg.ladeKorr;
+  if(lk && typeof lk==="object" && Object.keys(lk).some(d=>d<grenze)){ const neu={}; Object.keys(lk).filter(d=>d>=grenze).forEach(d=>{ neu[d]=lk[d]; }); fmCfg.ladeKorr=neu; }
   const e=fmCfg.erledigt; if(!e || typeof e!=="object") return;
   const teil=s=>{ const p=String(s).split("|"); return p.length>=3 ? { g:p[0], d:p[1], art:p.slice(2).join("|") } : null; };
   const alle=Object.keys(e).map(s=>({ s, t:teil(s) })).filter(x=>x.t);
@@ -6036,6 +6043,9 @@ function fmReihe(g){
     if(e.kategorie==="restbullen"){ restTage.add(d); if(e.reste && !resteEintrag[d]) resteEintrag[d]=e.reste; }
     else if(e.kategorie===restZiel() && e.kategorie!==g.karte) bullenTage.add(d);
   });
+  // „zu viel / zu wenig geladen“ (Fritz 04.12.): vorgelegt = gerechnet + Korrektur bzw. „Waage zeigte insgesamt“
+  const korr={};
+  Object.keys(vorlage).forEach(d=>{ const k=fmLadeKorr(d, g.karte); if(k){ korr[d]={ plan:vorlage[d], k }; vorlage[d]=fmKorrMenge(vorlage[d], k); } });
   const heute=fmIso(new Date()), antworten=fmCfg.antworten||{};
   const vTage=Object.keys(vorlage).sort();
   const reihe=[];
@@ -6057,14 +6067,15 @@ function fmReihe(g){
     const h = zeit[v] && vTage[i+1] && zeit[vTage[i+1]] ? (new Date(zeit[vTage[i+1]])-new Date(zeit[v]))/3600000 : null;
     // Was im Futterwagen hängen bleibt, wurde nicht vorgelegt (bei „zusammen“ nur bei der zweiten Gruppe – dort wird der Wagen leer)
     const wagen = (kuehe2Zusammen() && g.karte==="kuehe") ? 0 : fmWert("wagenRest");
-    reihe.push({ datum:v, zeit:zeit[v]||null, vorlage:Math.max(0, vorlage[v]-wagen), mehr:mehr[v]||0, rest, fehlt, tiere:n, stunden:(h>=12 && h<=48) ? h : null, tmax:w.tmax, regen:w.regen, thi:fmThi(w.tmax,w.rh) });
+    reihe.push({ datum:v, zeit:zeit[v]||null, vorlage:Math.max(0, vorlage[v]-wagen), mehr:mehr[v]||0, rest, fehlt, tiere:n, stunden:(h>=12 && h<=48) ? h : null, tmax:w.tmax, regen:w.regen, thi:fmThi(w.tmax,w.rh), ...(korr[v] ? { korr:korr[v] } : {}) });
   });
   return fmAntwortenAnwenden(g, fmTmErgaenzen(g, fmReiheBewerten(reihe)));
 }
 // Mit der Trockensubstanz der Mischung (aus der Berater-Ration) zusätzlich in kg TM rechnen
+// (Tag mit „zu viel / zu wenig geladen“: TS des Tages mit den Korrektur-Futtern gewogen, fmKorrTs)
 function fmTmErgaenzen(g, reihe){
-  const ts=fmTsVon(g.karte);
-  reihe.forEach(t=>{ t.ts=ts; t.jeTierTm = (ts && t.jeTier!==null) ? t.jeTier*ts : null; });
+  const ts0=fmTsVon(g.karte);
+  reihe.forEach(t=>{ const ts = t.korr ? fmKorrTs(ts0, t.korr.plan, t.korr.k) : ts0; t.ts=ts; t.jeTierTm = (ts && t.jeTier!==null) ? t.jeTier*ts : null; });
   return reihe;
 }
 // Einheit für Anzeige, Frühwarnung, Montag-Effekt und Lerntage: immer kg FM (Wunsch Fritz 02.12.: nicht still auf TM umschalten).
@@ -7674,6 +7685,11 @@ function fmAbladenKorrigieren(gid, stallId, art){
   fmAndersZu(); fmSpeichern(); buildCalc();
 }
 function fmAbladenSoll(g, stallId){
+  // „zusammen mischen“ (Fritz 04.12.): Menge des Stalls wie in der gemeinsamen Karte (Stall 1 bzw. Gruppe 2)
+  if(kuehe2Zusammen() && (g.karte==="kuehe" || g.karte==="kuehe2")){
+    const p=zusammenPlan(), menge = g.karte==="kuehe" ? p.G-p.geplant : p.rest2+p.zugabe.reduce((s,z)=>s+z.kg,0);
+    const st=zusammenStaelle(g, menge), x=st && st.find(y=>y.p.id===stallId); return x ? x.menge : 0;
+  }
   const z=fmAbladenZeilen(g); const x=z && z.find(y=>y.p.id===stallId); return x ? x.menge : 0;
 }
 function fmAndersOeffnen(gid, stallId){
@@ -8138,7 +8154,7 @@ function fmZeitenHtml(g){
 // Tagesreihe einer Gruppe ohne Reste: gefüttert (kg je Tier, auf 24 Std. umgerechnet über den Abstand zur nächsten Fütterung)
 function fmOhneReihe(g){
   const e=historyData.filter(x=>x && x.kategorie===g.karte && x.zeit).map(x=>({ x, t:new Date(x.zeit) })).sort((a,b)=>a.t-b.t);
-  const reihe=[], tsVon={};
+  const reihe=[], tsVon={}, korrDa=new Set();
   for(let i=0;i<e.length;i++){
     const d=fmIso(e[i].t), h = e[i+1] ? (e[i+1].t-e[i].t)/3600000 : null;
     const hm=fmTage[d] && fmTage[d].tiere && fmTage[d].tiere[g.id], tiere=(hm && hm.anzahl) || num(e[i].x.tiere) || 0;
@@ -8147,8 +8163,11 @@ function fmOhneReihe(g){
     // Restmischung Bullen: die Kuh-Reste (am Eintrag gespeichert) wurden mit verfüttert – zählen zur Menge (Freigabe Fritz 02.12.);
     // Einträge ohne „reste“ (ältere Einträge, andere Gruppen) bleiben wie bisher nur „gesamt“
     const reste=Object.values(e[i].x.reste||{}).reduce((s,v)=>s+(typeof v==="number" && v>0 ? v : 0),0);
-    const kg=(num(e[i].x.gesamt)||0)+reste;
-    const jeTier24 = ok ? kg*24/h/tiere : null, ts=fmOhneTs(g, e[i].x, tsVon);
+    const plan=(num(e[i].x.gesamt)||0)+reste;
+    // „zu viel / zu wenig geladen“ (Fritz 04.12.): einmal je Tag und Karte, Waage insgesamt hat Vorrang
+    const k = korrDa.has(d) ? null : fmLadeKorr(d, g.karte); if(k) korrDa.add(d);
+    const kg=fmKorrMenge(plan, k);
+    const jeTier24 = ok ? kg*24/h/tiere : null, ts=fmKorrTs(fmOhneTs(g, e[i].x, tsVon), plan, k);
     // Trockenmasse nur zur Anzeige (03.12.): jeTierTm = je Tier/Tag × TS des Tages (fehlt eine TS, bleibt es bei FM)
     reihe.push({ datum:d, kg, reste, tiere, stunden:ok?h:null, jeTier24, ts, jeTierTm: (jeTier24!==null && ts) ? jeTier24*ts : null, tmax:w.tmax, regen:w.regen });
   }
@@ -8230,9 +8249,9 @@ function fmRationZeileHtml(g){
 
 // Abladen-Fenster: grüne Zeilen antippen → Reihenfolge ändern (▲▼) und „anders abgeladen“
 let fmAbladenArgs=null;
-function fmAbladenOeffnen(gids, zusammen){
+function fmAbladenOeffnen(gids, zusammen, fest){
   fmAndersZu();
-  fmAbladenArgs=[gids, !!zusammen];
+  fmAbladenArgs=[gids, !!zusammen, !!fest];
   const gruppen=gids.map(id=>fmGruppen().find(x=>x.id===id)).filter(Boolean);
   const teil=g=>{
     const pl=(g.staelle||[]).map(fmPlatz).filter(x=>x && !x.entfernt);
@@ -8241,15 +8260,17 @@ function fmAbladenOeffnen(gids, zusammen){
         <span style="flex:1">${i+1}. ${fmPlatzName(p)}</span>
         <button class="fm-hoch" ${i===0?"disabled":""} onclick="fmStallVerschieben('${g.id}','${p.id}',-1)" style="padding:2px 10px">▲</button>
         <button class="fm-runter" ${i===pl.length-1?"disabled":""} onclick="fmStallVerschieben('${g.id}','${p.id}',1)" style="padding:2px 10px">▼</button>
-        ${zusammen ? "" : `<button class="fm-anders-knopf" onclick="fmAndersOeffnen('${g.id}','${p.id}')" style="font-size:13px">anders abgeladen</button>`}
+        ${zusammen && i===pl.length-1 ? "" : `<button class="fm-anders-knopf" onclick="fmAndersOeffnen('${g.id}','${p.id}')" style="font-size:13px">anders abgeladen</button>`}
       </div>`).join("")}`;
   };
+  // „zusammen“: der letzte Stall einer Gruppe bekommt den Rest (kein „anders abgeladen“); Stall 1 ändert man über die Waage (Fritz 04.12.)
   const d=document.createElement("div"); d.id="fm-anders";
   d.style.cssText="position:fixed;left:0;right:0;bottom:0;z-index:55;background:#fff;box-shadow:0 -4px 16px rgba(0,0,0,.25);border-radius:14px 14px 0 0;padding:14px 16px 18px;max-height:80vh;overflow:auto";
   d.innerHTML=`<b>Reihenfolge beim Abladen</b>
     ${gruppen.map(teil).join("")}
     <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px">
-      ${zusammen ? `<button class="save-btn" onclick="fmAndersZu();zusammenRestEingeben()">Anders abgeladen? Waage eintragen</button>` : ""}
+      ${zusammen && !fest ? `<button class="save-btn" onclick="fmAndersZu();zusammenRestEingeben()">Anders abgeladen? Waage eintragen</button>` : ""}
+      ${fest ? `<div style="font-size:13px;color:#1b5e20;width:100%">${fmEsc(globalCfg.kueheName)} ist gespeichert – Mengen und Waage bleiben, nur die Verteilung auf die Ställe ist noch änderbar.</div>` : ""}
       <button onclick="fmAndersZu()">Schließen</button></div>`;
   document.body.appendChild(d);
 }
@@ -8262,8 +8283,14 @@ function fmStallVerschieben(gid, id, dir){
   if(fmAbladenArgs) fmAbladenOeffnen(...fmAbladenArgs);
 }
 function zusammenAbladenOeffnen(){
-  if(zusammenFestHinweis()) return;
-  const hm=zusammenHm(), ids=hm ? [hm.g1, hm.g2].filter(Boolean).map(g=>g.id) : [];
+  const hm=zusammenHm();
+  // Stall 1 schon gespeichert: Plan bleibt, Gruppe 2 kann aber noch je Stall „anders abgeladen“ eintragen (Fritz 04.12.)
+  if(zusammenPlanFest()){
+    const pl=hm && hm.g2 ? (hm.g2.staelle||[]).map(fmPlatz).filter(x=>x && !x.entfernt) : [];
+    if(pl.length>1 && !fmNurAnsehen()){ fmAbladenOeffnen([hm.g2.id], true, true); return; }
+    zusammenFestHinweis(); return;
+  }
+  const ids=hm ? [hm.g1, hm.g2].filter(Boolean).map(g=>g.id) : [];
   if(!ids.length){ zusammenRestEingeben(); return; }
   fmAbladenOeffnen(ids, true);
 }
@@ -9121,20 +9148,40 @@ function designRestKarte(){
       if(!(rest>0) && c.length>Math.max(ii,si)) c[ii].classList.add("design-aus");
     });
   }
-  const komp=body.querySelector(".fm-rest-kompakt"), hm=komp && komp.querySelector(":scope > .fm-hm-zeile");
-  if(!hm) return;
-  const ziel=[...komp.children].find(z=>z!==hm && /^Ziel/.test(((z.querySelector("span")||{}).textContent||"").trim()));
-  if(!ziel) return;
-  const b=hm.querySelector(":scope > b");
-  if(b){
-    const heute=[...hm.querySelectorAll(":scope > span")].find(x=>/heute/.test(x.textContent)), knopf=hm.querySelector(":scope > button"), vorschlag=hm.querySelector(":scope > .fm-vorschlag");
-    const neu=document.createElement("div"); neu.className="rest-ziel-hinweis design-neu";
-    neu.textContent="aus den Ställen "+b.textContent.trim()+(heute ? " ("+heute.textContent.trim()+")" : "");
-    if(knopf){ knopf.removeAttribute("style"); knopf.className="link-knopf"; neu.append(" · "); neu.appendChild(knopf); }
-    hm.innerHTML=""; hm.appendChild(neu); if(vorschlag) hm.appendChild(vorschlag);
-    hm.style.cssText="margin:-2px 0 6px";
-  }
-  ziel.insertAdjacentElement("afterend", hm);
+  const komp=body.querySelector(".fm-rest-kompakt");
+  if(komp) restKarteWieAndere(body, komp);
+}
+// Restmischung wie die anderen Karten (Wunsch Fritz 04.12., nur mit Fressmenge): oben „Tiere“ mit der Empfehlung aus den Ställen
+// und „übernehmen“ (dieselbe Zeile wie bei den anderen Karten), darunter die Reste, unten „Gesamt: … kg“ mit kilo und Speichern.
+// Das Zielgewicht ist jetzt das Gesamt: kilo antippen, dann Gesamt antippen und eingeben (rechnet wie das frühere Feld „Ziel“).
+function restKarteWieAndere(body, komp){
+  const text=z=>((z.querySelector(":scope > span")||{}).textContent||"").trim();
+  const zeilen=[...komp.children], tiere=zeilen.find(z=>text(z)==="Tiere"), ziel=zeilen.find(z=>/^Ziel/.test(text(z)));
+  const hm=komp.querySelector(":scope > .fm-hm-zeile");
+  if(tiere){ komp.insertBefore(tiere, komp.firstChild); if(hm) tiere.insertAdjacentElement("afterend", hm); }
+  if(ziel) ziel.remove();
+  const total=body.querySelector(".total");
+  if(!total || total.querySelector("#total-restbullen")) return;
+  const kg=fmRestAbladenGesamt()||0;
+  total.insertAdjacentHTML("afterbegin", `<span id="total-restbullen" data-val="${kg.toFixed(1)}" onclick="restGesamtBearbeiten()">Gesamt: ${kg.toFixed(1)} kg</span>
+    <button class="kilo-btn ${kiloMode.restbullen?'active':''}" onclick="toggleKilo('restbullen')">kilo</button> `);
+}
+function restGesamtBearbeiten(){
+  if(!kiloMode.restbullen || fmNurAnsehen()) return;
+  const s=document.getElementById("total-restbullen"); if(!s || s.querySelector("input")) return;
+  s.innerHTML=`<input class="inline-total-input" id="edit-total-restbullen" type="number" value="${parseFloat(s.dataset.val)||0}" step="0.1"> kg`;
+  const input=document.getElementById("edit-total-restbullen");
+  input.focus();
+  input.onblur=()=>restGesamtSetzen(input.value);
+  input.onkeydown=e=>{ if(e.key==="Enter") input.blur(); };
+}
+// wie früher das Feld „Ziel (kg)“: Zielgewicht setzen, Tierzahl = Ziel ÷ Ration je Tier (gerundet); leer = nichts ändern
+function restGesamtSetzen(wert){
+  if(String(wert).trim()==="" || num(wert)<0){ buildCalc(); return; }
+  data.restbullen.ziel=num(wert);
+  let proBulle=0; restRation().forEach(i=>{ if(i.kg>0) proBulle+=i.kg; });
+  data.restbullen.anz = proBulle>0 ? Math.round(data.restbullen.ziel/proBulle) : 0;
+  save(); buildCalc();
 }
 const _buildCalcVorDesign=buildCalc;
 buildCalc=function(){ _buildCalcVorDesign(); designRestKarte(); };
@@ -9172,6 +9219,182 @@ function designLieferliste(){
 }
 const _buildHistoryVorDesign=buildHistory;
 buildHistory=function(){ _buildHistoryVorDesign(); designLieferliste(); };
+
+/* === ± ZU VIEL / ZU WENIG GELADEN (Wunsch Fritz 04.12.2026, nur mit Fressmenge) ===
+   An jeder Rechner-Karte (bei „zusammen“ je Gruppe) „± zu viel / zu wenig geladen“: Zutat antippen → kg → „+ zu viel“ / „− zu wenig“,
+   dazu „Waage zeigte insgesamt … kg“, wenn die ganze Menge anders war. Die Mischliste und die Rechnung bleiben unverändert.
+   Gespeichert je Tag und Karte in fmCfg.ladeKorr = { "JJJJ-MM-TT": { karte: { z:[{ n:Name, t:"agf"|"mlf"|"wasser"|null, kg:±kg }], gesamt:kg } } }
+   – ein Teil der Fressmenge-Einstellungen, geht also wie diese an alle Geräte des Betriebs (fmStempeln/fmAbgleichen); 365 Tage.
+   Wirkung: Fressmenge/Reste rechnen mit der wirklich vorgelegten Menge (gerechnet + Korrektur; „Waage insgesamt“ hat Vorrang),
+   die TS des Tages wird mit den Korrektur-Futtern gewogen. AGF/MLF/Wasser: der Unterschied wird einmal (von diesem Gerät) beim Lager
+   gebucht – wie beim Speichern über lagerData + saveLagerStorage(). Im Spiegel (fmNurAnsehen) nur Anzeige. */
+function fmLadeKorr(d, k){
+  const x=((fmCfg.ladeKorr||{})[d]||{})[k]; if(!x || typeof x!=="object") return null;
+  const z=(Array.isArray(x.z) ? x.z : []).filter(y=>y && typeof y.n==="string" && typeof y.kg==="number" && y.kg!==0);
+  const gesamt = typeof x.gesamt==="number" && x.gesamt>0 ? x.gesamt : null;
+  if(!z.length && gesamt===null) return null;
+  return { z, plus:z.reduce((s,y)=>s+y.kg,0), gesamt };
+}
+// vorgelegt = gerechnet + Korrektur; „Waage zeigte insgesamt“ hat Vorrang
+function fmKorrMenge(kg, k){ return !k ? kg : k.gesamt!==null ? k.gesamt : Math.max(0, kg+k.plus); }
+// TS des Tages: (gerechnet × TS + Σ Korrektur × TS des Futters) ÷ vorgelegt; fehlt eine TS (oder nur Waage insgesamt) → TS wie gerechnet
+function fmKorrTs(ts, plan, k){
+  if(!ts || !k || k.gesamt!==null || !k.z.length || !(plan>0)) return ts;
+  let tm=plan*ts, fm=plan;
+  for(const y of k.z){ const t=fmTsFutter(y.t || y.n); if(!t) return ts; tm+=y.kg*t/100; fm+=y.kg; }
+  return fm>0 ? tm/fm : ts;
+}
+function fmKorrTyp(name){ return name===globalCfg.agfName ? "agf" : name===globalCfg.mlfName ? "mlf" : name===globalCfg.wasserName ? "wasser" : null; }
+function fmKorrKarteName(k){
+  return k==="restbullen" ? globalCfg.restbullenName : globalCfg[k+"Name"] || k;
+}
+// Was heute für Karte k gerechnet ist: gespeichert → aus dem History-Eintrag (Restmischung mit den Kuh-Resten), sonst aus der Karte
+function fmKorrGeplant(k){
+  const heute=getToday(), e=historyData.find(x=>x && x.kategorie===k && x.datum===heute);
+  if(e){
+    const reste = k==="restbullen" ? Object.values(e.reste||{}).reduce((s,v)=>s+(typeof v==="number" && v>0 ? v : 0),0) : 0;
+    return { gespeichert:true, zeilen:(e.futter||[]).filter(f=>f && f.name).map(f=>({ n:f.name, t:fmKorrTyp(f.name), kg:num(f.kg)||0 })), gesamt:(num(e.gesamt)||0)+reste };
+  }
+  const zus=kuehe2Zusammen() && (k==="kuehe" || k==="kuehe2");
+  let liste;
+  if(zus){
+    const p=zusammenPlan(), a1=p.G>0 ? (p.G-p.rest2)/p.G : 0;
+    liste = k==="kuehe" ? p.grund.map(g=>({ it:g.it, kg:g.kg*a1 })) : p.zeilen2.map(z=>({ it:z.it, kg:z.ist+Math.max(0,z.diff) }));
+  } else if(k==="restbullen") liste=restRation().filter(i=>i.kg>0).map(it=>({ it, kg:null }));
+  else if(k==="kuehe2" && kuehe2Aufwerten()) liste=data.kuehe2.items.filter(i=>i.kg>0).map(it=>({ it, kg:null }));
+  else liste=((data[k]||{}).items||[]).filter(i=>i.kg>0).map(it=>({ it, kg:it.kg*(num(data[k].anz)||0) }));
+  const zeilen=liste.filter(x=>x.kg===null || x.kg>0.05).map(x=>({ n:futterName(x.it), t:x.it.type||null, kg:x.kg }));
+  const span=document.getElementById("total-"+(zus ? "zusammen"+(k==="kuehe" ? 1 : 2) : k));
+  const gesamt = span ? parseFloat(span.dataset.val)||0 : k==="restbullen" ? fmRestAbladenGesamt()||0 : zeilen.reduce((s,z)=>s+(z.kg||0),0);
+  return { gespeichert:false, zeilen, gesamt };
+}
+// Gesamt-Leiste der Karte (bei „zusammen“ die Leiste der Gruppe)
+function fmKorrTotal(k){
+  if(kuehe2Zusammen() && (k==="kuehe" || k==="kuehe2")){ const s=document.getElementById("total-zusammen"+(k==="kuehe" ? 1 : 2)); return s && s.closest(".total"); }
+  const kopf=[...document.querySelectorAll(`#calc .cat-header.cat-${k}`)].find(h=>!h.closest(".zusammen-karte")), karte=kopf && kopf.closest(".category");
+  if(!karte || karte.style.display==="none") return null;
+  return karte.querySelector(":scope > .cat-body > .total");
+}
+function fmKorrZeileHtml(k){
+  const kk=fmLadeKorr(fmIso(new Date()), k), aus=fmNurAnsehen();
+  let text="";
+  if(kk){
+    const g=fmKorrGeplant(k);
+    const teile=kk.z.map(y=>`${fmEsc(y.n)} ${y.kg>0 ? "+" : "−"}${fmZ1(Math.abs(y.kg))} kg`);
+    if(kk.gesamt!==null) teile.push(`Waage insgesamt ${fmZ1(kk.gesamt)} kg`);
+    text=`✎ Heute anders geladen: ${teile.join(", ")} → vorgelegt <b>${fmZ1(fmKorrMenge(g.gesamt, kk))} kg</b> (gerechnet ${fmZ1(g.gesamt)} kg)`;
+  }
+  if(!text && aus) return "";
+  return `<div class="fm-korr-zeile" data-karte="${k}" style="margin:6px 0 4px;font-size:13px;color:#555">
+    ${text ? `<div class="fm-korr-text" style="background:#fdecea;color:#7a1f14;border-radius:6px;padding:6px 8px;margin-bottom:4px${aus ? "" : ";cursor:pointer"}"${aus ? "" : ` onclick="fmKorrOeffnen('${k}')"`}>${text}</div>` : ""}
+    ${aus ? "" : `<button class="link-knopf fm-korr-knopf" onclick="fmKorrOeffnen('${k}')" style="font-size:13px">± zu viel / zu wenig geladen</button>`}
+  </div>`;
+}
+function fmKorrZeilen(){
+  if(!fmAn()) return;
+  ALLE_KATEGORIEN.forEach(k=>{
+    if(!kategorieAn(k)) return;
+    const t=fmKorrTotal(k); if(!t) return;
+    const v=t.previousElementSibling; if(v && v.classList.contains("fm-korr-zeile")) return;
+    const html=fmKorrZeileHtml(k); if(html) t.insertAdjacentHTML("beforebegin", html);
+  });
+}
+const _buildCalcVorKorr=buildCalc;
+buildCalc=function(){ _buildCalcVorKorr(); fmKorrZeilen(); };
+
+// Fenster von unten (wie „Anders abgeladen?“)
+let fmKorrOffen=null, fmKorrNamen=[];
+function fmKorrZu(){ const e=document.getElementById("fm-korr"); if(e) e.remove(); fmKorrOffen=null; }
+function fmKorrOeffnen(k, zutat){
+  if(fmNurAnsehen() || !fmAn()) return;
+  fmAndersZu();
+  const e=document.getElementById("fm-korr"), scroll=e ? e.scrollTop : 0; if(e) e.remove();
+  fmKorrOffen={ k, zutat: zutat===undefined ? (fmKorrOffen && fmKorrOffen.k===k ? fmKorrOffen.zutat : null) : zutat };
+  const g=fmKorrGeplant(k), kk=fmLadeKorr(fmIso(new Date()), k), name=fmEsc(fmKorrKarteName(k));
+  const korrVon=n=>{ const y=kk && kk.z.find(x=>x.n===n); return y ? y.kg : 0; };
+  fmKorrNamen=[...g.zeilen];
+  if(kk) kk.z.forEach(y=>{ if(!fmKorrNamen.some(z=>z.n===y.n)) fmKorrNamen.push({ n:y.n, t:y.t||null, kg:null }); });
+  const zeilen=fmKorrNamen.map((z,i)=>{
+    const c=korrVon(z.n), offen=fmKorrOffen.zutat===z.n;
+    return `<div class="fm-korr-zutat${offen ? " offen" : ""}" data-name="${fmEsc(z.n)}" onclick="fmKorrZutat(${i})" style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:10px 4px;border-bottom:1px solid #eee;cursor:pointer${offen ? ";background:#f3f8f4;font-weight:bold" : ""}">
+        <span>${fmEsc(z.n)}${z.kg!==null ? ` <span style="color:#888;font-size:13px;font-weight:normal">${fmZ1(z.kg)} kg</span>` : ""}</span>
+        <span class="fm-korr-wert" style="font-weight:bold;white-space:nowrap;color:${c>0 ? "#b00020" : c<0 ? "#1f6fb5" : "#999"}">${c ? (c>0 ? "+" : "−")+fmZ1(Math.abs(c))+" kg" : "›"}</span></div>`
+      + (offen ? `<div class="fm-korr-edit" style="padding:8px 4px 12px;background:#f3f8f4;border-bottom:1px solid #eee">
+        <div style="font-size:13px;color:#555">Wie viel kg ${fmEsc(z.n)} zu viel oder zu wenig?</div>
+        <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-top:6px">
+          <input id="fm-korr-kg" type="text" inputmode="decimal" style="width:90px;font-size:18px" value="${c ? fmZahl(Math.abs(c)) : ""}"> kg
+          <button class="save-btn fm-korr-plus" style="margin:0" onclick="fmKorrZutatSetzen(1)">+ zu viel</button>
+          <button class="save-btn fm-korr-minus" style="margin:0;background:#1f6fb5" onclick="fmKorrZutatSetzen(-1)">− zu wenig</button>
+          ${c ? `<button class="fm-korr-weg" onclick="fmKorrZutatSetzen(0)" style="font-size:13px">löschen</button>` : ""}
+        </div></div>` : "");
+  }).join("");
+  const vorgelegt=fmKorrMenge(g.gesamt, kk);
+  const d=document.createElement("div"); d.id="fm-korr";
+  d.style.cssText="position:fixed;left:0;right:0;bottom:0;z-index:56;background:#fff;box-shadow:0 -4px 16px rgba(0,0,0,.25);border-radius:14px 14px 0 0;padding:14px 16px 18px;max-height:85vh;overflow:auto;box-sizing:border-box";
+  d.innerHTML=`<b>Heute anders geladen – ${name}</b>
+    <div style="font-size:13px;color:#666;margin:2px 0 6px">Zutat antippen, kg eintragen, „+ zu viel“ oder „− zu wenig“. Die Mischliste bleibt so; für Fressmenge und Lager zählt, was wirklich drin war.${g.gespeichert ? "" : " (Noch nicht gespeichert – die kg sind die gerechneten.)"}</div>
+    ${zeilen || `<div style="color:#888">Keine Futter in dieser Mischung.</div>`}
+    <div class="fm-korr-gesamt-block" style="margin-top:12px;font-size:14px"><b>Ganze Menge anders?</b> Waage zeigte insgesamt:
+      <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-top:6px">
+        <input id="fm-korr-gesamt" type="text" inputmode="decimal" style="width:90px;font-size:18px" value="${kk && kk.gesamt!==null ? fmZahl(kk.gesamt) : ""}" placeholder="${fmZ1(g.gesamt)}"> kg
+        <button class="save-btn fm-korr-gesamt-ok" style="margin:0" onclick="fmKorrGesamtSetzen()">Übernehmen</button></div>
+      <div style="font-size:12px;color:#777;margin-top:2px">gerechnet ${fmZ1(g.gesamt)} kg · leer lassen = wie gerechnet</div></div>
+    <div class="fm-korr-summe" style="margin-top:10px;font-size:14px">Wirklich vorgelegt: <b>${fmZ1(vorgelegt)} kg</b>${Math.abs(vorgelegt-g.gesamt)>=0.05 ? ` (${vorgelegt>g.gesamt ? "+" : "−"}${fmZ1(Math.abs(vorgelegt-g.gesamt))} kg)` : ""}</div>
+    <div style="margin-top:12px"><button class="save-btn fm-korr-zu" style="margin:0" onclick="fmKorrZu()">Fertig</button></div>`;
+  document.body.appendChild(d);
+  d.scrollTop=scroll;
+  const f=document.getElementById("fm-korr-kg"); if(f){ f.focus(); f.onkeydown=ev=>{ if(ev.key==="Enter") fmKorrZutatSetzen(1); }; }
+}
+function fmKorrZutat(i){
+  const z=fmKorrNamen[i], o=fmKorrOffen; if(!z || !o) return;
+  fmKorrOeffnen(o.k, o.zutat===z.n ? null : z.n);
+}
+function fmKorrZahl(feld){ const v=parseFloat(String(feld ? feld.value : "").trim().replace(",",".")); return isNaN(v) ? null : v; }
+// Eintrag des Tages für Karte k holen bzw. leere Einträge wieder entfernen
+function fmKorrEintrag(k){
+  const dd=fmIso(new Date());
+  if(!fmCfg.ladeKorr || typeof fmCfg.ladeKorr!=="object") fmCfg.ladeKorr={};
+  const tag=fmCfg.ladeKorr[dd]=fmCfg.ladeKorr[dd]||{}, x=tag[k]=tag[k]||{};
+  if(!Array.isArray(x.z)) x.z=[];
+  return x;
+}
+function fmKorrAufraeumen(k){
+  const dd=fmIso(new Date()), tag=(fmCfg.ladeKorr||{})[dd]; if(!tag || !tag[k]) return;
+  const x=tag[k];
+  if(!(x.z||[]).length && !(typeof x.gesamt==="number" && x.gesamt>0)) delete tag[k];
+  if(!Object.keys(tag).length) delete fmCfg.ladeKorr[dd];
+}
+function fmKorrZutatSetzen(vz){
+  const o=fmKorrOffen; if(!o || !o.zutat || fmNurAnsehen()) return;
+  const z=fmKorrNamen.find(x=>x.n===o.zutat); if(!z) return;
+  let kg=0;
+  if(vz){
+    const v=fmKorrZahl(document.getElementById("fm-korr-kg"));
+    if(v===null || v<=0 || v>5000){ alert("Bitte die Menge in kg eingeben (z. B. 50)."); return; }
+    kg=Math.round(vz*v*10)/10;
+    if(kg<0 && z.kg!==null && -kg>z.kg+0.05){ alert(`Weniger als nichts geht nicht: gerechnet waren ${fmZ1(z.kg)} kg ${z.n}.\n\nDer Wert wurde nicht übernommen.`); return; }
+  }
+  const x=fmKorrEintrag(o.k), i=x.z.findIndex(y=>y.n===z.n), alt=i>=0 ? num(x.z[i].kg)||0 : 0;
+  if(!kg){ if(i>=0) x.z.splice(i,1); } else if(i>=0) x.z[i].kg=kg; else x.z.push({ n:z.n, t:z.t||null, kg });
+  fmKorrAufraeumen(o.k);
+  // Lager: nur der Unterschied zur bisherigen Korrektur, gebucht wie beim Speichern (Bestand sinkt bei „zu viel“)
+  const t=z.t, delta=kg-alt;
+  if(t && lagerData[t] && typeof lagerData[t].bestand==="number" && Math.abs(delta)>1e-9){ lagerData[t].bestand-=delta; saveLagerStorage(); }
+  fmSpeichern(); buildCalc();
+  fmKorrOeffnen(o.k, null);
+}
+function fmKorrGesamtSetzen(){
+  const o=fmKorrOffen; if(!o || fmNurAnsehen()) return;
+  const f=document.getElementById("fm-korr-gesamt"), leer=!f || String(f.value).trim()==="", v=fmKorrZahl(f);
+  if(!leer && (v===null || v<=0 || v>50000)){ alert("Bitte eintragen, was die Waage insgesamt gezeigt hat (kg)."); return; }
+  const g=fmKorrGeplant(o.k);
+  if(!leer && g.gesamt>0 && Math.abs(v-g.gesamt)>g.gesamt*0.5 && !confirm(`${fmZ1(v)} kg statt gerechnet ${fmZ1(g.gesamt)} kg – stimmt das?`)) return;
+  const x=fmKorrEintrag(o.k);
+  if(leer) delete x.gesamt; else x.gesamt=Math.round(v*10)/10;
+  fmKorrAufraeumen(o.k);
+  fmSpeichern(); buildCalc();
+  fmKorrOeffnen(o.k, null);
+}
 
 // Start: Freigabe-Link (?approve= / ?deny=), Einladung per QR-Code (?einladung=) oder normale App
 (async()=>{

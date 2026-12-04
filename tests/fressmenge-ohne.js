@@ -69,7 +69,7 @@ async function main() {
     await pruefe("Rechner: Restmischung zeigt „Aus den Ställen: 300 kg“ → übernehmen setzt das Zielgewicht; Abladen nach Bedarf (53 : 69)", async () => {
       await page.evaluate(() => { data.restbullen.collapsed = false; data.restbullen.ziel = 0; showTab("calc"); buildCalc(); });
       const z = await bullenKarte().locator(".fm-hm-zeile").textContent();
-      assert(z.includes("aus den Ställen 300 kg"), z);   // Design Fritz 29.11.: kleiner Hinweis unter dem Ziel
+      assert(z.includes("Aus den Ställen (12 Tiere): 300 kg"), z);   // seit 04.12. wie bei den anderen Karten: Zeile unter „Tiere“
       // Testversion (Spiegel): „übernehmen“ ist ausgeblendet (Freigabe Fritz 04.12.) – die Funktion dahinter direkt aufrufen
       assert.strictEqual(await bullenKarte().locator(".fm-hm-zeile button", { hasText: "übernehmen" }).count(), 0, "„übernehmen“ im Spiegel sichtbar");
       await page.evaluate(() => fmMengeUebernehmen("restbullen", +fmGruppeMenge(fmCfg.gruppen[0]).kg.toFixed(1)));
