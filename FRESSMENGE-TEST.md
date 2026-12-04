@@ -11,7 +11,7 @@ Die normale App (https://taupke-pixel.github.io/Futterrechner/) ist **unverände
 - Seit 03.12. werden die Fressmengen-Einstellungen (`fmCfg`: Einrichtung, Erweitert, Futterwerte, Futtergruppen, Gelerntes, Antworten)
   **betriebsweit abgeglichen**: `test/{betriebId}/daten/fressmengeTestversion` (Testversion) bzw. `test/{betriebId}/daten/fressmenge`
   (normale App, getrennt). Je Teil gewinnt der neuere Stand (Test `tests/fm-einstellungen-sync.js`).
-  Nur im Gerät bleiben `rationStand`, `tagesZuschlag`, `restNass` (beschreiben die Rationen dieses Geräts).
+  Nur im Gerät bleibt `rationStand`. `tagesZuschlag` und `restNass` werden seit 04.12. in der normalen App betriebsweit abgeglichen (Zurücksetzen erst nach Serverstand); in der Testversion bleiben sie im Gerät.
 
 ## Aktueller Stand (04.12.2026)
 - Futtermittel von Hand eintragen wie im Berater-PDF (TS, NEL, XP, nXP …); Futtermittel umbenennen.
