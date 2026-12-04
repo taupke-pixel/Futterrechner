@@ -96,7 +96,7 @@ async function main() {
       assert.strictEqual(b.fv, "7");
       assert(b.vor && b.vor.cfg && b.vor.cfg.werte.restZuschlag === 6, "alter Handy-Stand nicht gesichert");
       const d2 = await cloudDok(betrieb);
-      assert(!("rationStand" in d2.teile) && !("tagesZuschlag" in d2.teile), "gerätelokale Teile im Betrieb gelandet");
+      assert(!("rationStand" in d2.teile), "gerätelokaler Teil im Betrieb gelandet");
     });
 
     await pruefe("Wert unter „Erweitert“ auf Gerät A ändern → erscheint auf Gerät B (auch im Eingabefeld)", async () => {
@@ -145,12 +145,12 @@ async function main() {
       await warteBis(A.page, () => Object.keys(fmCfg.werte || {}).length === 0 && fmWert("restZuschlag") === 4, null, 30000);
     });
 
-    await pruefe("Bleibt im Gerät: rationStand/tagesZuschlag, Zuklappen (fmZu), Ansicht", async () => {
+    // Seit 04.12. geht die Regen-/Hitze-Anpassung (tagesZuschlag) in der normalen App mit dem Betrieb (Test: fm-aufraeumen.js)
+    await pruefe("Bleibt im Gerät: rationStand, Zuklappen (fmZu), Ansicht – tagesZuschlag kommt auf B an", async () => {
       await A.page.evaluate(() => { fmCfg.tagesZuschlag = { datum: fmIso(new Date()), art: "regen", karten: {} }; fmZuUmschalten("futtermittel"); fmCfgMerken(); });
       await fertig(A.page);
-      await B.page.waitForTimeout(1500);
-      const b = await B.page.evaluate(() => ({ tz: fmCfg.tagesZuschlag, zu: fmZu.futtermittel, rs: fmCfg.rationStand && fmCfg.rationStand.kuehe && fmCfg.rationStand.kuehe.sig }));
-      assert.strictEqual(b.tz, undefined, "tagesZuschlag kam auf B an");
+      await warteBis(B.page, () => !!fmCfg.tagesZuschlag && fmCfg.tagesZuschlag.art === "regen");
+      const b = await B.page.evaluate(() => ({ zu: fmZu.futtermittel, rs: fmCfg.rationStand && fmCfg.rationStand.kuehe && fmCfg.rationStand.kuehe.sig }));
       assert.notStrictEqual(b.zu, true, "Zuklappen kam auf B an");
       assert.notStrictEqual(b.rs, "tablet", "rationStand kam auf B an");
     });

@@ -5429,9 +5429,22 @@ let fmCfg=(()=>{ let c=null; try{ c=JSON.parse(localStorage.getItem("fressmenge"
    Je Teil gewinnt der neuere Stand. Erster Abgleich eines Geräts (nur mit dem Stand vom Server): Teile von vor dieser Fassung
    (Zeit 0 auf beiden Seiten) – es gewinnt das Gerät mit mehr Fressmengen-Daten („umfang“, das Tablet = Hauptgerät); was nur eine
    Seite hat, wird übernommen. Der eigene Stand davor bleibt gesichert („fressmengeVorAbgleich“; weicht er ab: Hinweis + Knopf unter Erweitert).
-   Nur in diesem Gerät bleiben: rationStand, tagesZuschlag, restNass – sie beschreiben die Rationen DIESES Geräts (in der
-   Testversion mit eigener Kopie hat jedes Gerät eigene Rationen). Offline: Firestore-Offline-Speicher + Zeiten im Gerät. */
-const FM_GERAET_TEILE=["rationStand","tagesZuschlag","restNass"];
+   Nur in diesem Gerät bleibt: rationStand. In der Testversion außerdem tagesZuschlag und restNass – sie beschreiben die
+   Rationen DIESES Geräts (eigene Kopie: jedes Gerät hat eigene Rationen; Spiegel: übernimmt nichts).
+   Normale App (Freigabe Fritz 04.12.): tagesZuschlag (Regen-/Hitze-Anpassung) und restNass (nasse Reste) gehen mit dem Betrieb,
+   weil die damit geänderten Mengen über save() auch an alle Geräte gehen – so kann jedes Gerät am nächsten Tag zurücksetzen
+   und „rückgängig“ geht überall. Doppelt zurücksetzen schadet nicht (nur wo noch genau der „nachher“-Wert steht).
+   Ein Stand von heute gewinnt immer gegen „gelöscht“ oder einen älteren Tag (fmTagesteilBehalten).
+   Offline: Firestore-Offline-Speicher + Zeiten im Gerät. */
+const FM_GERAET_TEILE = istTestversion ? ["rationStand","tagesZuschlag","restNass"] : ["rationStand"];
+const FM_TAGES_TEILE=["tagesZuschlag","restNass"];
+// Tagesteil im Gerät behalten statt den Stand aus dem Betrieb zu übernehmen: das Gerät hat einen Stand von HEUTE, der Betrieb
+// nur „gelöscht“ oder einen älteren Tag (z. B. Gerät B räumt den Zuschlag von gestern weg, während A schon den von heute übernimmt)
+function fmTagesteilBehalten(lokalText, cloudText){
+  const tag=t=>{ if(t===undefined) return ""; try{ const v=JSON.parse(t); return v && typeof v.datum==="string" ? v.datum : ""; }catch(e){ return ""; } };
+  const l=tag(lokalText);
+  return l!=="" && l===fmIso(new Date()) && tag(cloudText)<l;
+}
 const FM_TEIL_NAME=/^[A-Za-z][A-Za-z0-9_]{0,99}$/;
 const fmSync=(()=>{
   const lesen=k=>{ try{ return JSON.parse(localStorage.getItem(k)||"null"); }catch(e){ return null; } };
@@ -5464,7 +5477,23 @@ function fmCloudZeit(u){ const s=fmSync.stand; return (u in s.zeiten) ? s.zeiten
 function fmZeitenMerken(){ try{ localStorage.setItem("fressmengeZeiten", JSON.stringify(fmSync.zeiten)); }catch(e){} }
 function fmStandMerken(){ try{ localStorage.setItem("fressmengeStand", JSON.stringify(fmSync.letzte||{})); }catch(e){} }
 // Speichern im Gerät (statt localStorage.setItem("fressmenge", …)) – geänderte Teile bekommen eine Zeit und gehen in den Betrieb
-function fmCfgMerken(){ try{ localStorage.setItem("fressmenge", JSON.stringify(fmCfg)); }catch(e){} fmStempeln(); }
+function fmCfgMerken(){ fmCfgKuerzen(); try{ localStorage.setItem("fressmenge", JSON.stringify(fmCfg)); }catch(e){} fmStempeln(); }
+// Daten wachsen nicht ohne Grenze (Freigabe Fritz 04.12.): „rationen“ (wurde nur geschrieben, nie gelesen) entfällt;
+// Protokoll und Korrekturen älter als 365 Tage fallen weg (gelesen werden höchstens 180 Tage: Lernfrage = 2 × lernfrageTage).
+// „Erledigt“: ein Eintrag älter als 365 Tage fällt nur weg, wenn es für dieselbe Gruppe und Meldung schon einen neueren gibt
+// (der Schlüssel enthält z. B. das Datum der Ration – eine über ein Jahr alte Ration kann noch gelten, ihre Meldung soll nicht wiederkommen).
+// „antworten“ bleiben ganz: der Montags-Effekt (fmMontag) wertet die gesamte History aus.
+function fmCfgKuerzen(){
+  if("rationen" in fmCfg) delete fmCfg.rationen;
+  const grenze=fmTagPlus(fmIso(new Date()), -365);
+  const kuerzen=(k, tag)=>{ const l=fmCfg[k]; if(!Array.isArray(l)) return; const neu=l.filter(x=>{ const d=x && tag(x); return typeof d!=="string" || d.slice(0,10)>=grenze; }); if(neu.length!==l.length) fmCfg[k]=neu; };
+  kuerzen("protokoll", x=>x.zeit);
+  kuerzen("korrekturen", x=>x.datum);
+  const e=fmCfg.erledigt; if(!e || typeof e!=="object") return;
+  const teil=s=>{ const p=String(s).split("|"); return p.length>=3 ? { g:p[0], d:p[1], art:p.slice(2).join("|") } : null; };
+  const alle=Object.keys(e).map(s=>({ s, t:teil(s) })).filter(x=>x.t);
+  alle.forEach(({ s, t })=>{ if(t.d<grenze && alle.some(y=>y.t.g===t.g && y.t.art===t.art && y.t.d>t.d)) delete e[s]; });
+}
 function fmStempeln(){
   const neu=fmTeile(fmCfg), alt=fmSync.letzte||{};
   // Vor dem ersten Abgleich gilt alles als „Stand von vor dieser Fassung“ (auch automatische Änderungen beim Start)
@@ -5507,11 +5536,17 @@ function fmAbgleichen(){
       return;
     }
     if(ct<0) return;                                   // weder hier noch im Betrieb
+    if(FM_TAGES_TEILE.includes(u) && lokal[u]!==s.teile[u] && fmTagesteilBehalten(lokal[u], s.teile[u])){
+      fmSync.zuletzt=Math.max(Date.now(), fmSync.zuletzt+1, ct+1);
+      fmSync.zeiten[u]=fmSync.zuletzt; fmSync.offen.add(u); senden=true;
+      return;
+    }
     fmSync.zeiten[u]=ct;
     if(lokal[u]!==s.teile[u]){
       anders=true;
       // eigener Stand von vor dieser Fassung wird ersetzt (beim ersten Abgleich, oder später durch ein Gerät mit mehr Daten)
       if(lt>=0 && (fmSync.erst || ct===0)) vorAnders=true;
+      if(u==="restNass") fmRestNassFolgen(fmCfg.restNass, s.teile[u]);
       fmTeilSetzen(u, s.teile[u]);
     }
   });
@@ -5526,7 +5561,9 @@ function fmAbgleichen(){
   if(anders){ try{ localStorage.setItem("fressmenge", JSON.stringify(fmCfg)); }catch(e){} }
   fmSync.letzte=fmTeile(fmCfg); fmStandMerken();
   if(senden) fmSenden();
-  if(anders) fmCfgNeuZeichnen();
+  // Regen-/Hitze-Anpassung oder nasse Reste von gestern: jetzt (nach dem Abgleich) zurücksetzen – das macht buildCalc
+  const vonGestern=x=>x && x.datum!==fmIso(new Date());
+  if(anders || (!fmNurAnsehen() && (vonGestern(fmCfg.tagesZuschlag) || vonGestern(fmCfg.restNass)))) fmCfgNeuZeichnen();
 }
 function fmSenden(){ clearTimeout(fmSync.timer); fmSync.timer=setTimeout(fmSendenJetzt, 300); }
 function fmSendenJetzt(){
@@ -5562,6 +5599,7 @@ function fmCloudStarten(){
     if(fmSync.erst && s.metadata.fromCache) return;    // erster Abgleich nur mit dem Stand vom Server
     const d=s.exists ? s.data() : {};
     fmSync.stand={ teile:{ ...(d.teile||{}) }, zeiten:{ ...(d.zeiten||{}) }, umfang:d.umfang||0 };
+    fmSync.vomServer=!s.metadata.fromCache;
     fmAbgleichen();
   }, e=>console.log("Fressmenge-Einstellungen nicht lesbar:", e && (e.code||e.message))));
 }
@@ -7493,7 +7531,6 @@ function fmRationNeu(r, tageVorgabe){
     tage=parseInt(antwort,10);
   }
   if(isNaN(tage) || tage<0 || tage>60){ alert("Bitte 0 bis 60 Tage eingeben."); return false; }
-  (fmCfg.rationen=fmCfg.rationen||[]).push(r);
   if(tage===0 || !alt.length){ if(!fmNurAnsehen()) fmRationInRechner(r); delete (fmCfg.wechsel||{})[r.karte]; }
   else fmWechselStarten(r.karte, alt, r.komplett, tage);
   fmSpeichern();
@@ -8582,12 +8619,22 @@ function fmZuschlagZeile(items, x){
   if(passt(items[x.i])) return items[x.i];
   return (x.typ || x.name) ? items.find(passt) : null;
 }
+// Normale App mit Betrieb (seit 04.12. für alle Geräte): erst nach dem Abgleich mit dem Server, damit kein Gerät mit altem Stand
+// zurücksetzt und dabei mit save() neuere Mengen eines anderen Geräts überschreibt. Ohne Netz (navigator.onLine=false) wie bisher
+// mit dem Stand im Gerät. Doppelt (zwei Geräte) schadet nicht: zurückgesetzt wird nur, wo noch genau „nachher“ steht.
 function fmTagesZuschlagAufraeumen(){
-  const t=fmCfg.tagesZuschlag; if(!t || t.datum===fmIso(new Date())) return;
-  Object.entries(t.karten||{}).forEach(([k,l])=>{ const items=data[k] && data[k].items; if(items) l.forEach(x=>{ const it=fmZuschlagZeile(items,x); if(it && Math.abs(it.kg-x.nachher)<1e-9) it.kg=x.vorher; }); });
-  delete fmCfg.tagesZuschlag;
+  const heute=fmIso(new Date()), t=fmCfg.tagesZuschlag, n=fmCfg.restNass;
+  const tAlt=!!t && t.datum!==heute, nAlt=!!n && n.datum!==heute;
+  if(!tAlt && !nAlt) return;
+  if(!istTestversion && betriebId && !(fmSync.stand && (fmSync.vomServer || navigator.onLine===false))) return;
+  let geaendert=false;
+  if(tAlt){
+    Object.entries(t.karten||{}).forEach(([k,l])=>{ const items=data[k] && data[k].items; if(items) l.forEach(x=>{ const it=fmZuschlagZeile(items,x); if(it && Math.abs(it.kg-x.nachher)<1e-9){ it.kg=x.vorher; geaendert=true; } }); });
+    delete fmCfg.tagesZuschlag;
+  }
+  if(nAlt) delete fmCfg.restNass;   // nasse Reste gelten nur am Tag (der Rest selbst wird am nächsten Tag geleert)
   fmCfgMerken();
-  save();
+  if(geaendert) save();
 }
 function fmWetterKarten(){ return ALLE_KATEGORIEN.filter(k=>k!=="restbullen" && data[k] && kategorieAn(k) && !(kuehe2Zusammen() && k==="kuehe2")); }
 function fmWetterUebernehmen(k){
@@ -8680,7 +8727,7 @@ function fmRestNassKasten(){
   if(!body || body.querySelector(".fm-rest-nass")) return;
   const heute=fmIso(new Date()), q=restQuellen(), r=data.restbullen, n=fmCfg.restNass;
   let html="";
-  if(n && n.datum===heute){
+  if(n && n.datum===heute && n.vorher){
     html=`💧 Reste ohne Regenwasser übernommen <button onclick="fmRestNassZurueck()" style="font-size:13px">rückgängig</button>`;
   } else {
     const teile=q.map((k,i)=>{ const w=i===0 ? num(r.rest) : num(r.rest2), f=fmRestNassFaktor(k); return { k, w, echt:w/f, f }; }).filter(x=>x.w>0 && x.f>1.005);
@@ -8732,11 +8779,22 @@ function fmRestNassUebernehmen(){
   const q=restQuellen(), r=data.restbullen;
   fmCfg.restNass={ datum:fmIso(new Date()), vorher:{ rest:r.rest, rest2:r.rest2 } };
   q.forEach((k,i)=>{ const f=fmRestNassFaktor(k); if(i===0) r.rest=Math.round(num(r.rest)/f); else r.rest2=Math.round(num(r.rest2)/f); });
+  fmCfg.restNass.nachher={ rest:r.rest, rest2:r.rest2 };
   fmSpeichern(); save(); buildCalc();
 }
+// Normale App: „übernehmen“/„rückgängig“ der nassen Reste auf einem anderen Gerät – der Rest in diesem Gerät folgt, wenn hier
+// noch genau der Wert davor steht (die Restmischung-Eingabe kommt sonst nur beim Öffnen aus dem Betrieb)
+function fmRestNassFolgen(alt, text){
+  let neu=null; try{ neu=text===undefined ? null : JSON.parse(text); }catch(e){ return; }
+  const r=data.restbullen, heute=fmIso(new Date()); if(!r) return;
+  const setzen=(von, nach)=>{ if(num(r.rest)===num(von.rest) && num(r.rest2||0)===num(von.rest2||0)){ r.rest=nach.rest; r.rest2=nach.rest2; } };
+  if(neu && neu.datum===heute && neu.vorher && neu.nachher) setzen(neu.vorher, neu.nachher);
+  else if(alt && alt.datum===heute && alt.vorher && alt.nachher && neu && neu.datum===heute) setzen(alt.nachher, alt.vorher);
+}
 function fmRestNassZurueck(){
-  const n=fmCfg.restNass; if(!n) return;
-  data.restbullen.rest=n.vorher.rest; data.restbullen.rest2=n.vorher.rest2; delete fmCfg.restNass;
+  const n=fmCfg.restNass; if(!n || !n.vorher) return;
+  // nicht löschen, sondern „heute zurückgenommen“ merken – sonst käme der Stand eines anderen Geräts zurück (fmTagesteilBehalten)
+  data.restbullen.rest=n.vorher.rest; data.restbullen.rest2=n.vorher.rest2; fmCfg.restNass={ datum:fmIso(new Date()) };
   fmSpeichern(); save(); buildCalc();
 }
 // --- Testkopie im Testbereich (Wunsch Fritz 19.11.2026): damit Claude während der Testphase alles mitprüfen kann ---
