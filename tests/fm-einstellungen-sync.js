@@ -167,7 +167,7 @@ async function main() {
       await C.page.reload();
       await zugang.warteAufApp(C.page, "emulator", true);
       assert.strictEqual(await C.page.evaluate(() => typeof fmSync), "undefined", "C ist nicht die alte Fassung");
-      await C.page.evaluate(() => { fmCfg.an = true; fmCfg.werte = { restZuschlag: 12, ausreisserTm: 3 }; fmSpeichern(); data.kuehe.anz = 55; save(); });
+      await C.page.evaluate(() => { fmCfg.an = true; fmCfg.werte = { restZuschlag: 12, ausreisserQuote: 3 }; fmSpeichern(); data.kuehe.anz = 55; save(); });
       await C.page.evaluate(() => cloudSyncFertig());
       await C.page.waitForTimeout(1000);
       assert.deepStrictEqual(await cloudDok(betrieb), vorher, "alte Fassung hat die Einstellungen im Betrieb verändert");
@@ -185,7 +185,7 @@ async function main() {
       await C.page.evaluate(() => { showTab("fressmenge"); fmEinrichtungZu = false; fmErweitertZu = false; fmBauen(); });
       assert(await C.page.locator(".fm-vor-abgleich").isVisible(), "Hinweis „vorher eigene Einstellungen“ fehlt");
       await C.page.click(".fm-vor-abgleich .save-btn");
-      await warteBis(A.page, () => fmWert("restZuschlag") === 12 && fmWert("ausreisserTm") === 3, null, 30000);
+      await warteBis(A.page, () => fmWert("restZuschlag") === 12 && fmWert("ausreisserQuote") === 3, null, 30000);
       await warteBis(B.page, () => fmWert("restZuschlag") === 12, null, 30000);
       assert.strictEqual(await C.page.locator(".fm-vor-abgleich").count(), 0);
     });

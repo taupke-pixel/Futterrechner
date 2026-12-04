@@ -5365,7 +5365,6 @@ const FM_WERTE=[
   ["bewertungMin","Bewertung mindestens",3,1,30,"Tage"],
   ["leerTage","Leergefressen: Empfehlung nach",2,1,14,"Tagen"],
   ["ausreisserQuote","Ausreißer: Restquote ±",2.5,0.5,20,"%-Punkte"],
-  ["ausreisserTm","Ausreißer: Fressmenge ±",1.5,0.2,10,"kg TM"],
   ["neuRechnenTage","Wartezeit „Ration neu rechnen“",14,1,90,"Tage"],
   ["kleineAenderung","Wartezeit startet nicht neu bei Änderung unter",5,0,50,"% der TM"],
   ["ansatzAbw","Abweichung vom Ansatz",1,0.1,10,"kg TM"],
@@ -5374,7 +5373,6 @@ const FM_WERTE=[
   ["fruehTm","Frühwarnung: Rückgang je Tier",1,0.1,10,"kg TM"],
   ["fruehTage","Frühwarnung: über",3,1,14,"Tage"],
   ["regenMm","Regen ab",3,0.1,50,"mm"],
-  ["regenPhaseTage","Regenphase: mehr als … nasse Tage",3,1,4,"von 5"],
   ["lernTage","Lernen Regen/Hitze: mindestens",15,5,90,"betroffene + normale Tage"],
   ["lernZeitraum","Lernen Regen/Hitze: Zeitraum",90,14,365,"Tage"],
   ["regenLernTage","Regen lernen: Tage mit Waage-Eintrag",5,2,30,"Tage"],
@@ -5662,6 +5660,7 @@ function fmWertSetzen(k, feld){
   const wert=a=>(a in w) ? w[a] : FM_WERTE.find(x=>x[0]===a)[2];
   const fehler = wert("restZielVon")>=wert("restZielBis") ? "Der Zielbereich „von“ muss kleiner sein als „bis“."
     : wert("bewertungMin")>wert("bewertungTage") ? "„Bewertung mindestens“ darf nicht größer sein als der Bewertungszeitraum."
+    : wert("harnstoffMin")>=wert("harnstoffMax") ? "MLP-Check: „Harnstoff unter“ muss kleiner sein als „Harnstoff über“."
     : (FM_RW_PAARE.filter(([a,b])=>wert(a)>=wert(b)).map(([,,n])=>`Richtwert ${n}: „mindestens“ muss kleiner sein als „höchstens“.`)[0] || "");
   if(fehler){ alert(fehler); feld.value=fmZahl(fmWert(k)); return; }
   if(v===d[2]) delete w[k];
@@ -5676,8 +5675,8 @@ function fmErweitertUmklappen(){ fmErweitertZu=!fmErweitertZu; fmBauen(); }
 const FM_ERW_GRUPPEN=[
   ["Reste und Mischen", ["restZuschlag","zuschlagMax","restZielVon","restZielBis","restSchritt","leerTage"]],
   ["Waage und Futterwagen", ["waageToleranz","wagenRest"]],
-  ["Bewertung und Ausreißer", ["bewertungTage","bewertungMin","ausreisserQuote","ausreisserTm","wochenendTm","fruehTm","fruehTage"]],
-  ["Wetter (Regen, Hitze, Standort)", ["regenMm","regenPhaseTage","regenLernTage","hitzeMax","lernTage","lernZeitraum","wetterLat","wetterLon"]],
+  ["Bewertung und Ausreißer", ["bewertungTage","bewertungMin","ausreisserQuote","wochenendTm","fruehTm","fruehTage"]],
+  ["Wetter (Regen, Hitze, Standort)", ["regenMm","regenLernTage","hitzeMax","lernTage","lernZeitraum","wetterLat","wetterLon"]],
   ["Ration und Milch", ["neuRechnenTage","kleineAenderung","ansatzAbw","ohneAnstiegTage","mlpAbstand","erhaltungNel","erhaltungKg","tmMaxLg","fett1","eiweiss1","fett2","eiweiss2","erhaltungNxp","nxpJeKgMilch"]],
   ["Richtwerte Ration", ["rwTsMin","rwTsMax","rwRnbMin","rwRnbMax","rwCaMin","rwCaMax","rwPMin","rwPMax","rwXpMin","rwXpMax"]],
   ["MLP-Check", ["mlpFrischAnteil","harnstoffMin","harnstoffMax"]],
@@ -5817,12 +5816,6 @@ function fmGruppeAendern(id, feld, wert){
   g[feld]=wert;
   fmSpeichern();
 }
-function fmGruppeLoeschen(id){
-  const g=fmGruppen().find(x=>x.id===id); if(!g) return;
-  if(!confirm(`Futtergruppe „${g.name}“ löschen? Die Ställe kommen zurück zu „Nicht zugeordnet“.`)) return;
-  fmCfg.gruppen=fmGruppen().filter(x=>x.id!==id);
-  fmSpeichern();
-}
 function fmStallDazu(gid, sel){
   const id=sel.value; sel.value="";
   const g=fmGruppen().find(x=>x.id===gid), p=fmPlatz(id);
@@ -5833,13 +5826,6 @@ function fmStallDazu(gid, sel){
   fmGruppen().forEach(x=>{ x.staelle=(x.staelle||[]).filter(s=>{ const q=fmPlatz(s); return !(q && q.stall===id); }); });
   g.staelle=[...(g.staelle||[]), id];
   fmCfg.nichtFuettern=(fmCfg.nichtFuettern||[]).filter(x=>x!==id);
-  fmSpeichern();
-}
-// Reihenfolge der Ställe = Reihenfolge beim Abladen: einen Platz nach vorne
-function fmStallHoch(gid, id){
-  const g=fmGruppen().find(x=>x.id===gid); if(!g) return;
-  const l=g.staelle||[], i=l.indexOf(id); if(i<1) return;
-  [l[i-1], l[i]]=[l[i], l[i-1]];
   fmSpeichern();
 }
 function fmStallWeg(gid, id){
@@ -6049,8 +6035,7 @@ function fmAntwortenAnwenden(g, reihe){
   return reihe;
 }
 function fmAntworten(gid, tage, x){ fmCfg.antworten=fmCfg.antworten||{}; String(tage).split(",").forEach(d=>{ fmCfg.antworten[gid+"|"+d]=x; }); fmSpeichern(); }
-// Offene Frage: jüngster Ausreißer der letzten 3 Tage ohne Antwort (je Gruppe einmal)
-// Neue MLP im Herdenmanager → einmal nach dem Milchpreis fragen (letzter vorausgefüllt)
+// Neue MLP im Herdenmanager → einmal nach dem Milchpreis fragen (letzter vorausgefüllt) – als Karte oben im Rechner (fmMilchpreisKarte)
 function fmMilchpreisFrage(){
   if(!fmMlp || !fmMlp.mlpDatum || fmCfg.milchpreisMlp===fmMlp.mlpDatum) return null;
   if(!fmGruppen().some(g=>g.art==="rest" && fmMlpGruppe(g))) return null;
@@ -6063,6 +6048,7 @@ function fmMilchpreisSetzen(feld){
   if(fmMlp && fmMlp.mlpDatum) fmCfg.milchpreisMlp=fmMlp.mlpDatum;
   fmSpeichern();
 }
+// Offene Frage unten im Reiter: Startwert, Lernfrage, sonst jüngster Ausreißer der letzten 3 Tage ohne Antwort (je Gruppe einmal)
 function fmOffeneFrage(){
   const sw=fmStartwertFrage(); if(sw) return sw;
   const lf=fmLernFrage(); if(lf) return lf;
@@ -6359,7 +6345,6 @@ function fmMilchAusEnergie(kgTm, nelJeKgTm, fett, eiweiss){
 function fmEcm(milch, fett, eiweiss){ return milch*(0.25 + 0.122*fett + 0.077*eiweiss); }
 // Milch aus nXP = (nXP der Ration je Kuh in g − Erhaltung nXP) ÷ nXP je kg Milch (fester Wert aus „Erweitert“)
 function fmMilchAusNxp(nxpG){ return (nxpG - fmWert("erhaltungNxp")) / fmWert("nxpJeKgMilch"); }
-// Futterkosten je Tier und Tag aus der kompletten Ration (Preise je t aus der Berater-Ration)
 // Welches Futtermittel gehört zu einer Zeile der Mischung (Freigabe Fritz 02.12.): gleicher Name oder die unter „Was die App
 // gelernt hat“ gespeicherte Zuordnung (fmTsName, z. B. „Schnitt 5“ = „Gras 05-25/Dairy“). Wasser hat immer 0 Nährwerte/0 TS,
 // egal wie es im PDF heißt („Waaser“). alt=true: alte Suche nur nach dem genauen Namen – nur für Lernfaktor/Mengen (fmTsKarte),
@@ -6384,7 +6369,7 @@ function fmKosten(komplett){
 }
 function fmDreiZahlenHtml(g, reihe){
   const r=fmRationVon(g.karte), m=fmMlpGruppe(g), fe=fmFettEiweiss(g);
-  if(!r) return `<div style="font-size:13px;color:#666;margin:6px 0">Für Milch aus Energie und Futterkosten bitte Berater-Ration hochladen.</div>`;
+  if(!r) return `<div style="font-size:13px;color:#666;margin:6px 0">Für Milch aus Energie und Futterkosten bitte Berater-Ration hochladen oder Futter von Hand eintragen.</div>`;
   const ok=reihe.filter(t=>t.jeTierTm!=null && !t.ausreisser && !t.ausgelassen).slice(-fmWert("bewertungTage"));
   const tm = ok.length ? ok.reduce((s,t)=>s+t.jeTierTm,0)/ok.length : null;
   const nel=r.total.nel/r.total.tm, milch = tm!==null ? fmMilchAusEnergie(tm, nel, fe.fett, fe.eiweiss) : null;
@@ -6413,7 +6398,7 @@ function fmChartsZeichnen(g, reihe){
     if(!document.body.contains(c1)) return;
     const ab=fmTagPlus(fmIso(new Date()), -fmZeitraum), r=reihe.filter(t=>t.datum>=ab);
     const von=fmWert("restZielVon"), bis=fmWert("restZielBis");
-    const dunkel=window.matchMedia && matchMedia("(prefers-color-scheme: dark)").matches, schrift=dunkel?"#ddd":"#333";
+    const schrift=fmSchriftFarbe(c1);
     const labels=r.map(t=>fmKurz(t.datum));
     const maxRegen=Math.max(20, ...r.map(t=>t.regen||0));
     const maxQuote=Math.max(10, ...r.map(t=>t.quote||0));
@@ -6443,12 +6428,16 @@ function fmChartsZeichnen(g, reihe){
 // Linie „gefressen je Tier“ (Kuhgruppen und – seit 03.12. – Gruppen ohne Reste): enge y-Achse, Zahlen an den letzten 7 Punkten,
 // neuester Punkt größer, Achse Wochentag + Datum, leere Tage vorne weg. f = { k: Feld in r, e: Einheit }.
 // breite (nur Gruppen ohne Reste): feste Breite der y-Achse, damit das Stunden-Diagramm darunter bündig steht
+// Schriftfarbe der Diagramme: dunkelgrau wie die übrige (helle) Seite; wäre die Seite dunkel (helle Schrift), deren Schriftfarbe
+function fmSchriftFarbe(c){
+  const sf=getComputedStyle(c.parentNode||c).color, rgb=(sf.match(/\d+/g)||[0,0,0]).map(Number);
+  return rgb[0]+rgb[1]+rgb[2]>384 ? sf : "#2f3a45";
+}
 function fmLinie(c2, r, f, breite){
     const r2 = breite ? r : r.slice(Math.max(0, r.findIndex(t=>t[f.k]!=null)));   // leere Tage vor dem ersten Wert weglassen (mit breite kürzt schon der Aufrufer – Tage bleiben untereinander)
     const werte=r2.map(t=>t[f.k]!=null ? t[f.k] : null), vals=werte.filter(v=>v!==null);
     const idx=werte.map((v,i)=>v!==null ? i : -1).filter(i=>i>=0), n=idx.length ? idx[idx.length-1] : -1, mitZahl=new Set(idx.slice(-7));
-    // Schriftfarbe: dunkelgrau wie die übrige Seite; wäre die Seite dunkel (helle Schrift), deren Schriftfarbe – so bleibt alles lesbar
-    const sf=getComputedStyle(c2.parentNode).color, rgb=(sf.match(/d+/g)||[0,0,0]).map(Number), farbe = rgb[0]+rgb[1]+rgb[2]>384 ? sf : "#2f3a45";
+    const farbe=fmSchriftFarbe(c2);
     const tLabels=r2.map(t=>[fmWt(t.datum), fmKurz(t.datum)]);
     const schritt=Math.max(1, Math.ceil(r2.length*46/Math.max(200, c2.parentNode.clientWidth||300)));
     const yAchse = vals.length ? { min:Math.floor(Math.min(...vals)-3), max:Math.ceil(Math.max(...vals)+3) } : {};
@@ -6513,9 +6502,6 @@ function fmAuswertungHtml(){
         : frage.art==="lernfrage"
         ? `<button class="save-btn" onclick="fmLernAntwort('${frage.g.id}',true,${frage.verh})">Ja</button>
            <button class="save-btn" onclick="fmLernAntwort('${frage.g.id}',false)">Nein</button>`
-        : frage.art==="milchpreis"
-        ? `<input id="fm-milchpreis-frage" type="text" inputmode="decimal" value="${typeof fmCfg.milchpreis==="number"?fmZahl(fmCfg.milchpreis):""}" style="width:90px"> ct/kg
-           <button class="save-btn" onclick="fmMilchpreisSetzen(document.getElementById('fm-milchpreis-frage'))">Speichern</button>`
         : frage.knoepfe.map(([text,wert])=>`<button class="save-btn" onclick="fmAntworten('${frage.g.id}','${frage.tage.join(",")}','${wert}')">${text}</button>`).join("")}
     </div>
   </div>` : "";
@@ -6561,7 +6547,8 @@ function fmOhneWerteHtml(){
     <b>⚠ Ohne Nährwerte</b>${zeilen.join("")}
     <div style="font-size:13px;color:#555;margin-top:4px">Unter „Futtermittel“ das passende Futter antippen und genauso nennen oder neues PDF hochladen.</div></div>`;
 }
-// „Übernehmen“: Fressmenge je Kuh der Ration um den Schritt ändern (alle Futter gleichmäßig). Nur in der normalen App.
+// „Übernehmen“: Rest-Zuschlag der Gruppe um den Schritt ändern (die Ration je Kuh bleibt, gemischt wird für mehr/weniger Tiere).
+// Nicht im Spiegel der Testversion.
 function fmUebernehmen(id, art){
   const g=fmGruppen().find(x=>x.id===id); if(!g || fmNurAnsehen() || !data[g.karte]) return;
   const vorher=fmZuschlag(g), neu=Math.max(0, Math.round((vorher+(art==="mehr"?1:-1)*fmWert("restSchritt"))*10)/10);
@@ -6648,7 +6635,6 @@ function fmTierzahlGruppe(g){
   return p.reduce((s,x)=>s+(x.anzahl||0),0);   // alle Tiere der Ställe fressen die Mischung (auch Trockensteher im Strohstall)
 }
 function fmTierzahlUebernehmen(k, n){ data[k].anz=n; save(); buildCalc(); }
-function fmLetzteTiere(k){ const e=historyData.find(x=>x && x.kategorie===k); return e ? num(e.tiere) : null; }
 // Anteil am Wagen in % (Wunsch Fritz 20.11.2026: zum Selbstrechnen, wenn die Waage mehr zeigt, z. B. nasses Futter)
 function fmProzent(menge, wagen){ const p=wagen>0 ? Math.round(menge/wagen*100) : 100; return p<100 ? ` · ${p} %` : ""; }
 function fmAbladenHtml(g, gesamt){
@@ -6707,7 +6693,7 @@ function fmRechnerErgaenzen(){
         const f=fmVorschlagOhne(g);
         zeile.innerHTML=`Aus den Ställen (${fmTiere(n)}): <b>${Math.round(m.kg)} kg</b>`
           + (diff ? ` <span style="background:#fff3cd;border-radius:10px;padding:1px 7px">${diff>0?"+":""}${diff} kg heute</span>` : "")
-          + (Math.abs(m.kg-(ist||0))>=1 ? ` <button onclick="fmMengeUebernehmen('${k}',${m.kg.toFixed(1)})" style="font-size:13px">übernehmen</button>` : "");
+          + (Math.abs(m.kg-(ist||0))>=1 && !fmNurAnsehen() ? ` <button onclick="fmMengeUebernehmen('${k}',${m.kg.toFixed(1)})" style="font-size:13px">übernehmen</button>` : "");
         // Vorschlag wie bei den Kühen: eigener gelber Kasten darunter (im selben Element, damit er bei der Restmischung mitwandert)
         if(f){
           const pr=Math.round(Math.abs(f.verh-1)*100);
@@ -6723,7 +6709,7 @@ function fmRechnerErgaenzen(){
       zeile.style.cssText="font-size:13px;color:#555;margin:4px 0 6px";
       zeile.innerHTML=`Herdenmanager: <b>${fmTiere(n)}</b>${fmZuschlagText(g)}`
         + (diff ? ` <span style="background:#fff3cd;border-radius:10px;padding:1px 7px">${diff>0?"+":""}${diff} seit gestern</span>` : "")
-        + (ziel!==num(data[k].anz) ? ` <button onclick="fmTierzahlUebernehmen('${k}',${ziel})" style="font-size:13px">übernehmen</button>` : "");
+        + (ziel!==num(data[k].anz) && !fmNurAnsehen() ? ` <button onclick="fmTierzahlUebernehmen('${k}',${ziel})" style="font-size:13px">übernehmen</button>` : "");
       const feld=body.querySelector("input");
       if(feld) feld.insertAdjacentElement("afterend", zeile); else body.prepend(zeile);
       const v=fmVorschlagRestHtml(g, k);
@@ -6914,7 +6900,7 @@ function fmKomplett(imp, i){
   return aus;
 }
 // Vorschlag für den Namen im Rechner: vorhandene Komponente mit gleichem Anfang, sonst bereinigter PDF-Name
-function fmNamensVorschlag(name, karte, vergeben, titel, nurPraefix){
+function fmNamensVorschlag(name, vergeben, titel, nurPraefix){
   // Betriebsname (erstes Wort des Rationsnamens, im PDF oft abgekürzt oder angeklebt) und „...“ entfernen
   const hof=String(titel||"").split(" ")[0].slice(0,8).replace(/[.*+?^${}()|[\]\\]/g,"\\$&");
   let roh=String(name).replace(/\.\.\.$/,"");
@@ -6945,16 +6931,14 @@ async function fmPdfGewaehlt(feld){
 // Vorschau vorbereiten: je Seite Ziel-Mischung (Vorschlag), je Komponente Name/Art (änderbar)
 function fmImportVorbereiten(imp, dateiname){
   imp.datei=dateiname;
-  const basisSeiten=new Set(imp.seiten.flatMap(s=>s.zeilen.filter(z=>z.basis).map(z=>z.basis.seite)));
   // gleiches Futter auf mehreren Seiten nur einmal vorschlagen (Namen je Seite eindeutig)
-  imp.seiten.forEach((s,i)=>{
-    s.karte = basisSeiten.has(i) ? "kuehe" : s.zeilen.some(z=>z.basis) ? "kuehe2" : (i===0 ? "kuehe" : "");
+  imp.seiten.forEach(s=>{
     // erst eindeutige Treffer (PDF-Name beginnt mit eigenem Namen), dann die übrigen mit den noch freien Namen
     const vergeben=new Set();
-    s.zeilen.forEach(z=>{ if(z.basis) return; const v=fmNamensVorschlag(z.name, s.karte||"kuehe", vergeben, s.titel, true); if(v){ z.ziel=v; vergeben.add(v.name); } });
-    s.zeilen.forEach(z=>{ if(z.basis || z.ziel) return; const v=fmNamensVorschlag(z.name, s.karte||"kuehe", vergeben, s.titel); z.ziel=v; vergeben.add(v.name); });
+    s.zeilen.forEach(z=>{ if(z.basis) return; const v=fmNamensVorschlag(z.name, vergeben, s.titel, true); if(v){ z.ziel=v; vergeben.add(v.name); } });
+    s.zeilen.forEach(z=>{ if(z.basis || z.ziel) return; const v=fmNamensVorschlag(z.name, vergeben, s.titel); z.ziel=v; vergeben.add(v.name); });
   });
-  imp.bestaetigt=false; imp.tage=14;
+  imp.bestaetigt=false;
   fmImport=imp;
   fmImportZeigen();
 }
@@ -6964,7 +6948,6 @@ function fmImportAendern(i, zi, feld, wert){
   if(feld==="typ"){ z.ziel.typ=wert; if(wert==="agf") z.ziel.name=globalCfg.agfName; if(wert==="mlf") z.ziel.name=globalCfg.mlfName; }
   fmImportZeigen();
 }
-function fmImportKarte(i, k){ fmImport.seiten[i].karte=k; fmImportZeigen(); }
 function fmImportSchliessen(){ fmImport=null; const e=document.getElementById("fm-import"); if(e) e.remove(); }
 const fmKg=v=>fmZahl((Math.round(v*100)/100).toFixed(v<1?2:1));
 function fmImportZeigen(){
@@ -6997,7 +6980,7 @@ function fmImportZeigen(){
             <option value="agf" ${z.ziel.typ==="agf"?"selected":""}>${fmEsc(globalCfg.agfName)} (AGF)</option>
             <option value="mlf" ${z.ziel.typ==="mlf"?"selected":""}>${fmEsc(globalCfg.mlfName)} (MLF)</option>
           </select>
-          <div style="font-size:14px;margin-top:3px">TS ${z.ungenau?`<span style="color:#d97a00" title="kleine Menge: durch Rundung im PDF ungenau">${fmZahl(ts.toFixed(0))} % ⚠</span>`:fmZahl(ts.toFixed(1))+" %"} · ${fmZahl((z.werte.preis||0).toFixed(2))} €/t · NEL ${fmZahl((z.werte.nel/z.werte.fm).toFixed(2))} MJ/kg</div>
+          <div style="font-size:14px;margin-top:3px">TS ${z.ungenau?`<span style="color:#d97a00" title="kleine Menge: durch Rundung im PDF ungenau">${fmZahl(ts.toFixed(0))} % ⚠</span>`:fmZahl(ts.toFixed(1))+" %"} · ${fmZahl((z.werte.preis||0).toFixed(2))} €/t · NEL ${isFinite(z.werte.nel/z.werte.fm) ? fmZahl((z.werte.nel/z.werte.fm).toFixed(2))+" MJ/kg" : "–"}</div>
         </div>`; }).join("")}
     </div>`; }).join("")}
   ${fehler.length && !unbekannt ? `<label style="display:block;margin:10px 0"><input type="checkbox" ${imp.bestaetigt?"checked":""} onchange="fmImport.bestaetigt=this.checked;fmImportZeigen()"> Ich habe die markierten Stellen geprüft</label>` : ""}
@@ -7006,7 +6989,7 @@ function fmImportZeigen(){
     <button onclick="fmImportSchliessen()">Abbrechen</button>
   </div>`;
 }
-// Übernehmen: Komponenten mit Nährstoffen/Preisen und die Rationen speichern; in der normalen App auch die Mischungen im Rechner
+// Übernehmen: Komponenten mit Nährstoffen/Preisen speichern; außer im Spiegel der Testversion auch die Mischungen im Rechner
 function fmImportUebernehmen(){
   const imp=fmImport; if(!imp) return;
   const fehler=imp.seiten.flatMap(s=>s.fehler);
@@ -7056,7 +7039,7 @@ function fmRationVon(karte, alt){
   if(n.fehlt.length===komplett.length) return null;       // noch keine Werte für diese Mischung
   if(!alt && !komplett.some(z=>z.typ!=="wasser" && fmKomponente(z))) return null;   // nur Wasser/Salz zählt nicht als Werte
   const stand=(fmCfg.rationStand||{})[karte]||{};
-  return { karte, komplett, total:{ fm:n.fm, tm:n.tm, nel:n.nel, rp:n.rp, nxp:n.nxp, rnb:n.rnb, ca:n.ca, p:n.p }, datum:stand.datum||null, kennziffern:{}, fehlt:n.fehlt };
+  return { karte, komplett, total:{ fm:n.fm, tm:n.tm, nel:n.nel, rp:n.rp, nxp:n.nxp, rnb:n.rnb, ca:n.ca, p:n.p }, datum:stand.datum||null, fehlt:n.fehlt };
 }
 // TS der Mischung nur, wenn für alle Futter Werte da sind (sonst wäre sie falsch)
 function fmTsVon(karte, alt){ const r=fmRationVon(karte, alt); return r && !r.fehlt.length && r.total.fm>0 ? r.total.tm/r.total.fm : null; }
@@ -7122,6 +7105,7 @@ function fmFutterUmbenennen(alt, neu){
   if(komp[neu] || FM_FEST_BENANNT.includes(neu.toLowerCase())){ alert(`„${neu}“ gibt es schon. Bitte einen anderen Namen wählen.`); return false; }
   komp[neu]=komp[alt]; delete komp[alt];
   const z=fmCfg.tsZuordnung||{}; Object.keys(z).forEach(k=>{ if(z[k]===alt) z[k]=neu; });
+  const nein=fmCfg.tsZuordnungNein||{}; Object.keys(nein).forEach(k=>{ if(nein[k]===alt) nein[k]=neu; });
   return true;
 }
 function fmFutterAendern(schl){
@@ -7183,8 +7167,6 @@ function fmRationenHtml(){
   const komp=fmCfg.komponenten||{}, schl=Object.keys(komp);
   const name=k=>k==="agf" ? globalCfg.agfName : k==="mlf" ? globalCfg.mlfName : k;
   const letzte=k=>fmNeuester(komp[k]);
-  const pdf=schl.map(letzte).filter(x=>x.quelle && x.quelle!=="von Hand").map(x=>x.ab).sort().pop();
-  const karten=FM_RATIONSKARTEN.filter(k=>kategorieAn(k) && fmRationVon(k));
   return `
   <div class="history-box" id="fm-rationen" style="margin-top:10px">
     <div class="history-header fm-futtermittel-kopf" style="margin-bottom:0" onclick="fmZuUmschalten('futtermittel')">${fmZu.futtermittel ? "▶" : "▼"} Futtermittel</div>
@@ -7194,7 +7176,7 @@ function fmRationenHtml(){
       ${schl.map(k=>{ const x=letzte(k); return `<tr data-futter="${fmEsc(k)}" onclick="fmFutterAendern('${fmEsc(k).replace(/'/g,"\\'")}')" style="cursor:pointer"><td style="text-align:left">${fmEsc(name(k))}</td><td>${typeof x.preis==="number"?fmZahl(x.preis.toFixed(2)):"–"}</td><td>${fmZahl(x.ts.toFixed(1))}${x.ungenau||x.geschaetzt?' <span style="color:#d97a00">≈</span>':""}</td></tr>`; }).join("")}
     </table>
 `
-    : `<div style="font-size:13px;color:#666">Noch keine Werte. Einmal das Berater-PDF hochladen – dann rechnet die App mit Preis, TS, Energie und Eiweiß.</div>`}
+    : `<div style="font-size:13px;color:#666">Noch keine Werte. Einmal die Berater-Ration (PDF) hochladen oder Futter von Hand eintragen – dann rechnet die App mit Preis, TS, Energie und Eiweiß.</div>`}
     <button class="save-btn" style="margin-top:8px" onclick="fmPdfFeld().click()">📄 Neues PDF</button>
     <button class="save-btn" id="fm-hand-knopf" style="margin-top:8px" onclick="fmFutterHandOeffnen()">✍️ Futter von Hand</button>
     </div>
@@ -7264,7 +7246,7 @@ function fmFutterHandOeffnen(){
   const feld=(k,label)=>`<label style="display:flex;flex-direction:column;font-size:13px;color:#555;min-width:0">${label}
       <input id="fm-hand-${k}" inputmode="decimal" autocomplete="off" oninput="fmFutterHandVorschau()" style="width:100%;box-sizing:border-box;font-size:16px"></label>`;
   d.innerHTML=`<b>✍️ Futter von Hand</b>
-    <div style="font-size:13px;color:#555;margin:4px 0 8px">Werte einer Futterzeile wie im Berater-PDF (Menge der Ration je Tier).</div>
+    <div style="font-size:13px;color:#555;margin:4px 0 8px">Werte einer Futterzeile wie in der Berater-Ration (Menge der Ration je Tier).</div>
     <label style="display:block;font-size:13px;color:#555">Name
       <input id="fm-hand-name" list="fm-hand-namen" autocomplete="off" maxlength="40" oninput="fmFutterHandVorschau()" style="width:100%;box-sizing:border-box;font-size:16px"></label>
     <datalist id="fm-hand-namen">${namen.map(n=>`<option value="${fmEsc(n)}">`).join("")}</datalist>
@@ -7324,10 +7306,10 @@ function fmFutterHandSpeichern(){
 // --- Hinweise zur Ration und Rationsvergleich (Paket Punkt 6, Unterschalter „Rationsvergleich“) ---
 // Richtwerte aus „Erweitert“ › „Richtwerte Ration“ (Wunsch Fritz 02.12.; Standard = die früher festen Werte TS 35–50 %,
 // RNB 0–50 g, Ca 5,5–8, P 3,4–4,5 g/kg TM; neu XP 15–17 % der TM); gezeigt werden NUR Auffälligkeiten. Die App ändert nichts
-// und optimiert nicht. Natrium bleibt fest (1,5–2,5) und nicht einstellbar: es kommt nur aus den Kennziffern des PDFs.
+// und optimiert nicht. (Natrium gibt es nicht: die Kennziffern des PDFs dienen nur der Gegenprobe beim Einlesen.)
 function fmRichtwerte(){
   const w=fmWert;
-  return { ts:[w("rwTsMin"),w("rwTsMax")], rnbJeTier:[w("rwRnbMin"),w("rwRnbMax")], ca:[w("rwCaMin"),w("rwCaMax")], p:[w("rwPMin"),w("rwPMax")], xp:[w("rwXpMin"),w("rwXpMax")], na:[1.5,2.5] };
+  return { ts:[w("rwTsMin"),w("rwTsMax")], rnbJeTier:[w("rwRnbMin"),w("rwRnbMax")], ca:[w("rwCaMin"),w("rwCaMax")], p:[w("rwPMin"),w("rwPMax")], xp:[w("rwXpMin"),w("rwXpMax")] };
 }
 // Nährstoffe einer kompletten Ration aus den Komponenten-Werten (je kg FM)
 // Salz wird vernachlässigt (Fritz 02.12.): ohne Futtermittel-Werte keine Meldung „Ohne Werte“ (gezielt über den Namen,
@@ -7344,7 +7326,7 @@ function fmNaehrstoffe(komplett, alt){
   return s;
 }
 function fmRationHinweise(r, g){
-  const h=[], n=fmNaehrstoffe(r.komplett), k=r.kennziffern||{}, rw=fmRichtwerte();
+  const h=[], n=fmNaehrstoffe(r.komplett), rw=fmRichtwerte();
   const ts = n.fm>0 ? n.tm/n.fm*100 : null;
   if(ts!==null && (ts<rw.ts[0] || ts>rw.ts[1])) h.push(`TS der Mischung ${ts<rw.ts[0]?"niedrig":"hoch"} (${fmZahl(ts.toFixed(1))} %)`);
   if(n.rnb<rw.rnbJeTier[0]) h.push(`RNB ${n.rnb<0?"negativ":"niedrig"} (${fmZahl(n.rnb.toFixed(1))} g): Eiweiß im Pansen knapp`);
@@ -7356,7 +7338,6 @@ function fmRationHinweise(r, g){
     const xp=n.rp/n.tm/10;   // Rohprotein in % der TM (rp in g je kg FM)
     if(xp<rw.xp[0]) h.push(`Rohprotein niedrig (${fmZahl(xp.toFixed(1))} %)`); else if(xp>rw.xp[1]) h.push(`Rohprotein hoch (${fmZahl(xp.toFixed(1))} %)`);
   }
-  if(typeof k.naJeKgTm==="number"){ if(k.naJeKgTm<rw.na[0]) h.push(`Natrium knapp (${fmZahl(k.naJeKgTm)} g/kg TM)`); else if(k.naJeKgTm>rw.na[1]) h.push(`Natrium hoch (${fmZahl(k.naJeKgTm)} g/kg TM)`); }
   // Energie und nXP für die MLP-Leistung der Gruppe
   const m=g ? fmMlpGruppe(g) : null;
   if(m && n.tm>0){
@@ -7365,7 +7346,6 @@ function fmRationHinweise(r, g){
     if(milchE < m.milchJeKuh - fmWert("mlpAbstand")) h.push(`Energie knapp: reicht für ${fmZahl(milchE.toFixed(1))} kg Milch, MLP ${fmZahl(m.milchJeKuh.toFixed(1))} kg${ecmText}`);
     const milchN=fmMilchAusNxp(n.nxp);
     if(milchN < m.milchJeKuh - fmWert("mlpAbstand")) h.push(`Eiweiß (nXP) knapp: reicht für ${fmZahl(milchN.toFixed(1))} kg Milch, MLP ${fmZahl(m.milchJeKuh.toFixed(1))} kg`);
-    if(typeof k.milchEiweiss==="number" && k.milchEiweiss < m.milchJeKuh - fmWert("mlpAbstand")) h.push(`nXP knapp: reicht für ${fmZahl(k.milchEiweiss)} kg Milch, MLP ${fmZahl(m.milchJeKuh.toFixed(1))} kg`);
   }
   if(n.fehlt.length) h.push(`Ohne Werte: ${n.fehlt.join(", ")}`);
   return h;
@@ -7428,7 +7408,7 @@ function fmVergleichHtml(karte){
       ${zeile("Futter je Kuh", w=>zahl(w.kosten,2," €"))}
       ${zeile("Futter je kg Milch", w=>zahl(w.jeKgMilch!==null?w.jeKgMilch*100:null,1," ct"))}
       ${zeile("Milchgeld − Futter", w=>zahl(w.geld,2," €"))}
-      <tr><td style="text-align:left">Auffällig</td>${spalten.map(s=>`<td>${fmRationHinweise({ komplett:s.komplett, kennziffern:s.id?{}:r.kennziffern }, g).length||"✓"}</td>`).join("")}</tr>
+      <tr><td style="text-align:left">Auffällig</td>${spalten.map(s=>`<td>${fmRationHinweise({ komplett:s.komplett }, g).length||"✓"}</td>`).join("")}</tr>
     </table>
     ${typeof fmCfg.milchpreis!=="number" ? `<div style="font-size:12px;color:#666">Für „Milchgeld − Futter“ den Milchpreis unter Einrichtung eintragen.</div>` : ""}
     ${v.map(x=>`<div class="history-box fm-variante" data-variante="${x.id}" style="margin-top:8px">
@@ -7437,7 +7417,7 @@ function fmVergleichHtml(karte){
         <span><input type="text" inputmode="decimal" value="${fmZahl(Math.round(z.kg*100)/100)}" style="width:64px" onchange="fmVarianteKg('${x.id}',${i},this)"> kg</span></div>`).join("")}
       <select onchange="fmVarianteDazu('${x.id}',this)" style="margin-top:6px;max-width:100%"><option value="">+ Komponente …</option>
         ${bekannte.map(b=>`<option value="${fmEsc(b)}">${fmEsc(b==="agf"?globalCfg.agfName:b==="mlf"?globalCfg.mlfName:b)}</option>`).join("")}</select>
-      ${fmRationHinweise({ komplett:x.komplett, kennziffern:{} }, g).map(t=>`<div style="color:#b36b00;font-size:13px">⚠ ${fmEsc(t)}</div>`).join("")}
+      ${fmRationHinweise({ komplett:x.komplett }, g).map(t=>`<div style="color:#b36b00;font-size:13px">⚠ ${fmEsc(t)}</div>`).join("")}
       <div style="margin-top:6px;display:flex;gap:6px;flex-wrap:wrap">
         <button class="save-btn" ${fmNurAnsehen()?"disabled title='In der Testversion nur zum Ansehen'":""} onclick="fmVariantenWaehlen('${x.id}')">Diese nehmen</button>
         <button onclick="fmVarianteLoeschen('${x.id}')" style="font-size:13px">Löschen</button></div>
@@ -7787,7 +7767,7 @@ function fmAbladenZeilen(g, gesamtVorgabe){
 // Phase A (lernt noch): Regen- und Hitzetage zählen nicht für Empfehlungen. Phase B (gelernt): mindestens N betroffene und
 // N normale Tage im Zeitraum und ein eindeutiges Ergebnis (Unterschied größer als 2 Standardfehler). Dann an solchen Tagen:
 // Regen → Soll der draußen vorgelagerten Komponenten erhöhen (TM gleich), Hitze in der Vorhersage → ganze Mischung reduzieren (max.).
-// In der Testversion nur als Zeile im Reiter „Fressmenge“; in den Rechner wird nichts eingerechnet.
+// Vorschlag als Kasten im Rechner (fmWetterKaesten): erst nach „übernehmen“ geändert, nur für heute. Im Spiegel der Testversion nicht.
 function fmLernTage(){
   const ab=fmTagPlus(fmIso(new Date()), -fmWert("lernZeitraum")), tage=[];
   fmGruppen().filter(g=>g.art==="rest" && g.auswerten!==false).forEach(g=>{
@@ -7825,17 +7805,10 @@ function fmMontag(g, reihe){
   const schwelle = f==="jeTierTm" ? fmWert("wochenendTm") : fmWert("wochenendTm")/0.45;
   return Math.abs(d)>=schwelle ? { diff:d, einheit:fmFeld(g).e } : null;
 }
-// Zeilen im Reiter an Regen-/Hitzetagen (nur Phase B, nur wenn der Unterschalter an ist)
+// Zeile im Reiter an Hitzetagen (nur Phase B, nur wenn der Unterschalter an ist); Regen steht als Vorschlag im Rechner
 function fmHeuteAus(art){ (fmCfg.heuteAus=fmCfg.heuteAus||{})[art]=fmIso(new Date()); fmSpeichern(); }
 function fmKorrekturZeilen(){
-  const heute=fmIso(new Date()), w=(fmTage[heute]||{}).wetter, wm=(fmTage[fmTagPlus(heute,1)]||{}).wetter, aus=fmCfg.heuteAus||{}, z=[];
-  if(false){
-    const e=fmLernErgebnis("regen");
-    if(e.gelernt && e.wirkung<0){
-      const plus=Math.min(25, -e.wirkung*100), kompo=String(fmCfg.draussen||"Grassilage, Maissilage");
-      z.push(`<div class="history-box fm-korrektur" data-art="regen" style="margin-top:8px">💧 Regen ${fmZahl(w.regen.toFixed(1))} mm · ${fmEsc(kompo)} +${fmZahl(plus.toFixed(0))} % <button onclick="fmHeuteAus('regen')" style="font-size:13px">heute aus</button>${fmNurAnsehen()?`<div style="font-size:12px;color:#666">Testversion: nur Anzeige</div>`:""}</div>`);
-    }
-  }
+  const heute=fmIso(new Date()), wm=(fmTage[fmTagPlus(heute,1)]||{}).wetter, aus=fmCfg.heuteAus||{}, z=[];
   const heiss = wm && fmThi(wm.tmax, wm.rh)>=68;
   if(heiss && fmCfg.hitze!==false && aus.hitze!==heute){
     const e=fmLernErgebnis("hitze");
@@ -8141,32 +8114,6 @@ function fmRegenWerte(label){
     ctx.restore();
   } };
 }
-// Stunden bis zur nächsten Fütterung als Zahlenreihe oben über dem Diagramm (orange, wenn deutlich anders als 24 Std.)
-function fmStundenReihe(werte, farbe){
-  return { id:"stundenReihe", afterDraw(chart){
-    const x=chart.scales.x, ctx=chart.ctx, y=chart.chartArea.top-6;
-    ctx.save(); ctx.font="bold 11px sans-serif"; ctx.textAlign="center"; ctx.textBaseline="bottom";
-    let letztes=-1e9;
-    werte.forEach((v,j)=>{
-      if(typeof v!=="number") return;
-      const t=String(Math.round(v)), px=x.getPixelForValue(j), w=ctx.measureText(t).width;
-      if(px-w/2 < letztes+3) return;
-      ctx.fillStyle = Math.abs(v-24)>=2 ? "#d97a00" : farbe;
-      ctx.fillText(t, px, y); letztes=px+w/2;
-    });
-    ctx.restore();
-  } };
-}
-function fmPunktWerte(label, farbe, text){
-  return { id:"punktWerte", afterDatasetsDraw(chart){
-    const i=chart.data.datasets.findIndex(d=>d.label===label); if(i<0) return;
-    const meta=chart.getDatasetMeta(i), ctx=chart.ctx;
-    ctx.save(); ctx.fillStyle=farbe; ctx.font="bold 11px sans-serif"; ctx.textAlign="center"; ctx.textBaseline="bottom";
-    let letztes=-1e9;   // Zahlen, die sich überlappen würden, auslassen (beim Antippen stehen alle Werte)
-    meta.data.forEach((p,j)=>{ const v=chart.data.datasets[i].data[j], t=typeof v==="number" ? text(v) : ""; if(!t) return; const w=ctx.measureText(t).width; if(p.x-w/2 < letztes+4) return; ctx.fillText(t, p.x, p.y-5); letztes=p.x+w/2; });
-    ctx.restore();
-  } };
-}
 function fmOhneDiagramm(g){
   const c=document.getElementById("fm-chart-ohne"); if(!c) return;
   fmChartJs().then(()=>{
@@ -8177,7 +8124,7 @@ function fmOhneDiagramm(g){
     const ab=fmTagPlus(fmIso(new Date()), -fmZeitraum), alle=fmOhneReihe(g).filter(t=>t.datum>=ab);
     const r=alle.slice(Math.max(0, alle.findIndex(t=>t.jeTier24!=null)));   // keine leeren Tage vorne – gilt auch für die Stunden darunter
     const breit=s=>{ s.width=46; };   // gleiche Achsenbreite in allen Diagrammen, damit die Tage untereinander stehen
-    const dunkel=window.matchMedia && matchMedia("(prefers-color-scheme: dark)").matches, schrift=dunkel?"#ddd":"#333";
+    const schrift=fmSchriftFarbe(c);
     // Gefressen je Tier wie bei den Kühen (Wunsch Fritz 03.12.): Linie FM, darunter klein TM – ohne Temperatur und Regen
     fmOhneChart=fmLinie(c, r, { k:"jeTier24", e:"kg FM" }, 46);
     const cTm=document.getElementById("fm-chart-ohne-tm");
@@ -8199,7 +8146,7 @@ function fmOhneDiagramm(g){
 }
 function fmZeitenUebernehmen(gid){
   const g=fmGruppen().find(x=>x.id===gid), l=g && fmLern(g), f=g && fmFutterzeiten(g);
-  if(!l || !f || !f.mittel) return;
+  if(!l || !f || !f.mittel || fmNurAnsehen()) return;
   if(!confirm(`${g.name}: Menge um ${f.verh>1?"+":""}${Math.round((f.verh-1)*100)} % anpassen, damit sie 24 Std. reicht?`)) return;
   fmLernTsAnpassen(g, l); l.faktor*=f.verh; l.seit=fmIso(new Date()); l.quelle="futterzeiten";
   fmSpeichern();
@@ -8425,7 +8372,7 @@ function fmLieferPreisFeld(){
   if(!z){ z=document.createElement("div"); z.id="fm-liefer-preis-zeile"; z.style.cssText="margin:6px 0"; m.insertAdjacentElement("afterend", z); sel.addEventListener("change", fmLieferPreisFeld); }
   const p=sel.value, alt=fmLetzterPreis(p);
   if(p==="wasser"){ z.innerHTML=""; return; }
-  if(!alt || typeof alt.preis!=="number"){ z.innerHTML=`<span style="font-size:13px;color:#666">Preis: kommt mit dem Berater-PDF (Reiter „Fressmenge“)</span>`; return; }
+  if(!alt || typeof alt.preis!=="number"){ z.innerHTML=`<span style="font-size:13px;color:#666">Preis: kommt mit der Berater-Ration oder „Futter von Hand“ (Reiter „Fressmenge“)</span>`; return; }
   z.innerHTML=`Preis <input id="fm-liefer-preis" type="text" inputmode="decimal" value="${fmZahl(alt.preis.toFixed(2))}" style="width:90px"> € je t <span style="font-size:12px;color:#666">zuletzt ${fmZahl(alt.preis.toFixed(2))} €${alt.ab ? " ("+fmKurz(alt.ab)+")" : ""}</span>`;
 }
 const _addLieferungVorPreis=addLieferung;
@@ -8482,10 +8429,10 @@ function fmRegenMm(tag){ const r=d=>((fmTage[d]||{}).wetter||{}).regen; const h=
 // neue Einträge (nass:1) merken Regen gestern+heute schon beim Eintragen; ältere (nur Regen des Tages) werden nachgerechnet
 function fmProbeMm(x){ return (!x.nass && (fmTage[x.d]||{}).wetter) ? fmRegenMm(x.d) : (x.mm||0); }
 // Je Futterart über die TS (Wunsch Fritz 20.11.2026): Gras, Mais, Stroh lernen je einen Wert „Wasser je kg Trockenmasse“.
-// Zuschlag eines Schnitts = Wert der Art × TS dieses Futters (Beraterration) – ein neuer Schnitt braucht kein neues Lernen.
+// Zuschlag eines Schnitts = Wert der Art × TS dieses Futters (Berater-Ration) – ein neuer Schnitt braucht kein neues Lernen.
 // Welches Berater-Futter zu welchem Namen im Rechner gehört: gleicher Name oder einmal zugeordnet (fmCfg.tsZuordnung).
 function fmTsName(name){ const z=(fmCfg.tsZuordnung||{})[name]; return z && (fmCfg.komponenten||{})[z] ? z : name; }
-// tag angegeben: TS, die an dem Tag galt (Einträge der Beraterration mit „ab“-Datum), sonst die neueste
+// tag angegeben: TS, die an dem Tag galt (Einträge der Berater-Ration mit „ab“-Datum), sonst die neueste
 function fmTsFutter(name, tag){
   const l=(fmCfg.komponenten||{})[fmTsName(name)]; if(!l || !l.length) return null;
   let k=fmNeuester(l);
@@ -8523,7 +8470,7 @@ function fmRegenNamen(){
 function fmTsZuordnungHtml(){
   const namen=fmRegenNamen(), komp=Object.keys(fmCfg.komponenten||{}).filter(n=>{ const l=fmCfg.komponenten[n]; const x=fmNeuester(l); return x && x.ts>0 && fmFutterArt(n); });
   if(!namen.length) return "";
-  return `<div style="margin-top:6px">TS je Futter (aus der Beraterration):${namen.map((name,j)=>{
+  return `<div style="margin-top:6px">TS je Futter (aus der Berater-Ration):${namen.map((name,j)=>{
     const ts=fmTsFutter(name), direkt=(fmCfg.komponenten||{})[name];
     const wahl=direkt ? "" : `<select data-name="${fmEsc(name)}" onchange="fmTsZuordnen(this.dataset.name,this.value)" style="font-size:13px"><option value="">– welches Futter? –</option>${komp.map(k=>`<option value="${fmEsc(k)}"${fmTsName(name)===k?" selected":""}>${fmEsc(k)}</option>`).join("")}</select> `;
     return `<div class="fm-ts-zeile" style="margin-top:4px">${fmEsc(name)}: ${wahl}<b>${ts ? "TS "+fmZahl(ts.toFixed(0))+" %" : "TS fehlt"}</b></div>`;
@@ -8601,7 +8548,7 @@ function fmWetterVorschlag(){
   if(!fmAn() || fmNurAnsehen()) return null;
   const heute=fmIso(new Date()), w=(fmTage[heute]||{}).wetter, wm=(fmTage[fmTagPlus(heute,1)]||{}).wetter, aus=fmCfg.heuteAus||{};
   const mmNass=fmRegenMm(heute);
-  if(w && fmCfg.regen!==false && mmNass>=fmWert("regenMm") && aus.regen!==heute){
+  if(w && fmCfg.regen!==false && mmNass>=fmWert("regenMm")){
     const pr=fmRegenGelernt() ? fmRegenProzent(mmNass) : 0;
     const je=it=>fmRegenProzent(mmNass, fmSilageName(it));
     if(pr>=1) return { art:"regen", prozent:pr, prozentFuer:je, passt:it=>fmDraussen(it) && je(it)>=1, text:`💧 Regen ${w.regen<0.5 ? "gestern" : mmNass-w.regen<0.5 ? "heute" : "gestern + heute"} ${fmZahl(mmNass.toFixed(1))} mm` };
@@ -8852,16 +8799,9 @@ if(istTestversion){
 const _buildHistoryVorWarn=buildHistory;
 buildHistory=function(){ _buildHistoryVorWarn(); if(fmAn()){ fmWarnstufenOrdnen(); fmLieferPreisFeld(); } };
 
-function zumBetrieb(){
-  showTab("settings");
-  document.getElementById("betrieb").scrollIntoView({behavior:"smooth"});
-}
-
 function baueBetriebBereich(){
   const el=document.getElementById("betrieb");
   if(!el) return;
-  const link=document.getElementById("betrieb-link");
-  if(link) link.style.display = betriebId ? "inline" : "none";
   const alt=localStorage.getItem("datenVorUmbau") && !localStorage.getItem("datenVorUmbauUebernommen");
   el.innerHTML=`
   <hr>
