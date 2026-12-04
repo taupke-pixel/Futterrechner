@@ -156,8 +156,10 @@ async function main() {
       await heuteLeeren();
       await page.evaluate(r => { data.kuehe2.zusRest = r; data.kuehe2.zusRestTag = getToday(); data.kuehe2.zusAnpassen = true; save(); buildCalc(); }, R);
       const t = await page.locator(".zusammen-karte").innerText();
-      assert(t.includes(`✎ Waage zeigte ${R} kg → Kühe hat ${(G - R).toFixed(0)} kg bekommen`), t);
-      assert(t.includes(`auch +${Math.round((fk - 1) * 100)} %`), t);
+      // kleine Hinweistexte gibt es seit 04.12. nicht mehr (Fritz) – geprüft wird die Wirkung
+      assert(!t.includes("Waage zeigte") && !t.includes("gleich lange"), t);
+      const pw = await page.evaluate(() => { const p = zusammenPlan(); return { echt: p.echt, menge1: p.menge1, f2: p.faktor2 }; });
+      assert(pw.echt === R && Math.abs(pw.menge1 - (G - R)) < 1e-6 && Math.abs(pw.f2 - fk) < 1e-9, JSON.stringify(pw));
       assert(t.includes("Nachladen und dazumischen für Kühe Gruppe 2"), t);
       assert(t.includes("Maissilage\t" + (29 * S2 * fk - R * 29 / PRO1).toFixed(1)), t);
       const lager = await page.evaluate(() => ({ agf: lagerData.agf.bestand, mlf: lagerData.mlf.bestand }));
@@ -177,7 +179,8 @@ async function main() {
       await heuteLeeren();
       await page.evaluate(r => { data.kuehe2.zusRest = r; data.kuehe2.zusRestTag = getToday(); data.kuehe2.zusAnpassen = false; save(); buildCalc(); }, R);
       const t = await page.locator(".zusammen-karte").innerText();
-      assert(t.includes(`Kühe Gruppe 2 wird normal gefüttert – die ${(G - R - PLAN1).toFixed(0)} kg mehr rechnet die Auswertung beim Rest mit.`), t);
+      assert(!t.includes("wird normal gefüttert"), t);   // Hinweistext entfernt (Fritz 04.12.) – Wirkung unten
+      assert.strictEqual(await page.evaluate(() => zusammenPlan().faktor2), 1);
       await beideSpeichern();
       const e = await eintraege(), e1 = e.find(x => x.k === "kuehe"), e2 = e.find(x => x.k === "kuehe2");
       assert(Math.abs(e1.mehr - (G - R - PLAN1)) < 1e-6, "mehr " + e1.mehr);
@@ -232,7 +235,7 @@ async function main() {
       assert.strictEqual(await page.textContent(".zusammen-total2 .save-btn"), "Speichern");
       assert.strictEqual(await page.evaluate(() => document.querySelector(".zusammen-total2 .save-btn").disabled), false);
       assert(await page.evaluate(() => document.querySelector(".zusammen-anz1").disabled && document.querySelector(".zusammen-anz2").disabled && document.querySelector(".zusammen-total2 .kilo-btn").disabled), "Tierzahl/kilo nicht gesperrt");
-      assert((await page.textContent(".zusammen-fest")).includes("Kühe gespeichert um"));
+      assert(await page.evaluate(() => !!zusammenPlanFest()) && await page.locator(".zusammen-fest").count() === 0, "Plan nicht fest bzw. Hinweistext noch da");
       assert.deepStrictEqual(await teil2(page), vor, "Gruppe 2 nach Speichern Stall 1");
       // Wer trotzdem die Tierzahl ändert (z. B. anderes Gerät mit alter Version) oder „anders abgeladen“ antippt: Gruppe 2 bleibt
       await page.evaluate(() => { data.kuehe.anz = 50; data.kuehe2.zusVoll = true; save(); buildCalc(); });
@@ -274,11 +277,11 @@ async function main() {
       const id = k => page.evaluate(k => historyData.find(h => h.datum === getToday() && h.kategorie === k).id, k);
       await page.evaluate(i => deleteHistory(i), await id("kuehe2"));
       assert.strictEqual(await page.textContent(".zusammen-total2 .save-btn"), "Speichern");
-      assert.strictEqual(await page.locator(".zusammen-fest").count(), 1);
+      assert.strictEqual(await page.evaluate(() => !!zusammenPlanFest()), true);
       await page.evaluate(i => deleteHistory(i), await id("kuehe"));
       const l2 = await lagerJetzt();
       ["agf", "mlf", "wasser"].forEach(k => assert(Math.abs(l2[k] - lager0[k]) < 1e-9, "Lager zurück " + k));
-      assert.strictEqual(await page.locator(".zusammen-fest").count(), 0);
+      assert.strictEqual(await page.evaluate(() => zusammenPlanFest()), null);
       assert.strictEqual(await page.evaluate(() => document.querySelector(".zusammen-anz1").disabled), false);
       // Stall 1 mit 0 Tieren: Gruppe 2 darf direkt gespeichert werden
       await page.evaluate(() => { data.kuehe.anz = 0; data.kuehe2.zusVoll = null; data.kuehe2.zusRest = null; save(); buildCalc(); });

@@ -1,6 +1,6 @@
 // Test (Wunsch Fritz 04.12.): Restmischungs-Karte wie die anderen Karten (oben Tiere + Empfehlung „übernehmen“, unten Gesamt + kilo +
 // Speichern, Rest-Felder bleiben); „zusammen“: Gruppe 2 „anders geladen? Waage eintragen“ wie bei Stall 1 (wirkt auf Eintrag, Lager,
-// Auswertung, geht an das zweite Gerät, im Spiegel nicht änderbar), Strohstall „anders abgeladen“; Rest 0 kg → Frage statt „leergefressen“.
+// Auswertung, geht an das zweite Gerät, im Spiegel nicht änderbar), Strohstall „anders abgeladen“; keine kleinen Hinweistexte in der Karte.
 // Start: powershell -ExecutionPolicy Bypass -NoProfile -File tests/emulator.ps1 "node tests/fressmenge-waage2.js"
 const path = require("path");
 const assert = require("assert");
@@ -65,9 +65,9 @@ async function main() {
       saveHistoryStorage(); saveGlobal(); save(); fmSpeichern(); showTab("calc"); buildCalc();
     });
 
-    await pruefe("Restmischung: oben Tiere + „Aus den Ställen … übernehmen“, dann Rest Stall 1 / Rest Strohstall + Stall 2, kein Feld „Ziel“, keine „Tag nicht werten“-Zeile", async () => {
+    await pruefe("Restmischung: oben Tiere, dann Rest Stall 1 / Rest Strohstall + Stall 2; keine Zeile „Aus den Ställen“, kein Feld „Ziel“, keine „Tag nicht werten“-Zeile", async () => {
       const z = await restKarte(A).locator(".fm-rest-kompakt > *").evaluateAll(l => l.map(e => e.classList.contains("fm-hm-zeile") ? "HM:" + e.textContent.trim() : (e.querySelector("span") || e).textContent.trim()));
-      assert(z[0] === "Tiere" && /^HM:Aus den Ställen \(30 Tiere\): 561 kg/.test(z[1]) && z[2] === "Rest Stall 1" && z[3] === "Rest Strohstall + Stall 2", JSON.stringify(z));
+      assert(z[0] === "Tiere" && z[1] === "Rest Stall 1" && z[2] === "Rest Strohstall + Stall 2" && !z.some(t => t.startsWith("HM:")), JSON.stringify(z));
       assert(!z.some(t => /^Ziel/.test(t)), "Feld Ziel noch da: " + JSON.stringify(z));
       assert.strictEqual(await restKarte(A).locator(".fm-rest-kompakt input").first().inputValue(), "30");
       const total = await restKarte(A).locator(".total").innerText();
@@ -76,15 +76,24 @@ async function main() {
       assert(!alles.includes("Tag nicht werten") && !alles.includes("zu viel / zu wenig"), "alte Zeilen noch da");
     });
 
-    await pruefe("Restmischung: Rest eintragen → Tabelle wie bisher; „übernehmen“ setzt das Zielgewicht 561 kg (Gesamt 561,0)", async () => {
+    await pruefe("Restmischung: ohne Ziel rechnet sie mit den 30 Tieren; Empfehlung „Herdenmanager: 30 Tiere + 9 % [übernehmen]“ (wie bei den Kühen) setzt das Ziel", async () => {
       const feld = name => restKarte(A).locator(".fm-rest-kompakt > div", { hasText: name }).locator("input");
       await feld("Rest Stall 1").fill("180"); await feld("Rest Stall 1").blur();
       await feld("Strohstall").fill("95"); await feld("Strohstall").blur();
       assert.deepStrictEqual(await A.evaluate(() => [data.restbullen.rest, data.restbullen.rest2]), [180, 95]);
+      assert.deepStrictEqual(await A.evaluate(() => [num(data.restbullen.ziel) || 0, restRechenTiere()]), [0, 30]);
+      // Futter reichte im Schnitt nur 22 Std. (Uhrzeiten der letzten Mischungen) → 9 % mehr
+      const kg0 = await A.evaluate(() => {
+        fmCfg.lern.gb.seit = fmIso(new Date(Date.now() - 10 * 864e5));
+        [88, 66, 44, 22].forEach((h, i) => { const d = new Date(Date.now() - h * 36e5); historyData.push({ id: "rz" + i, datum: d.toLocaleDateString("de-DE", { day: "2-digit", month: "2-digit", year: "numeric" }), kategorie: "restbullen", tiere: 30, gesamt: 500, agf: 0, mlf: 0, futter: [], zeit: d.toISOString() }); });
+        buildCalc(); return fmGruppeMenge(fmCfg.gruppen[2]).kg;
+      });
+      const zeile = await restKarte(A).locator(".fm-hm-zeile").innerText();
+      assert(zeile.includes("Herdenmanager: 30 Tiere + 9 %") && zeile.includes("übernehmen"), zeile);
       await restKarte(A).locator(".fm-hm-zeile button", { hasText: "übernehmen" }).click();
-      assert.deepStrictEqual(await A.evaluate(() => [data.restbullen.ziel, data.restbullen.anz]), [561, 25]);
-      assert.strictEqual(await A.locator("#total-restbullen").getAttribute("data-val"), "561.0");
-      assert.strictEqual(await restKarte(A).locator(".fm-hm-zeile button", { hasText: "übernehmen" }).count(), 0, "nach übernehmen kein Knopf mehr");
+      assert.strictEqual(await A.evaluate(() => data.restbullen.ziel), Math.round(kg0 * 24 / 22));
+      await A.evaluate(() => { for (let i = historyData.length - 1; i >= 0; i--) if (/^rz/.test(historyData[i].id)) historyData.splice(i, 1); buildCalc(); });
+      assert.strictEqual(await restKarte(A).locator(".fm-hm-zeile").count(), 0, "ohne Empfehlung keine Zeile");
     });
 
     await pruefe("Restmischung: Gesamt nur mit kilo änderbar (600 kg → Ziel 600, 27 Tiere), Speichern legt den Eintrag an", async () => {
@@ -113,7 +122,7 @@ async function main() {
       assert.deepStrictEqual(await A.evaluate(() => [data.kuehe2.zus2Echt, data.kuehe2.zus2EchtTag === getToday()]), [2290, true]);
       const rest = await A.locator(".zusammen-karte .zusammen-rest").innerText();
       // 2290 kg auf Strohstall (20 Tiere) und Stall 2 (40 Tiere)
-      assert(rest.includes("Strohstall abladen bis 1527 kg (763 kg") && rest.includes("Rest: Stall 2 1527 kg") && rest.includes("✎ Waage zeigte 2290 kg → Kühe Gruppe 2 bekommt 2290 kg (geplant 2235 kg)"), rest);
+      assert(rest.includes("Strohstall abladen bis 1527 kg (763 kg") && rest.includes("Rest: Stall 2 1527 kg") && !rest.includes("Waage zeigte"), rest);   // Hinweistext entfernt (Fritz 04.12.)
       assert.strictEqual(await A.locator(".zusammen-karte table").first().innerText(), vorher);
     });
 
@@ -142,7 +151,7 @@ async function main() {
       // Gerät B: Fressmenge hier selbst an (A hat seine Fressmenge-Einstellungen vor dem ersten Abgleich gesetzt)
       await B.evaluate(() => { fmCfg.an = true; fmCfgMerken(); showTab("calc"); buildCalc(); });
       const t = await B.locator(".zusammen-karte .zusammen-rest").innerText();
-      assert(t.includes("✎ Waage zeigte 2290 kg"), t);
+      assert(t.includes("2290 kg"), t);   // Abladen von Gruppe 2 rechnet mit der Waage
     });
 
     await pruefe("Spiegel / nur ansehen: Waage für Gruppe 2 nicht änderbar", async () => {
@@ -182,30 +191,9 @@ async function main() {
       nah(r.mehr, 55, 1e-6, "mehr"); nah(r.vorlage, 2290, 1e-6, "Vorlage");
       assert.strictEqual(r.echt, null, "Waage nach dem Speichern nicht zurückgesetzt");
       await A.evaluate(() => buildCalc());
-      assert((await A.locator(".zusammen-karte .zusammen-rest").innerText()).includes("Kühe Gruppe 2 gespeichert mit 2290 kg (geplant 2235 kg)"));
+      assert(!(await A.locator(".zusammen-karte").innerText()).includes("gespeichert mit"), "Hinweistext noch da");
       antwort = "2500"; await A.evaluate(() => zusammen2Eingeben());
       assert(meldungen[meldungen.length - 1].includes("schon gespeichert"), meldungen[meldungen.length - 1]);
-    });
-
-    await pruefe("Rest 0 kg eingetragen → Frage „Rest 0 kg – wirklich leergefressen?“; „Reste weggeworfen“ → Tag zählt nicht", async () => {
-      const r = await A.evaluate(() => {
-        const tag = n => { const d = new Date(); d.setDate(d.getDate() - n); return d.toLocaleDateString("de-DE", { day: "2-digit", month: "2-digit", year: "numeric" }); };
-        const merk = { h: historyData.slice(), g: fmCfg.gruppen, a: fmCfg.antworten };
-        try {
-          historyData.length = 0;
-          historyData.push({ id: "x1", datum: tag(2), kategorie: "kuehe2", tiere: 60, gesamt: 2000, agf: 0, mlf: 0, futter: [] });
-          historyData.push({ id: "x2", datum: tag(1), kategorie: "restbullen", tiere: 20, gesamt: 300, agf: 0, mlf: 0, futter: [], reste: { kuehe: 100, kuehe2: 0 } });
-          fmCfg.gruppen = [merk.g[1]]; fmCfg.antworten = {};
-          const f = fmOffeneFrage();
-          const d = fmIso(new Date(Date.now() - 2 * 864e5));
-          const vor = fmReihe(fmCfg.gruppen[0]).find(t => t.datum === d);
-          fmCfg.antworten["g2|" + d] = "weg";
-          const nach = fmReihe(fmCfg.gruppen[0]).find(t => t.datum === d);
-          return { titel: f && f.titel, knoepfe: f && f.knoepfe.map(k => k[1]), vor: vor.quote, nach: nach.quote, aus: nach.ausgelassen, frage2: fmOffeneFrage() };
-        } finally { historyData.length = 0; merk.h.forEach(e => historyData.push(e)); fmCfg.gruppen = merk.g; fmCfg.antworten = merk.a; }
-      });
-      assert(r.titel === "Rest 0 kg – wirklich leergefressen?" && JSON.stringify(r.knoepfe) === '["leer","weg"]', JSON.stringify(r));
-      assert(r.vor === 0 && r.nach === null && r.aus === true && r.frage2 === null, JSON.stringify(r));
     });
 
     await pruefe("Rechner zeichnet sich in Ruhe nicht dauernd neu; Fressmenge AUS → Restmischung wie früher", async () => {

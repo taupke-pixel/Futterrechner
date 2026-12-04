@@ -66,10 +66,11 @@ async function main() {
       await page.evaluate(() => { fmCfg.gruppen[0].auswerten = true; fmOhneOffen = null; fmBauen(); });
     });
 
-    await pruefe("Rechner: Restmischung zeigt „Aus den Ställen: 300 kg“ → übernehmen setzt das Zielgewicht; Abladen nach Bedarf (53 : 69)", async () => {
+    await pruefe("Rechner: Restmischung ohne Zeile „Aus den Ställen“ (seit 04.12.); Menge 300 kg → Zielgewicht; Abladen nach Bedarf (53 : 69)", async () => {
       await page.evaluate(() => { data.restbullen.collapsed = false; data.restbullen.ziel = 0; showTab("calc"); buildCalc(); });
-      const z = await bullenKarte().locator(".fm-hm-zeile").textContent();
-      assert(z.includes("Aus den Ställen (12 Tiere): 300 kg"), z);   // seit 04.12. wie bei den anderen Karten: Zeile unter „Tiere“
+      // Wunsch Fritz 04.12.: keine Zeile „Aus den Ställen … kg“ mehr, nur bei einer Empfehlung „Herdenmanager: … ± x % [übernehmen]“
+      assert.strictEqual(await bullenKarte().locator(".fm-hm-zeile").count(), 0, "Zeile noch da");
+      nah(await page.evaluate(() => fmGruppeMenge(fmCfg.gruppen[0]).kg), 300, 1e-6, "Menge aus den Ställen");
       // Testversion (Spiegel): „übernehmen“ ist ausgeblendet (Freigabe Fritz 04.12.) – die Funktion dahinter direkt aufrufen
       assert.strictEqual(await bullenKarte().locator(".fm-hm-zeile button", { hasText: "übernehmen" }).count(), 0, "„übernehmen“ im Spiegel sichtbar");
       await page.evaluate(() => fmMengeUebernehmen("restbullen", +fmGruppeMenge(fmCfg.gruppen[0]).kg.toFixed(1)));
@@ -89,7 +90,7 @@ async function main() {
       const ab = await bullenKarte().locator(".fm-abladen").innerText();
       assert(ab.includes("Scheune abladen bis 150 kg (150 kg · 50 %) ✎") && ab.includes("→ Rest: Diele 150 kg"), ab);
       // neue Menge: 122 kg TM × Faktor = 345 kg
-      assert((await bullenKarte().locator(".fm-hm-zeile").textContent()).includes("345 kg"));
+      assert.strictEqual(await page.evaluate(() => Math.round(fmGruppeMenge(fmCfg.gruppen[0]).kg)), 345);
     });
 
     await pruefe("„Nur heute“ lernt nichts; drei Korrekturen in dieselbe Richtung → Lernfrage „meist 10 % mehr“; „Ja“ passt an, „Nein“ fragt 28 Tage nicht", async () => {

@@ -5130,12 +5130,6 @@ Abbrechen = ${globalCfg.kuehe2Name} normal füttern (die Mehrmenge wird bei den 
 // Gruppe 2 „Anders geladen? Waage eintragen“ (Wunsch Fritz 04.12., wie Stall 1): was zeigt die Waage vor dem Abladen bei Gruppe 2?
 // Gilt nur heute und bis Gruppe 2 gespeichert ist (data.kuehe2.zus2Echt, geht mit save() an alle Geräte). Beim Speichern wird der
 // Eintrag von Gruppe 2 auf diese Menge gesetzt (Futter/Lager im selben Verhältnis), mehr als geplant zählt wie bei Stall 1 als „mehr“.
-// Gruppe 2 schon gespeichert und anders als geplant (Waage): gespeicherte Menge zeigen, damit nach dem Speichern klar bleibt, was zählt
-function zusammenGespeichert2Html(geplant){
-  const e=historyData.find(x=>x && x.kategorie==="kuehe2" && x.datum===getToday());
-  if(!e || !(Math.abs((num(e.gesamt)||0)-geplant)>=1)) return "";
-  return `<div class="zusammen-waage2" style="font-size:13px;color:#1b5e20;margin-top:4px">✔ ${globalCfg.kuehe2Name} gespeichert mit ${(num(e.gesamt)||0).toFixed(0)} kg (geplant ${geplant.toFixed(0)} kg)</div>`;
-}
 function zusammenEcht2(){ const k=data.kuehe2; return k && typeof k.zus2Echt==="number" && k.zus2Echt>0 && k.zus2EchtTag===getToday() ? k.zus2Echt : null; }
 function zusammenLauf2(p){ return p.rest2+p.zugabe.reduce((s,z)=>s+z.kg,0); }
 function zusammen2Eingeben(){
@@ -5289,7 +5283,7 @@ function zusammenKarteHtml(){
   // Stall 1 gespeichert → Plan eingefroren: Tierzahlen, Wahl, kilo und „anders abgeladen“ gesperrt (Fritz 30.11.)
   const fest=!!p.fest, aus=fest ? " disabled" : "";
   const knopf=(nr, g)=>`<button class="save-btn ${g?'saved':''}" ${g?'disabled':''} onclick="zusammenSpeichern(${nr})">${g?'Gespeichert':'Speichern'}</button>`;
-  const festInfo = fest ? `<div class="zusammen-fest" style="font-size:13px;color:#1b5e20;margin-top:4px">✔ ${n1} gespeichert${p.festZeit ? " um "+new Date(p.festZeit).toLocaleTimeString("de-DE",{hour:"2-digit",minute:"2-digit"}) : ""} – der Plan für ${n2} bleibt so.${gespeichert2 ? "" : " Ändern: Eintrag „"+n1+"“ in der History löschen."}</div>` : "";
+  // (kleine Hinweiszeilen in der Karte entfernt, Wunsch Fritz 04.12.: „diese kleinen Texte braucht keiner“ – Logik bleibt)
   // grüne Zeilen wie „▼ Stall abladen bis … kg“ in den anderen Karten
   const gruen="background:#e8f5e9;color:#1b5e20;border-radius:6px;padding:6px 8px;margin-top:4px;font-weight:bold";
   const echt2=zusammenEcht2(), geplant2=lauf2; if(echt2!==null) lauf2=echt2;   // Gruppe 2: Waage eingetragen (Fritz 04.12.)
@@ -5305,9 +5299,6 @@ function zusammenKarteHtml(){
   const teile2 = st2 ? st2.map(({p:pl,menge,fest},i)=>{ wagen2-=menge; return { name:fmPlatzName(pl), bis:wagen2, menge, fest, letzter:i===st2.length-1 }; })
     : [{ name:einStall(hm && hm.g2, n2), menge:lauf2, letzter:true }];
   const ablade2 = teile2.map(t=>zeile((t.letzter ? `→ Rest: ${t.name} ${t.menge.toFixed(0)} kg<span class="ablade-klein" style="font-weight:normal">${fmProzent(t.menge,lauf2)}</span>` : `▼ ${t.name} abladen bis ${t.bis.toFixed(0)} kg <span class="ablade-klein" style="font-weight:normal">(${t.menge.toFixed(0)} kg${fmProzent(t.menge,lauf2)})</span>`)+(t.fest?" ✎":""))).join("");
-  const info = p.echt===null ? "" : `<div style="font-size:13px;color:#1b5e20;margin-top:4px">✎ Waage zeigte ${p.echt.toFixed(0)} kg → ${n1} hat ${p.menge1.toFixed(0)} kg bekommen</div>`
-    + (data.kuehe2.zusAnpassen===false && p.menge1>p.plan1+fmWert("waageToleranz") ? `<div class="zusammen-faktor" style="font-size:13px;color:#1b5e20">${n2} wird normal gefüttert – die ${(p.menge1-p.plan1).toFixed(0)} kg mehr rechnet die Auswertung beim Rest mit.</div>` : "")
-    + (p.faktor2>1.005 ? `<div class="zusammen-faktor" style="font-size:13px;color:#1b5e20">Damit beide gleich lange reichen, bekommt ${n2} auch +${Math.round((p.faktor2-1)*100)} %.</div>` : "");
   // Anteil Grundmischung je Tier der Gruppe 2 (eigene Ration je Kuh, Wunsch Fritz 26.11.) + Warnung, wenn ein Grundmischungs-Futter fehlt
   // Wahl vor dem Laden (Wunsch Fritz 26.11.): „Genau nach Ration“ (Anteil < 100 %, mehr dazumischen) oder „Volle Grundmischung“ (kleine Unterschiede egal)
   const wahlKnopf=(an, cls, text, fn)=>`<button class="${cls}"${aus} onclick="${fn}" style="flex:1;font-size:14px;padding:6px 4px;border-radius:8px;border:2px solid #2e7d4f;${an?"background:#2e7d4f;color:#fff;font-weight:bold":"background:#fff;color:#2e7d4f"}">${an?"✓ ":""}${text}</button>`;
@@ -5334,11 +5325,11 @@ function zusammenKarteHtml(){
       ${hm && (!hm.g1 || !hm.g2) ? `<div class="zusammen-hm-hinweis" style="font-size:12px;color:#b36b00;margin-top:4px">Für die Tierzahlen aus dem Herdenmanager im Reiter „Fressmenge“ je eine Futtergruppe mit Mischung „${n1}“ und „${n2}“ anlegen.</div>` : ""}
       ${anteil}${warnung}
       <table><tr><th>Futter</th><th>kg</th><th>Summe</th><th>Zeit</th></tr>${zeilen||"<tr><td colspan=4>–</td></tr>"}</table>
-      <div class="zusammen-abladen" style="cursor:pointer" onclick="zusammenAbladenOeffnen()">${ablade1}${info}</div>
-      ${zusammenGruppeLeiste(1, p.plan1, knopf(1, gespeichert1), fest)}${festInfo}
+      <div class="zusammen-abladen" style="cursor:pointer" onclick="zusammenAbladenOeffnen()">${ablade1}</div>
+      ${zusammenGruppeLeiste(1, p.plan1, knopf(1, gespeichert1), fest)}
       ${zug ? `<div style="font-weight:bold;margin-top:8px">${p.echt!==null&&p.echt<p.geplant?"Nachladen und dazumischen":"Dazumischen"} für ${einStall(hm && hm.g2, n2)}</div>
       <table>${zug}</table>` : ""}
-      <div class="zusammen-rest" style="cursor:pointer" onclick="zusammenAbladenOeffnen(2)">${ablade2}${zusammenGespeichert2Html(geplant2)}${echt2===null ? "" : `<div class="zusammen-waage2" style="font-size:13px;color:#1b5e20;margin-top:4px">✎ Waage zeigte ${echt2.toFixed(0)} kg → ${n2} bekommt ${echt2.toFixed(0)} kg (geplant ${geplant2.toFixed(0)} kg)</div>`}</div>
+      <div class="zusammen-rest" style="cursor:pointer" onclick="zusammenAbladenOeffnen(2)">${ablade2}</div>
       ${zusammenGruppeLeiste(2, lauf2, knopf(2, gespeichert2), fest)}
     </div>
   </div>`;
@@ -6118,10 +6109,7 @@ function fmMitTm(g){ return !!fmTsVon(g.karte); }
 function fmAntwortenAnwenden(g, reihe){
   const a=fmCfg.antworten||{};
   reihe.forEach(t=>{ let x=a[g.id+"|"+t.datum]; if((x==="vergessen"||x==="anders") && t.rest!==null) x=null;
-    if(x==="normal") t.ausreisser=false; if(x==="spaeter"||x==="problem"||x==="anders"||x==="vergessen"||x==="weg") t.ausgelassen=true;
-    // Rest 0 kg, aber weggeworfen/anders verwertet (Fritz 04.12.): Menge unbekannt → der Tag zählt gar nicht (auch nicht als „leergefressen“)
-    if(x==="weg"){ t.quote=null; t.jeTier=null; t.jeTierTm=null; t.ausreisser=false; }
-    t.antwort=x||null; });
+    if(x==="normal") t.ausreisser=false; if(x==="spaeter"||x==="problem"||x==="anders"||x==="vergessen") t.ausgelassen=true; t.antwort=x||null; });
   return reihe;
 }
 function fmAntworten(gid, tage, x){ fmCfg.antworten=fmCfg.antworten||{}; String(tage).split(",").forEach(d=>{ fmCfg.antworten[gid+"|"+d]=x; }); fmSpeichern(); }
@@ -6149,11 +6137,6 @@ function fmOffeneFrage(){
     if(t) return { g, tage:[t.datum], titel:"Heute etwas anders?",
       text:`${fmEsc(g.name)}, ${fmKurz(t.datum)}: Rest ${fmZahl(t.quote.toFixed(1))} % – deutlich anders als an den Tagen davor/danach.`,
       knoepfe:[["Später gefüttert","spaeter"],["Problem (Silage, Mischwagen, Tiere)","problem"],["Alles normal","normal"]] };
-    // Rest genau 0 kg eingetragen (Fritz 04.12., ersetzt „Tag nicht werten“): leergefressen oder Reste weggeworfen? – nie still als leergefressen
-    const n=reihe.filter(t=>t.rest===0 && !t.fehlt && !t.antwort && t.datum>=grenze).pop();
-    if(n) return { g, tage:[n.datum], titel:"Rest 0 kg – wirklich leergefressen?",
-      text:`${fmEsc(g.name)}: Nach der Mischung vom ${fmKurz(n.datum)} ist kein Rest eingetragen (0 kg).`,
-      knoepfe:[["Ja, leergefressen","leer"],["Reste weggeworfen / anders verwertet","weg"]] };
     const b=reihe.filter(t=>t.fehlt==="bullen" && !t.antwort && t.datum>=grenze).pop();
     if(b) return { g, tage:[b.datum], titel:"Normale Bullenration heute – Kühe leergefressen?",
       text:`${fmEsc(g.name)}: Nach der Mischung vom ${fmKurz(b.datum)} wurde keine Restmischung gespeichert.`,
@@ -8769,8 +8752,8 @@ function fmRestNassFaktor(k){
   const wasser=alle.filter(fmDraussen).reduce((s,it)=>s+it.kg*Math.max(0, fmRegenProzentAm(gestern, fmSilageName(it))||0)/100,0);
   return summe>0 ? 1+wasser/summe : 1;
 }
-// (Zeile „Reste weggeworfen oder anders verwertet? [Tag nicht werten]“ entfernt, Fritz 04.12.: Tage ohne Rest überspringt der
-// Vortag-Vorschlag ohnehin, die Frage „leergefressen / Reste anders verwertet / vergessen“ deckt den Fall ab; alte Antworten „anders“ wirken weiter.)
+// (Zeile „Reste weggeworfen oder anders verwertet? [Tag nicht werten]“ entfernt, Fritz 04.12.: kein Rest = leergefressen; Tage ohne
+// gespeicherte Restmischung fragt weiter „leergefressen / Reste anders verwertet / vergessen“; alte Antworten „anders“ bleiben gespeichert.)
 function fmRestNassKasten(){
   if(!fmAn() || fmNurAnsehen() || !kategorieAn("restbullen")) return;
   const kopf=document.querySelector("#calc .cat-header.cat-restbullen"), body=kopf && kopf.closest(".category") && kopf.closest(".category").querySelector(".cat-body");
@@ -9170,8 +9153,20 @@ function designRestKarte(){
 function restKarteWieAndere(body, komp){
   const text=z=>((z.querySelector(":scope > span")||{}).textContent||"").trim();
   const zeilen=[...komp.children], tiere=zeilen.find(z=>text(z)==="Tiere"), ziel=zeilen.find(z=>/^Ziel/.test(text(z)));
-  const hm=komp.querySelector(":scope > .fm-hm-zeile");
-  if(tiere){ komp.insertBefore(tiere, komp.firstChild); if(hm) tiere.insertAdjacentElement("afterend", hm); }
+  // Zeile „Aus den Ställen (… Tiere): … kg [übernehmen]“ weg (Fritz 04.12.): das Feld „Tiere“ zeigt schon die Zahl aus dem
+  // Herdenmanager und ohne Zielgewicht rechnet die Karte damit. Nur wenn mehr/weniger empfohlen wird, eine Zeile wie bei den Kühen:
+  // „Herdenmanager: 30 + 9 % [übernehmen]“ (Empfehlung der Gruppe ohne Reste aus den Futterzeiten, fmVorschlagOhne).
+  const alt=komp.querySelector(":scope > .fm-hm-zeile"); if(alt) alt.remove();
+  if(tiere) komp.insertBefore(tiere, komp.firstChild);
+  const g=fmGruppeFuerKarte("restbullen"), f=g && fmCfg.tierzahlHM!==false && fmStall ? fmVorschlagOhne(g) : null;
+  if(f && tiere){
+    const pr=Math.round(Math.abs(f.verh-1)*100), n=restHmTiere();
+    if(pr>0){
+      const z=document.createElement("div"); z.className="fm-hm-zeile rest-empfehlung"; z.style.cssText="font-size:13px;color:#555;margin:4px 0 6px";
+      z.innerHTML=`Herdenmanager: <b>${fmTiere(n)}</b> ${f.verh>1?"+":"−"} ${pr} % <button onclick="fmVorschlagOhneUebernehmen('${g.id}','restbullen')" style="font-size:13px">übernehmen</button>`;
+      tiere.insertAdjacentElement("afterend", z);
+    }
+  }
   if(ziel) ziel.remove();
   const total=body.querySelector(".total");
   if(!total || total.querySelector("#total-restbullen")) return;

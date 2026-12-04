@@ -20,15 +20,16 @@ Die normale App (https://taupke-pixel.github.io/Futterrechner/) ist **unverände
 - Obergrenzen für Fressmenge und Rest-Zuschlag; kleine Änderungen starten die Wartezeit nicht neu.
 - Restmischung mit eigener Ration (`data.restRation`, seit 02.12.), Karte heißt bei eingeschalteter Fressmenge „Restmischung“.
 - Rest-Vorschlag (seit 04.12.): beruht auf dem **neuesten Tag mit eingetragenem Rest** (auf 24 Std. umgerechnet), nicht auf einem Mittelwert; älter als 3 Tage → kein Vorschlag. „Vergessen“ zählt nicht mehr, sobald der Rest nachgetragen ist (Test `tests/fressmenge-vortag.js`).
-- Karte „Restmischung“ (seit 04.12., mit Fressmenge) wie die anderen Karten: oben „Tiere“ + „Aus den Ställen … übernehmen“, darunter die Rest-Felder,
-  unten „Gesamt … kg“ mit kilo + Speichern (Gesamt mit kilo antippen = Zielgewicht; das Feld „Ziel“ oben entfällt).
+- Karte „Restmischung“ (seit 04.12., mit Fressmenge) wie die anderen Karten: oben „Tiere“ (Zahl aus dem Herdenmanager), darunter die Rest-Felder,
+  unten „Gesamt … kg“ mit kilo + Speichern (Gesamt mit kilo antippen = Zielgewicht; das Feld „Ziel“ oben entfällt). Keine Zeile „Aus den Ställen“ mehr;
+  nur wenn mehr/weniger empfohlen wird (Futterzeiten), wie bei den Kühen „Herdenmanager: 30 Tiere + 9 % [übernehmen]“.
 - Gruppe 2 bei „zusammen“ (seit 04.12.) wie Stall 1: grüne Abladen-Zeilen antippen → „Kühe Gruppe 2: anders geladen? Waage eintragen“ →
   wirklich geladenes Gewicht. Gilt heute bis zum Speichern von Gruppe 2 (`data.kuehe2.zus2Echt`, geht mit den Futterdaten an alle Geräte);
   der Eintrag bekommt diese Menge (Futter/Lager im selben Verhältnis), mehr als geplant zählt wie bei Stall 1 als „mehr“. Je Stall
   „anders abgeladen“ (Strohstall) geht auch nach dem Speichern von Stall 1. Im Spiegel nicht änderbar (Test `tests/fressmenge-waage2.js`).
   Das kurzzeitige „± zu viel / zu wenig geladen“ je Zutat ist wieder entfernt (alte `ladeKorr`-Daten werden weggeräumt).
-- Zeile „Reste weggeworfen? [Tag nicht werten]“ an der Restmischung entfernt (04.12.). Dafür fragt der Reiter bei einem Rest von genau 0 kg
-  „Rest 0 kg – wirklich leergefressen?“ [Ja, leergefressen] / [Reste weggeworfen / anders verwertet] – letzteres nimmt den Tag ganz aus der Wertung.
+- Zeile „Reste weggeworfen? [Tag nicht werten]“ an der Restmischung entfernt (04.12.): kein Rest = leergefressen (Fritz).
+- Karte „Kühe + Gruppe 2“: die kleinen grünen Hinweistexte („Waage zeigte …“, „… gespeichert um …“, „gleich lange …“) sind weg (04.12.), die Rechnung bleibt.
 - Karte „Restmischung“ merkt sich das Zuklappen; „Für Berater“ unter Erweitert heißt jetzt „Feineinstellungen Rechnung“.
 - Alle prüfenden Tests auf einmal: `cd tests; npm run alle` (`tests/alle.js`).
 
