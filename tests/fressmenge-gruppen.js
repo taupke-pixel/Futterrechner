@@ -173,7 +173,9 @@ async function main() {
       const zeile = await karte.locator(".fm-hm-zeile").textContent();
       // alle Tiere der Ställe zählen (auch Trockensteher): 38 + 47; + 4 % Rest-Zuschlag: 85 × 1,04 = 88,4
       assert(zeile.includes("Herdenmanager: 85 Tiere + 4 % Rest") && !zeile.includes("laktierend"), zeile);
-      await karte.locator(".fm-hm-zeile button", { hasText: "übernehmen" }).click();
+      // Testversion (Spiegel): „übernehmen“ ist ausgeblendet (Freigabe Fritz 04.12.) – die Funktion dahinter direkt aufrufen
+      assert.strictEqual(await karte.locator(".fm-hm-zeile button", { hasText: "übernehmen" }).count(), 0, "„übernehmen“ im Spiegel sichtbar");
+      await T.evaluate(() => fmTierzahlUebernehmen("kuehe", fmTierzahlMitZuschlag(fmGruppeFuerKarte("kuehe"), fmTierzahlGruppe(fmGruppeFuerKarte("kuehe")))));
       assert.strictEqual(await T.evaluate(() => data.kuehe.anz), 88.4);
       const ab = await karte.locator(".fm-abladen").innerText();
       // 88,4 × 40 kg = 3536 kg; Stall 1: 38/85 → 1581 kg, danach bleiben 1955 kg (= Stall 2)

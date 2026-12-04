@@ -137,7 +137,7 @@ async function main() {
 
     await pruefe("Richtwerte Ration unter „Erweitert“: Standard = bisher; geändert wirkt auf die Hinweise; min ≥ max abgelehnt; „Standard“ setzt zurück", async () => {
       const hinweise = () => page.evaluate(() => fmRationHinweise(fmRationVon("kuehe"), fmCfg.gruppen[0]));
-      assert.deepStrictEqual(await page.evaluate(() => fmRichtwerte()), { ts: [35, 50], rnbJeTier: [0, 50], ca: [5.5, 8], p: [3.4, 4.5], xp: [15, 17], na: [1.5, 2.5] });
+      assert.deepStrictEqual(await page.evaluate(() => fmRichtwerte()), { ts: [35, 50], rnbJeTier: [0, 50], ca: [5.5, 8], p: [3.4, 4.5], xp: [15, 17] });   // Natrium (fest, nur aus PDF-Kennziffern) entfernt 04.12.
       await page.evaluate(() => { fmErweitertZu = false; fmErwOffen = "Richtwerte Ration"; fmBauen(); });
       assert.strictEqual(await page.locator("#fm-rwTsMin").count(), 1, "Feld TS mindestens fehlt");
       assert.strictEqual(await page.locator("#fm-rwNaMin, #fm-rwNaMax").count(), 0, "Natrium darf nicht einstellbar sein");

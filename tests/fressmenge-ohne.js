@@ -70,7 +70,9 @@ async function main() {
       await page.evaluate(() => { data.restbullen.collapsed = false; data.restbullen.ziel = 0; showTab("calc"); buildCalc(); });
       const z = await bullenKarte().locator(".fm-hm-zeile").textContent();
       assert(z.includes("aus den Ställen 300 kg"), z);   // Design Fritz 29.11.: kleiner Hinweis unter dem Ziel
-      await bullenKarte().locator(".fm-hm-zeile button", { hasText: "übernehmen" }).click();
+      // Testversion (Spiegel): „übernehmen“ ist ausgeblendet (Freigabe Fritz 04.12.) – die Funktion dahinter direkt aufrufen
+      assert.strictEqual(await bullenKarte().locator(".fm-hm-zeile button", { hasText: "übernehmen" }).count(), 0, "„übernehmen“ im Spiegel sichtbar");
+      await page.evaluate(() => fmMengeUebernehmen("restbullen", +fmGruppeMenge(fmCfg.gruppen[0]).kg.toFixed(1)));
       assert.strictEqual(await page.evaluate(() => data.restbullen.ziel), 300);
       const ab = await bullenKarte().locator(".fm-abladen").innerText();
       // Scheune 300 × 53/122 = 130,3 kg → danach bleiben 169,7 kg (Diele)
