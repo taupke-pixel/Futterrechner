@@ -50,7 +50,7 @@ async function main() {
   }, [tage, antworten || null, tagMinus(0).toISOString()]);
   const bewertung = () => page.evaluate(() => {
     const g = fmCfg.gruppen[0], reihe = fmReihe(g), b = fmBewertung(g, reihe), v = fmVorschlagRest(g, "kuehe");
-    return { art: b.art, text: b.text, quote: b.quote, datum: b.datum, vorschlag: v, html: fmVorschlagRestHtml(g, "kuehe"),
+    return { art: b.art, text: b.text, quote: b.quote, datum: b.datum, vorschlag: v, html: fmRestChipHtml(g, "kuehe", 40, "x"),
       reihe: reihe.map(t => ({ d: t.datum, q: t.quote, aus: !!t.ausgelassen, a: t.antwort, std: t.stunden })) };
   });
 
@@ -88,7 +88,8 @@ async function main() {
       assert.strictEqual(b.art, "weniger", JSON.stringify(b));
       assert(b.text.startsWith("Rest von gestern 7,0 % · zu viel übrig · Fressmenge −3 %"), b.text);
       assert.strictEqual(b.vorschlag.neu, 1); assert.strictEqual(b.vorschlag.grund, "Rest von gestern 7,0 % (zu viel übrig)");
-      assert(b.html.includes("Rest von gestern 7,0 % (zu viel übrig) → Rest-Zuschlag 4 % → 1 %"), b.html);
+      // Chip im Rechner (05.12.): nur „▼ Herdenmanager: 40 + 1 % Zuschlag – übernehmen“, ohne Begründung
+      assert(b.html.includes("▼ Herdenmanager: 40 + 1 % Zuschlag – übernehmen") && !b.html.includes("Rest von gestern"), b.html);
     });
 
     await pruefe("Vortag 1 % (davor 8 %) → „mehr“ (Text „nur 1,0 %“); Vortag ist ein Ausreißer → zählt trotzdem", async () => {

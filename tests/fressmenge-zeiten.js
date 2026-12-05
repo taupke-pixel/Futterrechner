@@ -132,7 +132,7 @@ async function main() {
         fmUebernehmen(fmGruppeZuKarte("kuehe").id, "mehr");
         return { zeile, ration, nachher: data.kuehe.items.map(i => i.kg), zuschlag: fmGruppeZuKarte("kuehe").zuschlag, ziel: fmTierzahlMitZuschlag(fmGruppeZuKarte("kuehe"), 50) };
       });
-      assert(r.zeile.includes("Herdenmanager: 50 Tiere + 4 % Rest") && r.zeile.includes("übernehmen"), r.zeile);
+      assert(r.zeile.includes("Herdenmanager: 50 Tiere + 4 % Zuschlag") && r.zeile.includes("übernehmen"), r.zeile);
       assert.deepStrictEqual(r.nachher, r.ration);
       assert.strictEqual(r.zuschlag, 7); assert.strictEqual(r.ziel, 53.5);
     });
@@ -247,13 +247,14 @@ async function main() {
       assert(!r.knopf, "Übernehmen-Knopf noch da");
     });
 
-    await pruefe("Rechner: Kasten „Reste … → Rest-Zuschlag 4 % → 7 %: … Tiere“, ein Tippen übernimmt Zuschlag und Tierzahl, danach ist er weg", async () => {
+    await pruefe("Rechner: Chip „▲ Herdenmanager: 50 Tiere + 7 % Zuschlag – übernehmen“ (kein gelber Kasten), ein Tippen übernimmt Zuschlag und Tierzahl, danach normaler Chip", async () => {
       await page.evaluate(() => { const g = fmGruppeZuKarte("kuehe"); delete g.zuschlagSeit; g.zuschlag = 4; data.kuehe.anz = 52; showTab("calc"); buildCalc(); });
-      const kasten = page.locator("#calc .fm-vorschlag").first();
-      const kt = await kasten.textContent();
-      assert(kt.includes("Leergefressen (2 Tage) → Rest-Zuschlag 4 % → 7 %: 53,5 Tiere"), kt);
-      await kasten.locator("button").click();
-      const r = await page.evaluate(() => ({ z: fmGruppeZuKarte("kuehe").zuschlag, anz: data.kuehe.anz, n: document.querySelectorAll("#calc .fm-vorschlag").length }));
+      assert.strictEqual(await page.locator("#calc .fm-vorschlag").count(), 0, "gelber Kasten noch da");
+      const chip = page.locator("#calc .fm-rest-chip").first();
+      const kt = await chip.textContent();
+      assert.strictEqual(kt, "▲ Herdenmanager: 50 Tiere + 7 % Zuschlag – übernehmen");
+      await chip.click();
+      const r = await page.evaluate(() => ({ z: fmGruppeZuKarte("kuehe").zuschlag, anz: data.kuehe.anz, n: document.querySelectorAll("#calc .fm-rest-chip").length }));
       assert.deepStrictEqual(r, { z: 7, anz: 53.5, n: 0 });
     });
 

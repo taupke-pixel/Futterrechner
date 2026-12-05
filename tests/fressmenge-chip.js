@@ -1,0 +1,108 @@
+// Test Wunsch Fritz 05.12.2026: Rest-Vorschlag nicht doppelt. Statt Chip „Herdenmanager: 37 + 1 % Rest“ UND gelbem Kasten
+// „💡 … Rest-Zuschlag 1 % → 4 %: 38,5 Tiere [übernehmen]“ steht nur noch EIN Chip „▲ Herdenmanager: 37 + 4 % Zuschlag – übernehmen“
+// (hervorgehoben); antippen = Zuschlag + Tierzahl (wie früher „übernehmen“ im Kasten). Ohne Vorschlag Chip wie bisher (aktueller
+// Zuschlag). „Rest“ heißt im Chip jetzt „Zuschlag“. Grenz-Zusatz bleibt rot am Chip. Spiegel: Chip sichtbar, gesperrt.
+// Reiter „Fressmenge“ zeigt die Auswertung mit Begründung weiter.
+// Start: powershell -ExecutionPolicy Bypass -File tests\emulator.ps1 "node tests/fressmenge-chip.js"
+const path = require("path");
+const assert = require("assert");
+const { chromium } = require("playwright");
+const { starteServer } = require("./server");
+const zugang = require("./zugang");
+const { lageAnlegen } = require("./bild-chip");
+
+const PORT = 5119;
+
+async function main() {
+  const server = await starteServer(path.join(__dirname, ".."), PORT);
+  const browser = await chromium.launch();
+  let fehler = 0;
+  const pruefe = async (name, fn) => {
+    try { await fn(); console.log("✔ " + name); }
+    catch (e) { fehler++; console.log("✘ " + name + "\n   " + e.message.split("\n").slice(0, 6).join("\n   ")); }
+  };
+  const context = await browser.newContext({ timezoneId: "Europe/Berlin", locale: "de-DE" });
+  await context.route(/api\.open-meteo\.com/, route => route.fulfill({ status: 503, body: "" }));
+  const meldungen = [];
+  const page = await context.newPage();
+  page.on("dialog", d => d.accept());
+  page.on("pageerror", e => meldungen.push("SEITENFEHLER: " + e.message));
+  await zugang.vorbereiten(context, page, "emulator");
+  const karte = () => page.evaluate(() => {
+    const k = document.querySelector(".zusammen-karte");
+    return { chips: [...k.querySelectorAll(".zusammen-hm")].map(e => ({ t: e.textContent, an: !e.disabled, hell: e.classList.contains("fm-rest-chip") })),
+             kaesten: k.querySelectorAll(".fm-vorschlag").length, text: k.querySelector(".cat-body").innerText };
+  });
+
+  try {
+    await page.goto(`http://localhost:${PORT}/?emulator=1`);
+    await zugang.warteAufApp(page, "emulator");
+    await lageAnlegen(page);
+
+    await pruefe("Zusammen-Karte (Lage wie Foto): je Gruppe EIN Chip mit dem neuen Zuschlag, kein gelber Kasten, keine Begründung", async () => {
+      const r = await karte();
+      assert.deepStrictEqual(r.chips, [
+        { t: "▲ Herdenmanager: 37 + 4 % Zuschlag – übernehmen", an: true, hell: true },
+        { t: "▲ Herdenmanager: 55 + 7 % Zuschlag – übernehmen", an: true, hell: true }]);
+      assert.strictEqual(r.kaesten, 0, "gelber Kasten noch da");
+      assert(!r.text.includes("Rest vom") && !r.text.includes("Rest-Zuschlag") && !r.text.includes("💡"), r.text);
+      assert(r.text.includes("Kühe Stall 1: ") && !r.text.includes("Kühe Stall 1 :"), r.text);
+    });
+
+    await pruefe("Reiter „Fressmenge“: Auswertung mit Begründung „Rest vom …“ bleibt (Übernehmen dort ausgeblendet, Hinweis auf die Rechner-Karte)", async () => {
+      const r = await page.evaluate(() => { fmBauen(); const b = document.querySelector('#fressmenge .fm-auswertung[data-gruppe="g1"]'); return { html: b.innerHTML, text: b.innerText }; });
+      assert(r.html.includes("Rest vom") || r.html.includes("Rest von"), r.html.slice(0, 400));
+      assert(r.text.includes("Rest-Vorschlag steht in der Rechner-Karte"), r.text);
+    });
+
+    await pruefe("Spiegel/„Tablet ansehen“: Chip zeigt die Empfehlung, ist aber gesperrt (ohne „– übernehmen“)", async () => {
+      const r = await page.evaluate(() => { const nur = fmNurAnsehen; fmNurAnsehen = () => true; buildCalc();
+        const k = document.querySelector(".zusammen-karte"), c = [...k.querySelectorAll(".fm-rest-chip")].map(e => ({ t: e.textContent, aus: e.disabled, klick: e.hasAttribute("onclick") }));
+        fmNurAnsehen = nur; buildCalc(); return c; });
+      assert.deepStrictEqual(r, [{ t: "▲ Herdenmanager: 37 + 4 % Zuschlag", aus: true, klick: false }, { t: "▲ Herdenmanager: 55 + 7 % Zuschlag", aus: true, klick: false }]);
+    });
+
+    await pruefe("Chip antippen = wie früher „übernehmen“: Zuschlag 1 → 4 %, Tierzahl 38,5, Protokoll; danach normaler Chip bzw. keiner", async () => {
+      const vorher = await page.evaluate(() => (fmCfg.protokoll || []).length);
+      await page.locator(".zusammen-karte .fm-rest-chip").first().click();
+      const r = await page.evaluate(() => ({ z: fmCfg.gruppen.find(g => g.id === "g1").zuschlag, anz: data.kuehe.anz, p: fmCfg.protokoll.slice(-1)[0], n: fmCfg.protokoll.length }));
+      assert.strictEqual(r.z, 4); assert.strictEqual(r.anz, 38.5);
+      assert.strictEqual(r.n, vorher + 1); assert.strictEqual(r.p.art, "mehr"); assert.strictEqual(r.p.vorher, 1);
+      const k = await karte();
+      // Stall 1: kein Vorschlag mehr (sammelt neue Werte) und Tierzahl passt → kein Chip; Gruppe 2 weiter hervorgehoben
+      assert.deepStrictEqual(k.chips, [{ t: "▲ Herdenmanager: 55 + 7 % Zuschlag – übernehmen", an: true, hell: true }]);
+      await page.evaluate(() => { data.kuehe.anz = 30; save(); buildCalc(); });
+      const k2 = await karte();
+      assert.strictEqual(k2.chips[0].t, "Herdenmanager: 37 + 4 % Zuschlag – übernehmen"); assert.strictEqual(k2.chips[0].hell, false);
+    });
+
+    await pruefe("Grenze: neuer Zuschlag über der Obergrenze → rot „– erst Ration prüfen“ direkt am Chip", async () => {
+      const r = await page.evaluate(() => { const g = fmCfg.gruppen.find(x => x.id === "g2"); g.zuschlag = 16; delete g.zuschlagSeit; buildCalc();
+        const c = document.querySelector('.zusammen-karte .fm-rest-chip[onclick*="g2"]'), s = c && c.nextElementSibling;
+        const aus = { chip: c && c.textContent, grenze: s && s.classList.contains("fm-grenze") ? s.textContent : null };
+        g.zuschlag = 4; buildCalc(); return aus; });
+      assert.strictEqual(r.chip, "▲ Herdenmanager: 55 + 19 % Zuschlag – übernehmen");
+      assert.strictEqual(r.grenze, " – erst Ration prüfen");
+    });
+
+    await pruefe("Einzelkarte (getrennt mischen): Chip „▲ Herdenmanager: 55 Tiere + 7 % Zuschlag – übernehmen“ statt Zeile + Kasten", async () => {
+      const r = await page.evaluate(() => { kuehe2ModusSetzen("normal"); data.kuehe2.collapsed = false; data.kuehe2.anz = 55; save(); buildCalc();
+        const kopf = document.querySelector("#calc .cat-header.cat-kuehe2"), k = kopf.closest(".category");
+        return { zeile: k.querySelector(".fm-hm-zeile").textContent, chips: k.querySelectorAll(".fm-rest-chip").length, kasten: k.querySelectorAll(".fm-vorschlag").length,
+                 knoepfe: [...k.querySelectorAll(".fm-hm-zeile button")].map(b => b.textContent) }; });
+      assert(r.zeile.startsWith("▲ Herdenmanager: 55 Tiere + 7 % Zuschlag – übernehmen"), r.zeile);
+      assert.strictEqual(r.chips, 1); assert.strictEqual(r.kasten, 0);
+      assert.deepStrictEqual(r.knoepfe, ["▲ Herdenmanager: 55 Tiere + 7 % Zuschlag – übernehmen"], "zweiter „übernehmen“-Knopf");
+      await page.locator("#calc .fm-rest-chip").first().click();
+      const n = await page.evaluate(() => ({ z: fmCfg.gruppen.find(g => g.id === "g2").zuschlag, anz: data.kuehe2.anz }));
+      assert.deepStrictEqual(n, { z: 7, anz: 58.9 });
+    });
+
+    await pruefe("keine Seitenfehler", async () => assert.deepStrictEqual(meldungen, []));
+  } finally {
+    await browser.close(); server.close();
+  }
+  console.log(fehler ? `\n${fehler} Prüfung(en) fehlgeschlagen` : "\nAlle Prüfungen bestanden");
+  process.exit(fehler ? 1 : 0);
+}
+main().catch(e => { console.error(e); process.exit(1); });

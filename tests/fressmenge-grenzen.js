@@ -97,14 +97,14 @@ async function main() {
       assert.strictEqual(await l.count(), 1); await l.locator("button").click();
       assert.strictEqual(await page.locator('.fm-auswertung[data-gruppe="g1"] .fm-meldung', { hasText: "Fressmenge hoch" }).count(), 0);
     });
-    await pruefe("(4) Rest-Zuschlag 16 % > 15 %: Meldung; Zusatz „erst Ration prüfen“ in Zielzeile und Vorschlag, Vorschlag selbst gleich", async () => {
+    await pruefe("(4) Rest-Zuschlag 16 % > 15 %: Meldung; Zusatz „erst Ration prüfen“ in Zielzeile und am Chip, Vorschlag selbst gleich", async () => {
       const r = await page.evaluate(() => {
         const g = fmCfg.gruppen[0]; fmCfg.erledigt = {}; delete fmCfg.werte.tmMaxLg;
         [1, 2, 3, 4, 5, 6].forEach(n => { const d = new Date(); d.setHours(12); d.setDate(d.getDate() - n + 1); fmTag(fmIso(d)).rest = { kuehe: 20 }; }); fmTageMerken();
         const nur = fmNurAnsehen; fmNurAnsehen = () => false;
-        const vorher = JSON.stringify(fmVorschlagRest(g, "kuehe")), htmlVorher = fmVorschlagRestHtml(g, "kuehe");
+        const vorher = JSON.stringify(fmVorschlagRest(g, "kuehe")), htmlVorher = fmRestChipHtml(g, "kuehe", 40, "x");
         g.zuschlag = 16; fmSpeichern();
-        const v = fmVorschlagRest(g, "kuehe"), html = fmVorschlagRestHtml(g, "kuehe");
+        const v = fmVorschlagRest(g, "kuehe"), html = fmRestChipHtml(g, "kuehe", 40, "x");
         g.zuschlag = 4; const v4 = JSON.stringify(fmVorschlagRest(g, "kuehe")); g.zuschlag = 16;
         fmNurAnsehen = nur; fmBauen();
         return { vorher, htmlVorher, v, html, v4, text: document.querySelector('.fm-auswertung[data-gruppe="g1"] .fm-text').textContent,

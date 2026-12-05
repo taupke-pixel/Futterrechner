@@ -89,7 +89,7 @@ async function main() {
         buildCalc(); return fmGruppeMenge(fmCfg.gruppen[2]).kg;
       });
       const zeile = await restKarte(A).locator(".fm-hm-zeile").innerText();
-      assert(zeile.includes("Herdenmanager: 30 Tiere + 9 %") && zeile.includes("übernehmen"), zeile);
+      assert(zeile.includes("Herdenmanager: 30 Tiere + 9 % Zuschlag") && zeile.includes("übernehmen"), zeile);
       await restKarte(A).locator(".fm-hm-zeile button", { hasText: "übernehmen" }).click();
       assert.strictEqual(await A.evaluate(() => data.restbullen.ziel), Math.round(kg0 * 24 / 22));
       await A.evaluate(() => { for (let i = historyData.length - 1; i >= 0; i--) if (/^rz/.test(historyData[i].id)) historyData.splice(i, 1); buildCalc(); });

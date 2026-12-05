@@ -172,7 +172,7 @@ async function main() {
       const karte = T.locator("#calc .category", { has: T.locator(".cat-header.cat-kuehe") });
       const zeile = await karte.locator(".fm-hm-zeile").textContent();
       // alle Tiere der Ställe zählen (auch Trockensteher): 38 + 47; + 4 % Rest-Zuschlag: 85 × 1,04 = 88,4
-      assert(zeile.includes("Herdenmanager: 85 Tiere + 4 % Rest") && !zeile.includes("laktierend"), zeile);
+      assert(zeile.includes("Herdenmanager: 85 Tiere + 4 % Zuschlag") && !zeile.includes("laktierend"), zeile);
       // Testversion (Spiegel): „übernehmen“ ist ausgeblendet (Freigabe Fritz 04.12.) – die Funktion dahinter direkt aufrufen
       assert.strictEqual(await karte.locator(".fm-hm-zeile button", { hasText: "übernehmen" }).count(), 0, "„übernehmen“ im Spiegel sichtbar");
       await T.evaluate(() => fmTierzahlUebernehmen("kuehe", fmTierzahlMitZuschlag(fmGruppeFuerKarte("kuehe"), fmTierzahlGruppe(fmGruppeFuerKarte("kuehe")))));

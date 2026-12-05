@@ -16,7 +16,7 @@ Die normale App (https://taupke-pixel.github.io/Futterrechner/) ist **unverände
   (normale App, getrennt). Je Teil gewinnt der neuere Stand (Test `tests/fm-einstellungen-sync.js`).
   Nur im Gerät bleibt `rationStand`. `tagesZuschlag` und `restNass` werden seit 04.12. in der normalen App betriebsweit abgeglichen (Zurücksetzen erst nach Serverstand); in der Testversion bleiben sie im Gerät.
 
-## Aktueller Stand (04.12.2026)
+## Aktueller Stand (05.12.2026)
 - Futtermittel von Hand eintragen wie im Berater-PDF (TS, NEL, XP, nXP …); Futtermittel umbenennen.
 - Bei mehreren Einträgen zu einem Futter gilt der **neueste**; TS-Änderung fragt vor dem Umrechnen.
 - Kasten „Ohne Nährwerte“ zeigt Futter ohne Werte; bei genau einem ähnlichen Futter wird nachgefragt.
@@ -35,6 +35,11 @@ Die normale App (https://taupke-pixel.github.io/Futterrechner/) ist **unverände
 - Karte „Kühe + Gruppe 2“: die kleinen grünen Hinweistexte („Waage zeigte …“, „… gespeichert um …“, „gleich lange …“) sind weg (04.12.), die Rechnung bleibt.
   Leisten und Abladen-Zeilen zeigen die wirklich geladene Menge: gespeichert → Menge aus der History, sonst eingetragene Waage, sonst geplant
   (nur Anzeige; an Regen-Tagen mit übernommenem Zuschlag bleibt die Rechner-Menge). Einzelkarten: „Gesamt“ nach dem Speichern = gespeicherte Menge.
+- Rest-Vorschlag im Rechner nicht mehr doppelt (05.12.): statt Chip + gelbem Kasten nur EIN hervorgehobener Chip
+  „▲ Herdenmanager: 37 + 4 % Zuschlag – übernehmen“ (neuer Zuschlag, ▲ mehr / ▼ weniger); antippen = Zuschlag + Tierzahl wie früher.
+  Ohne Vorschlag Chip wie bisher mit dem aktuellen Zuschlag. „% Rest“ heißt jetzt „% Zuschlag“ (auch Restmischung „+ 9 % Zuschlag“).
+  „– erst Ration prüfen“ steht rot direkt am Chip. Spiegel/Tablet ansehen: Chip sichtbar, gesperrt. Begründung („Rest vom …“) nur im Reiter
+  „Fressmenge“ (Test `tests/fressmenge-chip.js`, Bilder `node tests/bild-chip.js`).
 - Karte „Restmischung“ merkt sich das Zuklappen; „Für Berater“ unter Erweitert heißt jetzt „Feineinstellungen Rechnung“.
 - Alle prüfenden Tests auf einmal: `cd tests; npm run alle` (`tests/alle.js`).
 
