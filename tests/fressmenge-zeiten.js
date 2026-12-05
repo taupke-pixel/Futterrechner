@@ -98,13 +98,14 @@ async function main() {
       });
       assert(Math.abs(r.f.mittel - 20) < 1e-9 && r.f.n === 3, JSON.stringify(r.f));
       assert(r.html.includes("alle 20,0 Std.") && r.html.includes("+20 %"), r.html);
-      // Rechner: Kasten mit neuer Menge und einem Knopf (kein Umweg über den Reiter „Fressmenge“)
+      // Rechner (05.12.): nur ein Chip „▲ … 20 % mehr – übernehmen“, kein gelber Kasten mehr (Begründung im Reiter „Fressmenge“)
       await page.evaluate(() => { showTab("calc"); buildCalc(); });
-      const kasten = page.locator("#calc .cat-faersen").locator("xpath=ancestor::div[contains(@class,'category')]").locator(".fm-vorschlag");
-      const kt = await kasten.textContent();
-      assert(kt.includes("Futter reichte im Schnitt nur 20 Std.") && kt.includes("20 % mehr") && kt.includes("übernehmen"), kt);
-      await kasten.locator("button").click();
-      assert.strictEqual(await page.locator("#calc .fm-vorschlag").count(), 0, "Kasten weg nach übernehmen");
+      const karte = page.locator("#calc .cat-faersen").locator("xpath=ancestor::div[contains(@class,'category')]");
+      assert.strictEqual(await page.locator("#calc .fm-vorschlag").count(), 0, "gelber Kasten noch da");
+      const kt = await karte.locator(".fm-hm-zeile").textContent();
+      assert(/^▲ (Herdenmanager: 10 Tiere, )?20 % mehr – übernehmen$/.test(kt), kt);
+      await karte.locator(".fm-hm-zeile button").click();
+      assert.strictEqual(await karte.locator(".fm-hm-zeile").count(), 0, "Chip weg nach übernehmen");
       assert(Math.abs(await page.evaluate(() => fmCfg.lern.go.faktor) - 2.4) < 1e-9);
       assert.strictEqual(await page.evaluate(() => fmZeitenHtml(fmCfg.gruppen[0])), "", "nach dem Anpassen zählen nur neue Fütterungen (nichts anzeigen, solange nichts zu tun ist)");
     });
@@ -132,7 +133,7 @@ async function main() {
         fmZuschlagSetzen(fmGruppeZuKarte("kuehe"), 7, "mehr");   // wie „Übernehmen“ (ohne Rest-Daten gibt es hier keinen Vorschlag)
         return { zeile, ration, nachher: data.kuehe.items.map(i => i.kg), zuschlag: fmGruppeZuKarte("kuehe").zuschlag, ziel: fmTierzahlMitZuschlag(fmGruppeZuKarte("kuehe"), 50) };
       });
-      assert(r.zeile.includes("Herdenmanager: 50 Tiere + 4 % Zuschlag") && r.zeile.includes("übernehmen"), r.zeile);
+      assert.strictEqual(r.zeile, "Herdenmanager: 50 Kühe – übernehmen");
       assert.deepStrictEqual(r.nachher, r.ration);
       assert.strictEqual(r.zuschlag, 7); assert.strictEqual(r.ziel, 53.5);
     });
@@ -247,14 +248,14 @@ async function main() {
       assert(!r.knopf, "Übernehmen-Knopf noch da");
     });
 
-    await pruefe("Rechner: Chip „▲ Herdenmanager: 50 Tiere + 8 % Zuschlag – übernehmen“ (kein gelber Kasten), ein Tippen übernimmt Zuschlag und Tierzahl, danach normaler Chip", async () => {
+    await pruefe("Rechner: Chip „▲ 4 % mehr – übernehmen“ (kein gelber Kasten), ein Tippen übernimmt Zuschlag und Tierzahl, danach kein Chip", async () => {
       await page.evaluate(() => { const g = fmGruppeZuKarte("kuehe"); delete g.zuschlagSeit; g.zuschlag = 4; data.kuehe.anz = 52; showTab("calc"); buildCalc(); });
       assert.strictEqual(await page.locator("#calc .fm-vorschlag").count(), 0, "gelber Kasten noch da");
       const chip = page.locator("#calc .fm-rest-chip").first();
       const kt = await chip.textContent();
-      assert.strictEqual(kt, "▲ Herdenmanager: 50 Tiere + 8 % Zuschlag – übernehmen");   // leergefressen: 4 + (4 − 0)
+      assert.strictEqual(kt, "▲ 4 % mehr – übernehmen");   // leergefressen: 4 + (4 − 0) = 8
       await chip.click();
-      const r = await page.evaluate(() => ({ z: fmGruppeZuKarte("kuehe").zuschlag, anz: data.kuehe.anz, n: document.querySelectorAll("#calc .fm-rest-chip").length }));
+      const r = await page.evaluate(() => ({ z: fmGruppeZuKarte("kuehe").zuschlag, anz: data.kuehe.anz, n: document.querySelector("#calc .cat-header.cat-kuehe").closest(".category").querySelectorAll(".fm-rest-chip, .fm-hm-zeile").length }));
       assert.deepStrictEqual(r, { z: 8, anz: 54, n: 0 });
     });
 

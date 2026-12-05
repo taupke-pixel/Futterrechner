@@ -327,7 +327,7 @@ async function main() {
       });
       // Tierzahl + 4 % Rest-Zuschlag: Kühe 45 → 46,8, Gruppe 2 47 → 48,9
       assert.strictEqual(r.hm.length, 2, r.hm.join(" | "));
-      assert(r.hm[0].includes("Herdenmanager: 45 + 4 % Zuschlag – übernehmen") && r.hm[1].includes("Herdenmanager: 47 + 4 % Zuschlag"), r.hm.join(" | "));
+      assert.deepStrictEqual(r.hm, ["Herdenmanager: 45 Kühe – übernehmen", "Herdenmanager: 47 Kühe – übernehmen"]);
       assert.strictEqual(r.fremd, 0, "allgemeine Ergänzung in der gemeinsamen Karte");
       const stroh = PLAN1 * 8 / 45;
       assert(r.ablade.includes(`▼ Strohstall abladen bis ${(G - stroh).toFixed(0)} kg (${stroh.toFixed(0)} kg · `), r.ablade);

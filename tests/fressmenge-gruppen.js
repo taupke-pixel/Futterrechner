@@ -172,11 +172,14 @@ async function main() {
       const karte = T.locator("#calc .category", { has: T.locator(".cat-header.cat-kuehe") });
       const zeile = await karte.locator(".fm-hm-zeile").textContent();
       // alle Tiere der Ställe zählen (auch Trockensteher): 38 + 47; + 4 % Rest-Zuschlag: 85 × 1,04 = 88,4
-      assert(zeile.includes("Herdenmanager: 85 Tiere + 4 % Zuschlag") && !zeile.includes("laktierend"), zeile);
-      // Testversion (Spiegel): „übernehmen“ ist ausgeblendet (Freigabe Fritz 04.12.) – die Funktion dahinter direkt aufrufen
+      // Feld 80 ≠ 88,4 → Chip „Herdenmanager: 85 Kühe“ (05.12.: nur die neue Zahl, Zuschlag steckt im Feld)
+      assert.strictEqual(zeile, "Herdenmanager: 85 Kühe", zeile);
+      // Testversion (Spiegel): Chip gesperrt, ohne „übernehmen“ (Freigabe Fritz 04.12.) – die Funktion dahinter direkt aufrufen
       assert.strictEqual(await karte.locator(".fm-hm-zeile button", { hasText: "übernehmen" }).count(), 0, "„übernehmen“ im Spiegel sichtbar");
+      assert(await karte.locator(".fm-hm-zeile button").isDisabled());
       await T.evaluate(() => fmTierzahlUebernehmen("kuehe", fmTierzahlMitZuschlag(fmGruppeFuerKarte("kuehe"), fmTierzahlGruppe(fmGruppeFuerKarte("kuehe")))));
       assert.strictEqual(await T.evaluate(() => data.kuehe.anz), 88.4);
+      assert.strictEqual(await karte.locator(".fm-hm-zeile").count(), 0, "Normalfall: kein Chip");
       const ab = await karte.locator(".fm-abladen").innerText();
       // 88,4 × 40 kg = 3536 kg; Stall 1: 38/85 → 1581 kg, danach bleiben 1955 kg (= Stall 2)
       assert(ab.includes("▼ Stall 1 abladen bis 1955 kg (1581 kg · 45 %)") && ab.includes("1955 kg · 55 %") && ab.includes("→ Rest: Stall 2 1955 kg"), ab);

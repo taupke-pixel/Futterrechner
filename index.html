@@ -5401,11 +5401,9 @@ function zusammenStaelle(g, menge){
 }
 function zusammenHmTiere(g, k){
   if(!g) return "";
-  const n=fmTierzahlGruppe(g), ziel=fmTierzahlMitZuschlag(g, n);
-  // Rest-Vorschlag steht direkt im Chip (Wunsch Fritz 05.12.: nicht doppelt)
-  const chip=fmRestChipHtml(g, k, n, "zusammen-hm"); if(chip) return " "+chip;
-  if(ziel===num(data[k].anz)) return "";
-  return ` <button class="zusammen-hm" onclick="fmTierzahlUebernehmen('${k}',${ziel})" style="font-size:13px;background:#fff3cd;border:1px solid #e0c060;border-radius:10px;padding:2px 8px">Herdenmanager: ${n}${fmZuschlagText(g)} – übernehmen</button>`;
+  // ein Chip für Rest-Vorschlag und/oder neue Herdenmanager-Zahl, im Normalfall nichts (Wunsch Fritz 05.12.)
+  const chip=fmRestChipHtml(g, k, fmTierzahlGruppe(g), "zusammen-hm");
+  return chip ? " "+chip : "";
 }
 function zusammenKarteHtml(){
   const p=zusammenPlan(), n1=globalCfg.kueheName, n2=globalCfg.kuehe2Name;
@@ -5869,7 +5867,6 @@ function fmErweitertGruppenHtml(){
         <div style="white-space:nowrap"><input type="text" inputmode="decimal" id="fm-${k}" value="${fmZahl(fmWert(k))}" style="width:60px" onchange="fmWertSetzen('${k}',this)"> <span style="font-size:13px">${e.length>8?"":e}</span></div></div>`; };
   const teil=(name, inhalt)=>`<div class="fm-erw-inhalt" style="display:${fmErwOffen===name?"block":"none"};padding:0 0 6px 14px">${inhalt}</div>`;
   const inhalt=(name, ks)=>{
-    if(name==="Reste und Mischen") return `<div style="font-size:12px;color:#666;padding:6px 0">Vorschlag: Zuschlag + (Mitte Zielbereich − Rest vom Vortag), z. B. 4 % + (4 − 2) = 6 %</div>` + ks.map(zeile).join("");
     if(name==="Feineinstellungen Rechnung") return `<div style="font-size:12px;color:#666;padding:6px 0">Werte für die Rechnung und das Lernen – nur ändern, wenn du weißt, was sie bewirken.</div>` + ks.map(zeile).join("");
     if(!/^Wetter/.test(name)) return ks.map(zeile).join("");
     // Standort: Ort oder PLZ suchen (Open-Meteo, wie das Wetter) – füllt Breite/Länge; die Gradfelder bleiben darunter („genau“)
@@ -6853,18 +6850,26 @@ function fmVorschlagRest(g, k, anzeigen){
     : b.art==="mehr" ? `${b.wann} nur ${fmZahl(b.quote.toFixed(1))} %${b.std}` : `${b.wann} ${fmZahl(b.quote.toFixed(1))} %${b.std} (zu viel übrig)`;
   return { art:b.art, vorher, neu, roh, tiere, grund };
 }
-// Rest-Vorschlag im Chip „Herdenmanager: 37 + 4 % Zuschlag – übernehmen“ (Wunsch Fritz 05.12.: eine Zeile statt Chip + gelbem Kasten,
-// kein Erklärtext – die Begründung steht im Reiter „Fressmenge“). Hervorgehoben mit ▲/▼, antippen = fmVorschlagRestUebernehmen.
-// Im Spiegel/„Tablet ansehen“ nur zum Ansehen (gesperrt). Ohne Vorschlag "" → der Chip zeigt wie bisher den aktuellen Zuschlag.
-// Grenz-Zusatz „– erst Ration prüfen“ (Fressmenge/Zuschlag über der Obergrenze) steht rot direkt hinter dem Chip.
-function fmRestChipHtml(g, k, tiere, klasse){
-  const nur=fmNurAnsehen(), v=fmVorschlagRest(g, k, true); if(!v) return "";
+// Chip an der Tierzahl (Wunsch Fritz 05.12.): im Normalfall NICHTS – im Feld „Tiere“ steht schon Herdenmanager × (1 + Zuschlag).
+// Rest-Vorschlag → nur die Änderung: „▲ 2 % mehr – übernehmen“ / „▼ 3 % weniger – übernehmen“ (hervorgehoben, antippen =
+// fmVorschlagRestUebernehmen). Neue Herdenmanager-Zahl (Feld ≠ HM × (1 + Zuschlag)) → „Herdenmanager: 38 Kühe – übernehmen“;
+// beides zugleich → „▲ Herdenmanager: 38 Kühe, 2 % mehr – übernehmen“. „– erst Ration prüfen“ rot dahinter (Obergrenze).
+// Im Spiegel/„Tablet ansehen“ sichtbar, aber gesperrt (ohne „– übernehmen“). Die Begründung steht im Reiter „Fressmenge“.
+const FM_CHIP_STIL="font-size:13px;border-radius:10px;padding:2px 8px;";
+function fmAenderungText(d){ return `${fmZahl(Math.abs(Math.round(d*10)/10))} % ${d>0?"mehr":"weniger"}`; }
+function fmChipKnopf(klasse, hell, text, onclick){
+  const nur=fmNurAnsehen(), stil=FM_CHIP_STIL+(hell ? "font-weight:bold;background:#ffd54f;color:#000;border:2px solid #e0a000" : "background:#fff3cd;border:1px solid #e0c060");
+  return nur ? `<button class="${klasse}${hell?" fm-rest-chip":""}" disabled title="In der Testversion nur zum Ansehen" style="${stil}">${text}</button>`
+    : `<button class="${klasse}${hell?" fm-rest-chip":""}" onclick="${onclick}" style="${stil}">${text} – übernehmen</button>`;
+}
+function fmRestChipHtml(g, k, n, klasse){
+  const v=fmVorschlagRest(g, k, true), ziel=fmTierzahlMitZuschlag(g, n);
+  const hm = n>0 && ziel!==num(data[k].anz) ? `Herdenmanager: ${fmZahl(n)} ${n===1?"Kuh":"Kühe"}` : "";
+  if(!v) return hm ? fmChipKnopf(klasse, false, hm, `fmTierzahlUebernehmen('${k}',${ziel})`) : "";
   const zusatz=fmGrenzZusatz(g, fmReihe(g), v.roh, v.art);
-  const stil="font-size:13px;font-weight:bold;background:#ffd54f;color:#000;border:2px solid #e0a000;border-radius:10px;padding:2px 8px";
-  const text=`${v.art==="mehr"?"▲":"▼"} Herdenmanager: ${tiere} + ${fmZahl(v.neu)} % Zuschlag${nur?"":" – übernehmen"}`;
-  const knopf = nur ? `<button class="${klasse} fm-rest-chip" disabled title="In der Testversion nur zum Ansehen" style="${stil}">${text}</button>`
-    : `<button class="${klasse} fm-rest-chip" onclick="fmVorschlagRestUebernehmen('${g.id}','${k}')" style="${stil}">${text}</button>`;
-  return knopf + (zusatz ? `<span class="fm-grenze" style="color:#b00020;font-size:13px;font-weight:bold">${zusatz}</span>` : "");
+  const text=`${v.art==="mehr"?"▲":"▼"} ${hm ? hm+", " : ""}${fmAenderungText(v.neu-v.vorher)}`;
+  return fmChipKnopf(klasse, true, text, `fmVorschlagRestUebernehmen('${g.id}','${k}')`)
+    + (zusatz ? `<span class="fm-grenze" style="color:#b00020;font-size:13px;font-weight:bold">${zusatz}</span>` : "");
 }
 function fmVorschlagRestUebernehmen(gid, k){
   const g=fmGruppen().find(x=>x.id===gid), v=fmVorschlagRest(g, k); if(!v) return;
@@ -6872,8 +6877,9 @@ function fmVorschlagRestUebernehmen(gid, k){
   data[k].anz=v.tiere; save(); buildCalc();
 }
 // Gruppe ohne Reste: Futter reichte im Schnitt nicht 24 Std. (mehr als 1,5 Std. daneben) → Menge anpassen
-function fmVorschlagOhne(g){
-  if(!g || g.art==="rest" || g.auswerten===false || fmNurAnsehen() || !fmLern(g)) return null;
+// anzeigen=true: auch im Spiegel (Chip an der Restmischung, gesperrt)
+function fmVorschlagOhne(g, anzeigen){
+  if(!g || g.art==="rest" || g.auswerten===false || (fmNurAnsehen() && !anzeigen) || !fmLern(g)) return null;
   const f=fmFutterzeiten(g);
   return f.mittel && Math.abs(f.mittel-24)>1.5 ? f : null;
 }
@@ -6936,38 +6942,35 @@ function fmRechnerErgaenzen(){
     if(!body) return;
     const n=fmTierzahlGruppe(g);
     if(g.art!=="rest"){
-      // Gruppe ohne Reste: Menge aus den Ställen (Standard-Fressmengen × Lernfaktor), Plakette bei Änderung zu gestern
+      // Gruppe ohne Reste (Wunsch Fritz 05.12., „bei allen Gruppen“): im Normalfall NICHTS. Nur ein Chip, wenn die Menge aus den
+      // Ställen nicht der Rechner-Menge entspricht („Herdenmanager: 30 Tiere – übernehmen“ = fmMengeUebernehmen) und/oder die
+      // Futterzeiten mehr/weniger empfehlen („▲ 9 % mehr – übernehmen“ = fmVorschlagOhneUebernehmen, rechnet die neue Tierzahl mit ein).
+      // Früherer Kasten „💡 Futter reichte im Schnitt …“ und die Zeile „Aus den Ställen … kg“ entfallen (Begründung im Reiter „Fressmenge“).
       const m=fmGruppeMenge(g);
       const zeile=document.createElement("div");
       zeile.className="fm-hm-zeile";
       zeile.style.cssText="font-size:13px;color:#555;margin:4px 0 6px";
       if(!m) zeile.innerHTML=`Aus den Ställen (${fmTiere(n)}): Menge erst nach der Schätzung im Reiter „Fressmenge“`;
       else {
-        const gestern=((fmTage[fmTagPlus(fmIso(new Date()),-1)]||{}).menge||{})[g.id], diff = typeof gestern==="number" ? Math.round(m.kg-gestern) : 0;
         const ist = k==="restbullen" ? num(data.restbullen.ziel) : parseFloat((document.getElementById("total-"+k)||{dataset:{}}).dataset.val);
-        const f=fmVorschlagOhne(g);
-        zeile.innerHTML=`Aus den Ställen (${fmTiere(n)}): <b>${Math.round(m.kg)} kg</b>`
-          + (diff ? ` <span style="background:#fff3cd;border-radius:10px;padding:1px 7px">${diff>0?"+":""}${diff} kg heute</span>` : "")
-          + (Math.abs(m.kg-(ist||0))>=1 && !fmNurAnsehen() ? ` <button onclick="fmMengeUebernehmen('${k}',${m.kg.toFixed(1)})" style="font-size:13px">übernehmen</button>` : "");
-        // Vorschlag wie bei den Kühen: eigener gelber Kasten darunter (im selben Element, damit er bei der Restmischung mitwandert)
-        if(f){
-          const pr=Math.round(Math.abs(f.verh-1)*100);
-          zeile.insertAdjacentHTML("beforeend", `<div class="fm-vorschlag" style="${FM_VORSCHLAG_STIL};color:#000">💡 Futter reichte im Schnitt ${f.mittel<24?"nur ":""}${fmZahl(Math.round(f.mittel))} Std. → ${pr} % ${f.verh>1?"mehr":"weniger"}: <b>${Math.round(m.kg*f.verh)} kg</b> <button onclick="fmVorschlagOhneUebernehmen('${g.id}','${k}')" style="font-size:13px">übernehmen</button></div>`);
-        }
+        const f=fmVorschlagOhne(g, true), pr=f ? Math.round(Math.abs(f.verh-1)*100) : 0;
+        const hm = Math.abs(m.kg-(ist||0))>=1 ? `Herdenmanager: ${fmTiere(n)}` : "";
+        if(pr>0) zeile.innerHTML=fmChipKnopf("fm-hm-chip", true, `${f.verh>1?"▲":"▼"} ${hm ? hm+", " : ""}${fmAenderungText(f.verh>1?pr:-pr)}`, `fmVorschlagOhneUebernehmen('${g.id}','${k}')`);
+        else if(hm) zeile.innerHTML=fmChipKnopf("fm-hm-chip", false, hm, `fmMengeUebernehmen('${k}',${m.kg.toFixed(1)})`);
       }
       const feld=body.querySelector("input");
-      if(feld) feld.insertAdjacentElement("afterend", zeile); else body.prepend(zeile);
+      if(zeile.innerHTML){ if(feld) feld.insertAdjacentElement("afterend", zeile); else body.prepend(zeile); }
     } else if(k!=="restbullen"){
-      const letzte=fmLetzteHm(g), diff = letzte!==null ? n-letzte : 0, ziel=fmTierzahlMitZuschlag(g, n);
+      // nur bei Rest-Vorschlag oder neuer Herdenmanager-Zahl eine Zeile mit Chip, sonst nichts (Wunsch Fritz 05.12.)
+      const chip=fmRestChipHtml(g, k, n, "fm-hm-chip");
+      if(chip){
       const zeile=document.createElement("div");
       zeile.className="fm-hm-zeile";
       zeile.style.cssText="font-size:13px;color:#555;margin:4px 0 6px";
-      const chip=fmRestChipHtml(g, k, fmTiere(n), "fm-hm-chip");
-      zeile.innerHTML=(chip || `Herdenmanager: <b>${fmTiere(n)}</b>${fmZuschlagText(g)}`)
-        + (diff ? ` <span style="background:#fff3cd;border-radius:10px;padding:1px 7px">${diff>0?"+":""}${diff} seit gestern</span>` : "")
-        + (!chip && ziel!==num(data[k].anz) && !fmNurAnsehen() ? ` <button onclick="fmTierzahlUebernehmen('${k}',${ziel})" style="font-size:13px">übernehmen</button>` : "");
+      zeile.innerHTML=chip;
       const feld=body.querySelector("input");
       if(feld) feld.insertAdjacentElement("afterend", zeile); else body.prepend(zeile);
+      }
     }
     // Restmischung: mit der Endsumme der Tabelle abladen – Wasser aus dem Rest ist Zusatzgewicht und zählt mit –
     // dazu nasses Futter/Tageszuschlag wie bisher (Fritz 27.11.)
@@ -8206,13 +8209,6 @@ document.addEventListener("keydown", e=>{ const t=e.target; if(e.key==="Enter" &
 function fmZuschlag(g){ return (g && typeof g.zuschlag==="number") ? g.zuschlag : fmWert("restZuschlag"); }
 // Tierzahl zum Mischen = Tiere aus dem Herdenmanager + Rest-Zuschlag (die Ration je Tier bleibt, wie sie ist)
 function fmTierzahlMitZuschlag(g, n){ return g && g.art==="rest" ? Math.round(n*(1+fmZuschlag(g)/100)*10)/10 : n; }
-function fmZuschlagText(g){ return g && g.art==="rest" && fmZuschlag(g)>0 ? ` + ${fmZahl(fmZuschlag(g))} % Zuschlag` : ""; }
-// Tierzahl der Gruppe beim letzten Holen vor heute (für „+2 seit gestern“)
-function fmLetzteHm(g){
-  const heute=fmIso(new Date());
-  const tag=Object.keys(fmTage).filter(d=>d<heute && fmTage[d].tiere && fmTage[d].tiere[g.id]).sort().pop();
-  return tag ? fmTage[tag].tiere[g.id].anzahl : null;
-}
 // Vor einer Änderung des Lernfaktors die TS-Anpassung einrechnen (Faktor gilt danach für die aktuelle TS)
 function fmLernTsAnpassen(g, l){
   const ts=fmTsKarte(g);
@@ -9326,12 +9322,13 @@ function restKarteWieAndere(body, komp){
   // „Herdenmanager: 30 + 9 % [übernehmen]“ (Empfehlung der Gruppe ohne Reste aus den Futterzeiten, fmVorschlagOhne).
   const alt=komp.querySelector(":scope > .fm-hm-zeile"); if(alt) alt.remove();
   if(tiere) komp.insertBefore(tiere, komp.firstChild);
-  const g=fmGruppeFuerKarte("restbullen"), f=g && fmCfg.tierzahlHM!==false && fmStall ? fmVorschlagOhne(g) : null;
+  const g=fmGruppeFuerKarte("restbullen"), f=g && fmCfg.tierzahlHM!==false && fmStall ? fmVorschlagOhne(g, true) : null;
   if(f && tiere){
-    const pr=Math.round(Math.abs(f.verh-1)*100), n=restHmTiere();
+    const pr=Math.round(Math.abs(f.verh-1)*100);
     if(pr>0){
       const z=document.createElement("div"); z.className="fm-hm-zeile rest-empfehlung"; z.style.cssText="font-size:13px;color:#555;margin:4px 0 6px";
-      z.innerHTML=`Herdenmanager: <b>${fmTiere(n)}</b> ${f.verh>1?`+ ${pr} % Zuschlag`:`− ${pr} % weniger`} <button onclick="fmVorschlagOhneUebernehmen('${g.id}','restbullen')" style="font-size:13px">übernehmen</button>`;
+      // nur die Änderung, wie bei den Kühen (Wunsch Fritz 05.12.): „▲ 9 % mehr – übernehmen“
+      z.innerHTML=fmChipKnopf("rest-chip", true, `${f.verh>1?"▲":"▼"} ${fmAenderungText(f.verh>1?pr:-pr)}`, `fmVorschlagOhneUebernehmen('${g.id}','restbullen')`);
       tiere.insertAdjacentElement("afterend", z);
     }
   }

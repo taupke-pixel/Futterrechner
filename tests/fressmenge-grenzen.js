@@ -114,7 +114,7 @@ async function main() {
       assert(r.m.includes("⚠ Rest-Zuschlag über 15 % (jetzt 16 %) – erst Ration prüfen"), r.m.join(" | "));
       assert.strictEqual(r.v16, null); assert(!r.text16.includes("→ Rest-Zuschlag"), r.text16);
       assert(r.text.includes("→ Rest-Zuschlag 15 % – erst Ration prüfen"), r.text);
-      assert(r.html.includes("+ 15 % Zuschlag") && r.html.includes("erst Ration prüfen") && !r.htmlVorher.includes("erst Ration prüfen"), r.html);
+      assert(r.html.includes(", 1 % mehr – übernehmen") && r.html.includes("erst Ration prüfen") && !r.htmlVorher.includes("erst Ration prüfen"), r.html);
       assert.strictEqual(r.v.neu, 15); assert(r.v.roh > 15, JSON.stringify(r.v));
       // Vorschlag „weniger“ (Rest 10 %) bei überschrittener Grenze: kein Zusatz (weniger hilft ja)
       const w = await page.evaluate(() => { fmCfg.werte.tmMaxLg = 2.5; [1, 2, 3, 4, 5, 6].forEach(n => { const d = new Date(); d.setHours(12); d.setDate(d.getDate() - n + 1); fmTag(fmIso(d)).rest = { kuehe: 200 }; }); fmTageMerken(); fmBauen();

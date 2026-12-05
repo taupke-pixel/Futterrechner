@@ -35,9 +35,14 @@ Die normale App (https://taupke-pixel.github.io/Futterrechner/) ist **unverände
 - Karte „Kühe + Gruppe 2“: die kleinen grünen Hinweistexte („Waage zeigte …“, „… gespeichert um …“, „gleich lange …“) sind weg (04.12.), die Rechnung bleibt.
   Leisten und Abladen-Zeilen zeigen die wirklich geladene Menge: gespeichert → Menge aus der History, sonst eingetragene Waage, sonst geplant
   (nur Anzeige; an Regen-Tagen mit übernommenem Zuschlag bleibt die Rechner-Menge). Einzelkarten: „Gesamt“ nach dem Speichern = gespeicherte Menge.
+- Chip an der Tierzahl seit 05.12. (alle Karten mit Herdenmanager, Einzel- und zusammen-Karten, auch Gruppen ohne Reste und Restmischung):
+  im Normalfall **nichts** (im Feld steht schon Herdenmanager × (1 + Zuschlag)). Vorschlag → nur die Änderung „▲ 2 % mehr – übernehmen“ /
+  „▼ 3 % weniger – übernehmen“; neue Herdenmanager-Zahl → „Herdenmanager: 38 Kühe – übernehmen“; beides → „▲ Herdenmanager: 38 Kühe, 2 % mehr – übernehmen“.
+  Zeile „Aus den Ställen … kg“, Plaketten „+2 seit gestern“/„+x kg heute“ und der Futterzeiten-Kasten „💡 Futter reichte …“ im Rechner entfallen.
+  Spiegel: Chip sichtbar, gesperrt. Bilder `node tests/bild-chip.js nachher` (auch `-hm` mit neuer Herdenmanager-Zahl).
 - Rest-Vorschlag rechnet seit 05.12. „immer 4 % über“: neuer Zuschlag = jetziger + (Mitte Zielbereich 3–5 % = 4 − Rest vom Vortag), 1 Nachkommastelle,
   nicht unter 0 %, nicht über „Rest-Zuschlag höchstens“ (dann „erst Ration prüfen“). Beispiele: 4 % / Rest 2 % → 6 %; 1 % / 2,1 % → 2,9 %. Im Zielbereich kein Vorschlag.
-  Der feste Schritt „Vorlage erhöhen/senken um“ ist aus „Erweitert“ entfernt (alter gespeicherter Wert wird ignoriert).
+  Der feste Schritt „Vorlage erhöhen/senken um“ ist aus „Erweitert“ entfernt (alter gespeicherter Wert wird ignoriert), ohne Erklärzeile.
 - Rest-Vorschlag im Rechner nicht mehr doppelt (05.12.): statt Chip + gelbem Kasten nur EIN hervorgehobener Chip
   „▲ Herdenmanager: 37 + 4 % Zuschlag – übernehmen“ (neuer Zuschlag, ▲ mehr / ▼ weniger); antippen = Zuschlag + Tierzahl wie früher.
   Ohne Vorschlag Chip wie bisher mit dem aktuellen Zuschlag. „% Rest“ heißt jetzt „% Zuschlag“ (auch Restmischung „+ 9 % Zuschlag“).

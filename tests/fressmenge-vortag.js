@@ -88,8 +88,8 @@ async function main() {
       assert.strictEqual(b.art, "weniger", JSON.stringify(b));
       assert(b.text.startsWith("Rest von gestern 7,0 % · zu viel übrig · Fressmenge −3 %"), b.text);
       assert.strictEqual(b.vorschlag.neu, 1); assert.strictEqual(b.vorschlag.grund, "Rest von gestern 7,0 % (zu viel übrig)");
-      // Chip im Rechner (05.12.): nur „▼ Herdenmanager: 40 + 1 % Zuschlag – übernehmen“, ohne Begründung
-      assert(b.html.includes("▼ Herdenmanager: 40 + 1 % Zuschlag – übernehmen") && !b.html.includes("Rest von gestern"), b.html);
+      // Chip im Rechner (05.12.): nur die Änderung „▼ 3 % weniger – übernehmen“ (Feld 41,6 = 40 × 1,04), ohne Begründung
+      assert(b.html.includes(">▼ 3 % weniger – übernehmen<") && !b.html.includes("Rest von gestern"), b.html);
     });
 
     await pruefe("Vortag 1 % (davor 8 %) → „mehr“ (Text „nur 1,0 %“); Vortag ist ein Ausreißer → zählt trotzdem", async () => {
