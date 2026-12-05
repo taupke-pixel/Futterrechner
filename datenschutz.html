@@ -19,7 +19,7 @@ h3{font-size:16px;margin-top:18px}
 <main>
   <!-- FASSUNG: muss mit DATENSCHUTZ_FASSUNG in index.html übereinstimmen.
        ENTWURF – vor dem Livegang rechtlich prüfen lassen. -->
-  <p class="fassung">Fassung: <b>Datenschutz-2026-10-06</b></p>
+  <p class="fassung">Fassung: <b>Datenschutz-2026-12-05</b> (Stand: 05.12.2026)</p>
 
   <h2>1. Verantwortlicher</h2>
   <p>Verantwortlich für die Datenverarbeitung im „Futterrechner – Stall Ultra“ (Webseite und Android-App) ist:<br>
@@ -37,6 +37,9 @@ h3{font-size:16px;margin-top:18px}
         Zugriff haben nur die Geräte, die Ihr Betrieb selbst freigeschaltet hat.</li>
     <li>Keine Werbung, kein Tracking, keine Analyse-Werkzeuge, kein Verkauf oder Weitergabe von Daten.</li>
     <li>Gespeichert wird bei Google Firebase in einem Rechenzentrum in Belgien (EU).</li>
+    <li>Nur wenn Sie die „Fressmengen-Auswertung“ einschalten: Das Wetter für Ihren Standort wird bei Open-Meteo abgerufen,
+        und – falls Sie einen Kopplungscode eintragen – Tierzahlen und Summen der Milchkontrolle werden aus dem
+        Herdenmanager gelesen (siehe 3.7 bis 3.9).</li>
   </ul>
 
   <h2>3. Welche Daten wir verarbeiten und warum</h2>
@@ -83,12 +86,74 @@ h3{font-size:16px;margin-top:18px}
   Datei, Browser-Kennung) an die Server übertragen, von denen die Seite und die benötigten Programmteile geladen werden
   (siehe 4.). Das ist nötig, um die Seite auszuliefern und sicher zu betreiben (Art. 6 Abs. 1 lit. f DSGVO).</p>
 
+  <h3>3.7 Fressmengen-Auswertung (freiwillig, nur wenn eingeschaltet)</h3>
+  <p>Die Fressmengen-Auswertung ist ausgeschaltet, bis Sie sie in den Einstellungen einschalten. Dann speichert der
+  Futterrechner zusätzlich: Ihre Einstellungen dazu (Grenzwerte, Futtergruppen und Zuordnung der Ställe, Futterwerte
+  und Preise der Futtermittel, Rationswechsel, Milchpreis, Ihre Antworten auf Fragen der App, was die App gelernt hat,
+  den Kopplungscode zum Herdenmanager und den gewählten Wetter-Standort), ein Protokoll der Änderungen am Zuschlag
+  (Zeitpunkt, Gruppe, vorheriger Wert und die anonyme Kennung des Geräts, das geändert hat) sowie Ihre Korrekturen
+  beim Abladen. Diese Einstellungen werden über die Datenbank zwischen den Geräten Ihres Betriebs abgeglichen und liegen
+  im getrennten Bereich Ihres Betriebs (siehe 4.1). Reste, Tierzahlen und Wetter je Tag werden nur auf dem Gerät gemerkt.<br>
+  <b>Zweck:</b> Auswertung von Resten und Fressmengen, Vorschläge für die Futtermenge.<br>
+  <b>Rechtsgrundlage:</b> Art. 6 Abs. 1 lit. b DSGVO.</p>
+
+  <h3>3.8 Verbindung zum Herdenmanager (freiwillig, nur mit Kopplungscode)</h3>
+  <p>Der „Herdenmanager“ ist eine eigene, getrennte App desselben Anbieters. Tragen Sie den dort erzeugten Kopplungscode
+  im Futterrechner ein, liest der Futterrechner aus dem Herdenmanager – nur lesend, er schreibt nichts dorthin –
+  höchstens etwa einmal je Minute:</p>
+  <ul>
+    <li>die Tierzahlen je Stall bzw. Bucht (Anzahl und Art der Tiere, z. B. „laktierend“), ohne Ohrmarken oder Namen
+        einzelner Tiere;</li>
+    <li>Summen aus der letzten Milchleistungsprüfung (MLP) je Stall: Datum der MLP, Anzahl Kühe, Summen von Milch, ECM,
+        Fett- und Eiweißmenge, Harnstoff sowie Anzahlen frischer Kühe mit auffälligen Werten – keine Werte einzelner Tiere.</li>
+  </ul>
+  <p>Die Abfrage geht an die Google-Firebase-Datenbank des Herdenmanagers (siehe 4.1); dabei wird Ihre IP-Adresse
+  übertragen. Der Kopplungscode ist der Schlüssel zu diesen Zahlen: Wer ihn kennt, kann sie lesen. Geben Sie ihn deshalb
+  nicht weiter. Die gelesenen Zahlen werden auf dem Gerät zwischengespeichert und sind in „Backup erstellen“ enthalten.<br>
+  <b>Zweck:</b> Tierzahlen und Milchleistung für die Futtermenge und die Auswertung nutzen, ohne sie doppelt einzutippen.<br>
+  <b>Rechtsgrundlage:</b> Art. 6 Abs. 1 lit. b DSGVO.</p>
+
+  <h3>3.9 Wetter und Standort (nur bei eingeschalteter Fressmengen-Auswertung)</h3>
+  <p>Für die Auswertung von Regen- und Hitzetagen ruft der Futterrechner höchstens alle drei Stunden das Wetter der
+  letzten 92 Tage und der nächsten 3 Tage bei Open-Meteo ab (siehe 4.4). Übermittelt werden dabei die Koordinaten des
+  eingestellten Wetter-Standorts (Breite und Länge, in der Regel auf zwei Nachkommastellen, also etwa auf 1 km genau)
+  und technisch bedingt Ihre IP-Adresse. Suchen Sie den Standort über „Ort oder PLZ“, wird der eingegebene Suchtext
+  an die Ortssuche von Open-Meteo geschickt. Der gewählte Ort und die Koordinaten werden in den Einstellungen Ihres
+  Betriebs gespeichert (3.7), die Wetterwerte nur auf dem Gerät.<br>
+  <b>Rechtsgrundlage:</b> Art. 6 Abs. 1 lit. b DSGVO.</p>
+
+  <h3>3.10 Berater-PDF (Ration hochladen)</h3>
+  <p>Wenn Sie eine Rationsberechnung als PDF auswählen, wird die Datei <b>nur auf Ihrem Gerät</b> gelesen. Die PDF-Datei
+  selbst wird nirgends hochgeladen oder gespeichert. Übernommen werden nach Ihrer Bestätigung nur die Werte je
+  Futtermittel (z. B. Trockensubstanz, Energie, Eiweiß, Mineralstoffe, Preis), der Name des Futters im PDF und der
+  Dateiname als Quelle; sie werden wie die übrigen Einstellungen gespeichert (3.7). Das Programm zum Lesen von PDFs
+  wird dafür von cdnjs.cloudflare.com geladen (siehe 4.5).</p>
+
+  <h3>3.11 Testversion</h3>
+  <p>Unter einer eigenen Adresse gibt es eine Testversion des Futterrechners zum Ausprobieren neuer Funktionen. Sie zeigt
+  die Daten Ihres Betriebs an, ändert sie aber nicht. Zusätzlich zu 3.1 bis 3.10 gilt dort:</p>
+  <ul>
+    <li>Die Fressmengen-Einstellungen der Testversion werden in einem eigenen Dokument im Bereich Ihres Betriebs
+        abgeglichen, getrennt von der normalen App.</li>
+    <li>Arbeitet ein Gerät in der Testversion mit eigenen Daten („eigene Kopie“), wird dessen gesamter Gerätespeicher der
+        Testversion als Testkopie im Bereich Ihres Betriebs abgelegt, zusammen mit der anonymen Gerätekennung, der Uhrzeit
+        und der Browser-Kennung (Gerätetyp und Browser-Version). Andere Geräte Ihres Betriebs können diesen Stand in der
+        Testversion ansehen.</li>
+    <li>Die Testversion führt ein Fehlerprotokoll (die letzten 50 Programmfehler mit Uhrzeit und geöffnetem Reiter). Es
+        ist Teil der Testkopie.</li>
+  </ul>
+  <p><b>Zweck:</b> Fehler finden und neue Funktionen mit echten Abläufen prüfen.<br>
+  <b>Rechtsgrundlage:</b> Art. 6 Abs. 1 lit. b DSGVO und Art. 6 Abs. 1 lit. f DSGVO (berechtigtes Interesse an einer
+  fehlerfreien App).</p>
+
   <h2>4. Eingesetzte Dienstleister</h2>
   <h3>4.1 Google Firebase (Datenbank und anonyme Anmeldung)</h3>
   <p>Anbieter: Google Ireland Limited, Gordon House, Barrow Street, Dublin 4, Irland. Die Datenbank (Cloud Firestore)
   liegt in der Region europe-west1 (Belgien). Für die Anmeldung und den Betrieb kann Google Daten auch in den USA
   verarbeiten; Google LLC ist nach dem EU-US Data Privacy Framework zertifiziert. Mit Google besteht ein Vertrag zur
   Auftragsverarbeitung (Art. 28 DSGVO).</p>
+  <p>Die Zahlen aus dem Herdenmanager (3.8) liegen ebenfalls bei Google Firebase, in einem eigenen Projekt des
+  Herdenmanagers (Rechenzentrum: [bitte prüfen]). Sie werden über firestore.googleapis.com abgerufen.</p>
 
   <h3>4.2 GitHub Pages (Auslieferung der Webseite und der App-Datei)</h3>
   <p>Anbieter: GitHub, Inc., 88 Colin P Kelly Jr St, San Francisco, CA 94107, USA. GitHub verarbeitet beim Aufruf die
@@ -99,10 +164,20 @@ h3{font-size:16px;margin-top:18px}
   Übermittelt werden nur die in 3.1 genannten Angaben der Anfrage. Dabei kann eine Übermittlung in ein Land außerhalb
   der EU stattfinden.</p>
 
-  <h3>4.4 Programmbibliotheken</h3>
+  <h3>4.4 Open-Meteo (Wetter und Ortssuche)</h3>
+  <p>Für Wetter und Ortssuche (3.9) nutzt der Futterrechner den kostenlosen Dienst Open-Meteo (open-meteo.com) über
+  api.open-meteo.com und geocoding-api.open-meteo.com, ohne Anmeldung und ohne Schlüssel. Übermittelt werden nur die
+  Koordinaten bzw. der Suchtext und technisch bedingt die IP-Adresse; Name, Betrieb oder Gerätekennung werden nicht
+  mitgeschickt. Anbieter: [bitte prüfen – Name und Anschrift des Betreibers von Open-Meteo]. Standort der Server und
+  mögliche Übermittlung in ein Land außerhalb der EU: [bitte prüfen].<br>
+  <b>Rechtsgrundlage:</b> Art. 6 Abs. 1 lit. b DSGVO (nur wenn Sie die Fressmengen-Auswertung einschalten).</p>
+
+  <h3>4.5 Programmbibliotheken</h3>
   <p>Einzelne Programmteile werden beim Aufruf von folgenden Servern geladen: www.gstatic.com (Google, für Firebase),
   cdn.jsdelivr.net (jsDelivr, für EmailJS) und cdnjs.cloudflare.com (Cloudflare, für die Erzeugung des QR-Codes; der
-  QR-Code selbst wird auf Ihrem Gerät erzeugt). Dabei wird Ihre IP-Adresse an diese Server übertragen
+  QR-Code selbst wird auf Ihrem Gerät erzeugt). Nur wenn sie gebraucht werden, kommen ebenfalls von cdnjs.cloudflare.com
+  hinzu: Chart.js (Diagramme im Reiter „Fressmenge“) und pdf.js (Lesen des Berater-PDFs, 3.10). Dabei wird Ihre
+  IP-Adresse an diese Server übertragen; Ihre Daten verarbeiten diese Programmteile nur auf dem Gerät
   (Art. 6 Abs. 1 lit. f DSGVO – berechtigtes Interesse an einer zuverlässigen Auslieferung).</p>
 
   <h2>5. Weitergabe von Daten</h2>
@@ -118,6 +193,11 @@ h3{font-size:16px;margin-top:18px}
     <li>Zugangsanfragen (einschließlich der bestätigten Fassungen): für die Dauer der Nutzung und danach bis zum Ablauf
         von drei Jahren (Nachweis der Zustimmung, regelmäßige Verjährungsfrist). Abgelehnte Anfragen: drei Jahre.</li>
     <li>Einladungen: höchstens ca. 10 Minuten.</li>
+    <li>Fressmengen-Auswertung: Einstellungen, solange der Betrieb sie nutzt. Einträge im Protokoll der Zuschlag-Änderungen
+        und Korrekturen beim Abladen werden nach 365 Tagen automatisch gelöscht. Was nur auf dem Gerät gemerkt wird (Reste,
+        Wetter, Zahlen aus dem Herdenmanager), bleibt dort, bis die Daten im Browser bzw. in der App gelöscht werden.</li>
+    <li>Testversion: Testkopie und Fehlerprotokoll für die Dauer der Testphase [bitte prüfen: Löschung nach Ende der
+        Testphase festlegen]; das Fehlerprotokoll enthält höchstens die letzten 50 Einträge.</li>
   </ul>
 
   <h2>7. Ihre Rechte</h2>

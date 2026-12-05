@@ -49,6 +49,12 @@ Die normale App (https://taupke-pixel.github.io/Futterrechner/) ist **unverände
   „– erst Ration prüfen“ steht rot direkt am Chip. Spiegel/Tablet ansehen: Chip sichtbar, gesperrt. Begründung („Rest vom …“) nur im Reiter
   „Fressmenge“ (Test `tests/fressmenge-chip.js`, Bilder `node tests/bild-chip.js`).
 - Karte „Restmischung“ merkt sich das Zuklappen; „Für Berater“ unter Erweitert heißt jetzt „Feineinstellungen Rechnung“.
+- Datenschutzerklärung (nur Testversion, 05.12.): `datenschutz.html` Fassung **Datenschutz-2026-12-05** – neu 3.7 Fressmengen-Auswertung,
+  3.8 Herdenmanager (nur lesen: Stallzahlen + MLP-Summen je Stall), 3.9 Wetter/Standort, 3.10 Berater-PDF (nur im Gerät gelesen), 3.11 Testversion
+  (Testkopie, Fehlerprotokoll), 4.4 Open-Meteo, 4.5 Chart.js/pdf.js (cdnjs), Speicherdauer (Protokoll/Korrekturen 365 Tage). `DATENSCHUTZ_FASSUNG`
+  in index.html ebenfalls auf 2026-12-05 (gilt nur für neue Zugangsanfragen; bestehende Geräte müssen nicht neu zustimmen).
+  Offen: Platzhalter „[bitte prüfen]“ (Open-Meteo Anbieter/Server, Rechenzentrum Herdenmanager-Projekt, Löschung Testkopie), rechtliche Prüfung.
+  Live gilt weiter Datenschutz-2026-10-06 (main, CLAUDE.md).
 - Alle prüfenden Tests auf einmal: `cd tests; npm run alle` (`tests/alle.js`).
 
 ## Fertig (in der Testversion)
