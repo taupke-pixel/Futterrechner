@@ -6858,7 +6858,7 @@ function fmVorschlagRest(g, k, anzeigen){
 const FM_CHIP_STIL="font-size:13px;border-radius:10px;padding:2px 8px;";
 function fmAenderungText(d){ return `${fmZahl(Math.abs(Math.round(d*10)/10))} % ${d>0?"mehr":"weniger"}`; }
 function fmChipKnopf(klasse, hell, text, onclick){
-  const nur=fmNurAnsehen(), stil=FM_CHIP_STIL+(hell ? "font-weight:bold;background:#ffd54f;color:#000;border:2px solid #e0a000" : "background:#fff3cd;border:1px solid #e0c060");
+  const nur=fmNurAnsehen(), stil=FM_CHIP_STIL+"font-weight:bold;background:#ffd54f;color:#000;border:2px solid #e0a000";  // beide Fälle gleich hervorgehoben (Wunsch Fritz 05.12.)
   return nur ? `<button class="${klasse}${hell?" fm-rest-chip":""}" disabled title="In der Testversion nur zum Ansehen" style="${stil}">${text}</button>`
     : `<button class="${klasse}${hell?" fm-rest-chip":""}" onclick="${onclick}" style="${stil}">${text} – übernehmen</button>`;
 }
