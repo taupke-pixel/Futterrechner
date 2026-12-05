@@ -90,10 +90,10 @@ async function main() {
       assert(await page.locator('.fm-auswertung[data-gruppe="g1"] button:has-text("Übernehmen")').isDisabled());
     });
 
-    await pruefe("Reste zu hoch (8 %) → −3 %", async () => {
+    await pruefe("Reste zu hoch (8 %) → Zuschlag 4 + (4 − 8) = 0 % (−4 %)", async () => {
       await historyAnlegen([8, 8, 8, 8, 8, 8]);
       await page.evaluate(() => fmBauen());
-      assert((await page.textContent('.fm-auswertung[data-gruppe="g1"] .fm-text')).includes("zu viel übrig · Fressmenge −3 %"));
+      assert((await page.textContent('.fm-auswertung[data-gruppe="g1"] .fm-text')).includes("zu viel übrig · Fressmenge −4 % → Rest-Zuschlag 0 %"));
     });
 
     await pruefe("Ausreißer (ein älterer Tag 12 %) wird markiert, Regentag (7,5 mm) erkannt; Vorschlag nach dem Vortag (4 %)", async () => {

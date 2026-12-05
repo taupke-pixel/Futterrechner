@@ -100,10 +100,10 @@ async function main() {
     });
 
     await pruefe("Wert unter „Erweitert“ auf Gerät A ändern → erscheint auf Gerät B (auch im Eingabefeld)", async () => {
-      assert.strictEqual(await setzen(A.page, "restSchritt", "4,5"), "4,5");
-      await warteBis(B.page, () => fmWert("restSchritt") === 4.5);
+      assert.strictEqual(await setzen(A.page, "restZielBis", "5,5"), "5,5");
+      await warteBis(B.page, () => fmWert("restZielBis") === 5.5);
       await B.page.evaluate(() => { showTab("fressmenge"); fmEinrichtungZu = false; fmErweitertZu = false; fmErwOffen = "Reste und Mischen"; fmBauen(); });
-      assert.strictEqual(await B.page.inputValue("#fm-restSchritt"), "4,5");
+      assert.strictEqual(await B.page.inputValue("#fm-restZielBis"), "5,5");
       // Schalter und Standard wiederherstellen gehen genauso
       await A.page.evaluate(() => fmSchalter("regen", false));
       await warteBis(B.page, () => fmCfg.regen === false);
@@ -122,7 +122,7 @@ async function main() {
       assert.strictEqual(await wert(B.page, "restZielVon"), 2.5, "Offline-Änderung nach Neuladen weg");
       await B.context.unroute(/:(8080|9099)\//);
       await warteBis(A.page, () => fmWert("restZielVon") === 2.5, null, 40000);
-      await warteBis(B.page, () => fmWert("leerTage") === 3 && fmWert("restSchritt") === 4.5, null, 40000);
+      await warteBis(B.page, () => fmWert("leerTage") === 3 && fmWert("restZielBis") === 5.5, null, 40000);
     });
 
     await pruefe("Gleicher Wert auf beiden Geräten geändert (B offline zuerst, A danach) → der neuere (A) gilt überall", async () => {

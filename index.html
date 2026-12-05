@@ -5526,7 +5526,6 @@ const FM_WERTE=[
   ["restZuschlag","Restzuschlag beim Mischen (Gruppen mit Restauswertung)",4,0,20,"%"],
   ["restZielVon","Zielbereich Restquote von",3,0,20,"%"],
   ["restZielBis","Zielbereich Restquote bis",5,0,30,"%"],
-  ["restSchritt","Vorlage erhöhen/senken um",3,0.5,20,"%"],
   ["waageToleranz","Waage-Toleranz (Abladen, Fahren)",50,0,300,"kg"],
   ["wagenRest","Bleibt im Futterwagen hängen",0,0,500,"kg"],
   ["bewertungTage","Bewertungszeitraum",5,2,30,"Tage"],
@@ -5845,7 +5844,7 @@ function fmErweitertUmklappen(){ fmErweitertZu=!fmErweitertZu; fmBauen(); }
 // „Erweitert“ in Gruppen zum Auf- und Zuklappen (Wunsch Fritz 17.11.2026); immer nur eine Gruppe offen (alle starten zu).
 // Selten gebrauchte Fachwerte stehen seit 04.12. in der letzten Gruppe „Feineinstellungen Rechnung“ (Werte und Wirkung unverändert).
 const FM_ERW_GRUPPEN=[
-  ["Reste und Mischen", ["restZuschlag","zuschlagMax","restZielVon","restZielBis","restSchritt","leerTage"]],
+  ["Reste und Mischen", ["restZuschlag","zuschlagMax","restZielVon","restZielBis","leerTage"]],
   ["Waage und Futterwagen", ["waageToleranz","wagenRest"]],
   ["Bewertung und Ausreißer", ["bewertungTage","bewertungMin","ausreisserQuote"]],
   ["Wetter (Regen, Hitze, Standort)", ["regenMm","hitzeMax","wetterLat","wetterLon"]],
@@ -5870,6 +5869,7 @@ function fmErweitertGruppenHtml(){
         <div style="white-space:nowrap"><input type="text" inputmode="decimal" id="fm-${k}" value="${fmZahl(fmWert(k))}" style="width:60px" onchange="fmWertSetzen('${k}',this)"> <span style="font-size:13px">${e.length>8?"":e}</span></div></div>`; };
   const teil=(name, inhalt)=>`<div class="fm-erw-inhalt" style="display:${fmErwOffen===name?"block":"none"};padding:0 0 6px 14px">${inhalt}</div>`;
   const inhalt=(name, ks)=>{
+    if(name==="Reste und Mischen") return `<div style="font-size:12px;color:#666;padding:6px 0">Vorschlag: Zuschlag + (Mitte Zielbereich − Rest vom Vortag), z. B. 4 % + (4 − 2) = 6 %</div>` + ks.map(zeile).join("");
     if(name==="Feineinstellungen Rechnung") return `<div style="font-size:12px;color:#666;padding:6px 0">Werte für die Rechnung und das Lernen – nur ändern, wenn du weißt, was sie bewirken.</div>` + ks.map(zeile).join("");
     if(!/^Wetter/.test(name)) return ks.map(zeile).join("");
     // Standort: Ort oder PLZ suchen (Open-Meteo, wie das Wetter) – füllt Breite/Länge; die Gradfelder bleiben darunter („genau“)
@@ -6409,6 +6409,15 @@ function fmReiheBewerten(reihe){
 // (Meldung „Montage zählen für die Empfehlung nicht“). Älter als 3 Kalendertage → kein Vorschlag.
 // t.quote ist der auf 24 Std. umgerechnete Rest (fmReiheBewerten): früher gefüttert = mehr Rest ist normal und zählt nicht 1:1.
 // Die App schlägt vor, der Mensch entscheidet.
+// Neuer Rest-Zuschlag (Wunsch Fritz 05.12.: „es sollen immer 4 % über sein – waren gestern nur 2 % über, müssen heute 6 % drauf“):
+// jetziger Zuschlag + (Ziel − Rest vom Vortag, auf 24 Std. gerechnet), Ziel = Mitte des Zielbereichs (3–5 % → 4 %), 1 Nachkommastelle.
+// Nicht unter 0 %, nicht über „Rest-Zuschlag höchstens“ (roh = ungekappt, für den Hinweis „erst Ration prüfen“). Steht der Zuschlag
+// schon darüber, wird er durch „mehr“ nicht weiter erhöht.
+function fmZuschlagVorschlag(g, quote){
+  const ziel=(fmWert("restZielVon")+fmWert("restZielBis"))/2, vorher=fmZuschlag(g);
+  const roh=Math.round((vorher+ziel-Math.round(quote*10)/10)*10)/10;
+  return { vorher, roh, neu:Math.max(0, Math.min(roh, Math.max(fmWert("zuschlagMax"), vorher))) };
+}
 function fmBewertung(g, reihe){
   const montag=fmMontag(g, reihe), istMo=t=>montag && new Date(t.datum+"T12:00:00").getDay()===1;
   const seit=g.zuschlagSeit, danach=t=>!seit || (t.zeit ? t.zeit>seit : t.datum>seit.slice(0,10));
@@ -6429,14 +6438,17 @@ function fmBewertung(g, reihe){
   // „Rest von gestern“ = Rest der gestrigen Mischung (heute gewogen); sonst mit dem Tag der Mischung
   b.wann = t.datum===fmTagPlus(heute,-1) ? "Rest von gestern" : `Rest vom ${fmKurz(t.datum)}:`;
   if(t.datum<fmTagPlus(heute,-3)){ b.art="alt"; b.text=`${b.wann} ${q} – zu alt für einen Vorschlag`; return b; }
+  // b.zNeu = vorgeschlagener Zuschlag (fmZuschlagVorschlag); im Text die Änderung in %-Punkten
+  const vor=(art, quote)=>{ const z=fmZuschlagVorschlag(g, quote), d=Math.round((z.neu-z.vorher)*10)/10;
+    b.art=art; b.zNeu=z.neu; b.zRoh=z.roh; return d ? ` · Fressmenge ${d>0?"+":"−"}${fmZahl(Math.abs(d))} %` : ""; };
   if(leer.length>=fmWert("leerTage") && leer.every(x=>x.rest===0) && leer[leer.length-1]===t && !hitzeKommt){
-    b.art="mehr"; b.text=`Leergefressen (${leer.length} Tage) · Fressmenge +${fmZahl(fmWert("restSchritt"))} %`; return b;
+    b.text=`Leergefressen (${leer.length} Tage)`+vor("mehr", 0); return b;
   }
   if(t.quote<fmWert("restZielVon")){
     if(hitzeKommt){ b.art="ok"; b.text=`${b.wann} ${q} · Hitze angesagt, nicht erhöhen`; return b; }
-    b.art="mehr"; b.text=`${b.wann} ${q} · fressen alles auf · Fressmenge +${fmZahl(fmWert("restSchritt"))} %`; return b;
+    b.text=`${b.wann} ${q} · fressen alles auf`+vor("mehr", t.quote); return b;
   }
-  if(t.quote>fmWert("restZielBis")){ b.art="weniger"; b.text=`${b.wann} ${q} · zu viel übrig · Fressmenge −${fmZahl(fmWert("restSchritt"))} %`; return b; }
+  if(t.quote>fmWert("restZielBis")){ b.text=`${b.wann} ${q} · zu viel übrig`+vor("weniger", t.quote); return b; }
   b.art="ok"; b.text=`${b.wann} ${q} · passt`; return b;
 }
 
@@ -6702,16 +6714,16 @@ function fmAuswertungHtml(){
     const reihe=fmReihe(g), b=fmBewertung(g, reihe);
     const farbe = b.art==="ok" ? "#2e7d32" : (b.art==="warten"||b.art==="alt") ? "#666" : "#d97a00";
     const ts=fmTsVon(g.karte);
-    const zNeu=Math.max(0, fmZuschlag(g)+(b.art==="mehr"?1:-1)*fmWert("restSchritt"));
-    const ziel = (b.art==="mehr"||b.art==="weniger") && b.proKuh>0
-      ? ` → Rest-Zuschlag ${fmZahl(zNeu)} %${fmGrenzZusatz(g, reihe, zNeu, b.art)}` : "";
+    const aendern=(b.art==="mehr"||b.art==="weniger") && typeof b.zNeu==="number" && b.zNeu!==fmZuschlag(g);
+    const ziel = aendern && b.proKuh>0
+      ? ` → Rest-Zuschlag ${fmZahl(b.zNeu)} %${fmGrenzZusatz(g, reihe, b.zRoh, b.art)}` : "";
     return `
     <div class="history-box fm-auswertung" data-gruppe="${g.id}" style="margin-top:8px">
       <div onclick="fmGruppeOeffnen('${g.id}')" style="cursor:pointer;display:flex;justify-content:space-between;align-items:center;gap:8px">
         <div><b>${fmEsc(g.name)}</b><br><span class="fm-text" style="color:${farbe}">${b.art==="ok"?"✓ ":""}${b.text}${ziel}</span></div>
         <span>${fmOffen===g.id?"▲":"▼"}</span>
       </div>
-      ${(b.art==="mehr"||b.art==="weniger") ? `<button class="save-btn" style="margin-top:6px" ${fmNurAnsehen()?"disabled title='In der Testversion nur zum Ansehen'":""} onclick="fmUebernehmen('${g.id}','${b.art}')">Übernehmen</button>${fmNurAnsehen()?`<span style="font-size:12px;color:#666;margin-left:6px">Testversion: nur ansehen</span>`:""}` : ""}
+      ${aendern ? `<button class="save-btn" style="margin-top:6px" ${fmNurAnsehen()?"disabled title='In der Testversion nur zum Ansehen'":""} onclick="fmUebernehmen('${g.id}','${b.art}')">Übernehmen</button>${fmNurAnsehen()?`<span style="font-size:12px;color:#666;margin-left:6px">Testversion: nur ansehen</span>`:""}` : ""}
       ${(fmDemo ? [] : fmMeldungen(g, reihe)).map(f=>`<div class="fm-meldung" style="margin-top:6px;color:#b36b00;font-size:14px">${f.text} <button onclick="fmErledigt('${f.schluessel}')" style="font-size:13px">erledigt</button></div>`).join("")}
       ${fmOffen===g.id ? fmVerlaufHtml(g, reihe)+fmRationZeileHtml(g) : ""}
     </div>`;
@@ -6783,7 +6795,8 @@ function fmOhneWerteHtml(){
 // Nicht im Spiegel der Testversion.
 function fmUebernehmen(id, art){
   const g=fmGruppen().find(x=>x.id===id); if(!g || fmNurAnsehen() || !data[g.karte]) return;
-  const vorher=fmZuschlag(g), neu=Math.max(0, Math.round((vorher+(art==="mehr"?1:-1)*fmWert("restSchritt"))*10)/10);
+  const b=fmBewertung(g, fmReihe(g)), vorher=fmZuschlag(g), neu=b.zNeu;
+  if(b.art!==art || typeof neu!=="number" || neu===vorher) return;
   if(!confirm(`${g.name}: Rest-Zuschlag von ${fmZahl(vorher)} % auf ${fmZahl(neu)} % ändern?\nDie Ration bleibt gleich – es wird für entsprechend mehr bzw. weniger Tiere gemischt.`)) return;
   fmZuschlagSetzen(g, neu, art);
 }
@@ -6830,15 +6843,15 @@ const FM_VORSCHLAG_STIL="font-size:13px;background:#fff3cd;border-radius:8px;pad
 // anzeigen=true: auch im Spiegel/„Tablet ansehen“ berechnen (nur zum Zeigen im Chip, Antippen bleibt gesperrt)
 function fmVorschlagRest(g, k, anzeigen){
   if(!g || g.art!=="rest" || g.auswerten===false || (fmNurAnsehen() && !anzeigen) || !data[k]) return null;
-  const b=fmBewertung(g, fmReihe(g)); if(b.art!=="mehr" && b.art!=="weniger") return null;
-  const vorher=fmZuschlag(g), neu=Math.max(0, Math.round((vorher+(b.art==="mehr"?1:-1)*fmWert("restSchritt"))*10)/10);
+  const b=fmBewertung(g, fmReihe(g)); if((b.art!=="mehr" && b.art!=="weniger") || typeof b.zNeu!=="number") return null;
+  const vorher=fmZuschlag(g), neu=b.zNeu, roh=b.zRoh;
   if(neu===vorher) return null;
   const n=fmTierzahlGruppe(g);
   const tiere = n>0 ? Math.round(n*(1+neu/100)*10)/10 : Math.round(num(data[k].anz)*(1+neu/100)/(1+vorher/100)*10)/10;
   // Grundlage ist der neueste Tag mit Rest (Vortag), siehe fmBewertung
   const grund = /^Leergefressen/.test(b.text) ? `Leergefressen (${fmWert("leerTage")} Tage)`
     : b.art==="mehr" ? `${b.wann} nur ${fmZahl(b.quote.toFixed(1))} %${b.std}` : `${b.wann} ${fmZahl(b.quote.toFixed(1))} %${b.std} (zu viel übrig)`;
-  return { art:b.art, vorher, neu, tiere, grund };
+  return { art:b.art, vorher, neu, roh, tiere, grund };
 }
 // Rest-Vorschlag im Chip „Herdenmanager: 37 + 4 % Zuschlag – übernehmen“ (Wunsch Fritz 05.12.: eine Zeile statt Chip + gelbem Kasten,
 // kein Erklärtext – die Begründung steht im Reiter „Fressmenge“). Hervorgehoben mit ▲/▼, antippen = fmVorschlagRestUebernehmen.
@@ -6846,7 +6859,7 @@ function fmVorschlagRest(g, k, anzeigen){
 // Grenz-Zusatz „– erst Ration prüfen“ (Fressmenge/Zuschlag über der Obergrenze) steht rot direkt hinter dem Chip.
 function fmRestChipHtml(g, k, tiere, klasse){
   const nur=fmNurAnsehen(), v=fmVorschlagRest(g, k, true); if(!v) return "";
-  const zusatz=fmGrenzZusatz(g, fmReihe(g), v.neu, v.art);
+  const zusatz=fmGrenzZusatz(g, fmReihe(g), v.roh, v.art);
   const stil="font-size:13px;font-weight:bold;background:#ffd54f;color:#000;border:2px solid #e0a000;border-radius:10px;padding:2px 8px";
   const text=`${v.art==="mehr"?"▲":"▼"} Herdenmanager: ${tiere} + ${fmZahl(v.neu)} % Zuschlag${nur?"":" – übernehmen"}`;
   const knopf = nur ? `<button class="${klasse} fm-rest-chip" disabled title="In der Testversion nur zum Ansehen" style="${stil}">${text}</button>`

@@ -97,27 +97,29 @@ async function main() {
       assert.strictEqual(await l.count(), 1); await l.locator("button").click();
       assert.strictEqual(await page.locator('.fm-auswertung[data-gruppe="g1"] .fm-meldung', { hasText: "Fressmenge hoch" }).count(), 0);
     });
-    await pruefe("(4) Rest-Zuschlag 16 % > 15 %: Meldung; Zusatz „erst Ration prüfen“ in Zielzeile und am Chip, Vorschlag selbst gleich", async () => {
+    await pruefe("(4) Rest-Zuschlag 16 % > 15 %: Meldung, kein weiteres Erhöhen; 14 % + Vorschlag über 15 % → 15 % mit „erst Ration prüfen“ in Zielzeile und am Chip", async () => {
       const r = await page.evaluate(() => {
         const g = fmCfg.gruppen[0]; fmCfg.erledigt = {}; delete fmCfg.werte.tmMaxLg;
         [1, 2, 3, 4, 5, 6].forEach(n => { const d = new Date(); d.setHours(12); d.setDate(d.getDate() - n + 1); fmTag(fmIso(d)).rest = { kuehe: 20 }; }); fmTageMerken();
         const nur = fmNurAnsehen; fmNurAnsehen = () => false;
         const vorher = JSON.stringify(fmVorschlagRest(g, "kuehe")), htmlVorher = fmRestChipHtml(g, "kuehe", 40, "x");
         g.zuschlag = 16; fmSpeichern();
+        const v16 = fmVorschlagRest(g, "kuehe"), text16 = document.querySelector('.fm-auswertung[data-gruppe="g1"] .fm-text').textContent, m = fmMeldungen(g, fmReihe(g)).map(x => x.text);
+        g.zuschlag = 14; fmSpeichern();
         const v = fmVorschlagRest(g, "kuehe"), html = fmRestChipHtml(g, "kuehe", 40, "x");
-        g.zuschlag = 4; const v4 = JSON.stringify(fmVorschlagRest(g, "kuehe")); g.zuschlag = 16;
         fmNurAnsehen = nur; fmBauen();
-        return { vorher, htmlVorher, v, html, v4, text: document.querySelector('.fm-auswertung[data-gruppe="g1"] .fm-text').textContent,
-          m: fmMeldungen(g, fmReihe(g)).map(x => x.text) };
+        const text = document.querySelector('.fm-auswertung[data-gruppe="g1"] .fm-text').textContent; g.zuschlag = 16;
+        return { vorher, htmlVorher, v, html, v16, text16, text, m };
       });
       assert(r.m.includes("⚠ Rest-Zuschlag über 15 % (jetzt 16 %) – erst Ration prüfen"), r.m.join(" | "));
-      assert(r.text.includes("→ Rest-Zuschlag 19 % – erst Ration prüfen"), r.text);
-      assert(r.html.includes("erst Ration prüfen") && !r.htmlVorher.includes("erst Ration prüfen"), r.html);
-      assert.strictEqual(r.v.neu, 19); assert.strictEqual(r.v4, r.vorher, "Vorschlag unverändert");
+      assert.strictEqual(r.v16, null); assert(!r.text16.includes("→ Rest-Zuschlag"), r.text16);
+      assert(r.text.includes("→ Rest-Zuschlag 15 % – erst Ration prüfen"), r.text);
+      assert(r.html.includes("+ 15 % Zuschlag") && r.html.includes("erst Ration prüfen") && !r.htmlVorher.includes("erst Ration prüfen"), r.html);
+      assert.strictEqual(r.v.neu, 15); assert(r.v.roh > 15, JSON.stringify(r.v));
       // Vorschlag „weniger“ (Rest 10 %) bei überschrittener Grenze: kein Zusatz (weniger hilft ja)
       const w = await page.evaluate(() => { fmCfg.werte.tmMaxLg = 2.5; [1, 2, 3, 4, 5, 6].forEach(n => { const d = new Date(); d.setHours(12); d.setDate(d.getDate() - n + 1); fmTag(fmIso(d)).rest = { kuehe: 200 }; }); fmTageMerken(); fmBauen();
         const t = document.querySelector('.fm-auswertung[data-gruppe="g1"] .fm-text').textContent; delete fmCfg.werte.tmMaxLg; return t; });
-      assert(w.includes("Fressmenge −3 %") && !w.includes("erst Ration prüfen"), w);
+      assert(/Fressmenge −\d/.test(w) && w.includes("→ Rest-Zuschlag") && !w.includes("erst Ration prüfen"), w);
       await page.evaluate(() => { fmCfg.gruppen[0].zuschlag = 4; [1, 2, 3, 4, 5, 6].forEach(n => { const d = new Date(); d.setHours(12); d.setDate(d.getDate() - n + 1); fmTag(fmIso(d)).rest = { kuehe: 80 }; }); fmTageMerken(); fmSpeichern(); });
     });
     await pruefe("Neue Werte unter Erweitert (Gruppen) und als w_* im Abgleich aufs zweite Gerät", async () => {

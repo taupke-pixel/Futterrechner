@@ -35,6 +35,9 @@ Die normale App (https://taupke-pixel.github.io/Futterrechner/) ist **unverände
 - Karte „Kühe + Gruppe 2“: die kleinen grünen Hinweistexte („Waage zeigte …“, „… gespeichert um …“, „gleich lange …“) sind weg (04.12.), die Rechnung bleibt.
   Leisten und Abladen-Zeilen zeigen die wirklich geladene Menge: gespeichert → Menge aus der History, sonst eingetragene Waage, sonst geplant
   (nur Anzeige; an Regen-Tagen mit übernommenem Zuschlag bleibt die Rechner-Menge). Einzelkarten: „Gesamt“ nach dem Speichern = gespeicherte Menge.
+- Rest-Vorschlag rechnet seit 05.12. „immer 4 % über“: neuer Zuschlag = jetziger + (Mitte Zielbereich 3–5 % = 4 − Rest vom Vortag), 1 Nachkommastelle,
+  nicht unter 0 %, nicht über „Rest-Zuschlag höchstens“ (dann „erst Ration prüfen“). Beispiele: 4 % / Rest 2 % → 6 %; 1 % / 2,1 % → 2,9 %. Im Zielbereich kein Vorschlag.
+  Der feste Schritt „Vorlage erhöhen/senken um“ ist aus „Erweitert“ entfernt (alter gespeicherter Wert wird ignoriert).
 - Rest-Vorschlag im Rechner nicht mehr doppelt (05.12.): statt Chip + gelbem Kasten nur EIN hervorgehobener Chip
   „▲ Herdenmanager: 37 + 4 % Zuschlag – übernehmen“ (neuer Zuschlag, ▲ mehr / ▼ weniger); antippen = Zuschlag + Tierzahl wie früher.
   Ohne Vorschlag Chip wie bisher mit dem aktuellen Zuschlag. „% Rest“ heißt jetzt „% Zuschlag“ (auch Restmischung „+ 9 % Zuschlag“).
@@ -53,7 +56,7 @@ Die normale App (https://taupke-pixel.github.io/Futterrechner/) ist **unverände
 | 9/10 (Teil) | Rechner: Tierzahl aus dem Herdenmanager an der Karte (antippen = übernehmen, Plakette „+2 seit letzter Mischung“), grüne Zeilen „▼ Stall abladen bis … kg“ |
 | 11 (Teil) | Reste aus den bestehenden Feldern der Restmischung werden mit Tag gemerkt (solange die Testversion offen ist) |
 | 12 (Teil) | Wetter von Open-Meteo (Höchsttemperatur, Luftfeuchte, Regen; 92 Tage + Vorhersage), Hitzetag nach THI |
-| 13 | Restquote, Ampel/Empfehlung ±3 % (seit 04.12. nach dem Vortag statt gleitendem Mittel), Leergefressen, Ausreißer, Regen/Hitze zählen in der Lernphase nicht, Hitze angesagt → nicht erhöhen |
+| 13 | Restquote, Ampel/Empfehlung (seit 05.12. Zuschlag + (4 − Rest Vortag), vorher ±3 %) (seit 04.12. nach dem Vortag statt gleitendem Mittel), Leergefressen, Ausreißer, Regen/Hitze zählen in der Lernphase nicht, Hitze angesagt → nicht erhöhen |
 | 16 | Reiter „Fressmenge“: je Kuhgruppe Zeile mit Haken/Empfehlung; antippen → Verlauf (Diagramm Reste/Temperatur/Regen, Gefressen je Tier, Liste, 7/30/90 Tage) |
 | 15 (Teil) | Fragen (einmal, Fenster von unten): „Heute etwas anders?“ bei Ausreißer; „Normale Bullenration heute – Kühe leergefressen?“; nach 2 Tagen „Keine Reste eingetragen – leergefressen oder vergessen?“. Frühwarnung bei Fressmengen-Einbruch (mit „erledigt“). Reiter färbt sich bei offener Frage/Meldung |
 | 4/5 | Berater-PDF (GS agri) einlesen: zwei Leseverfahren, Gegenprobe Summen/Kennziffern, „Mischung …“-Zeile gegen Grundration geprüft, komplette Ration für Stall 2 (Rest + Zugabe), Vorschau mit änderbaren Namen/Art, Komponenten mit TS/Nährstoffen/Preis; Test mit Fritz’ echtem PDF (privat, nicht im Repo) |

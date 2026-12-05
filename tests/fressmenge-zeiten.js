@@ -129,7 +129,7 @@ async function main() {
         showTab("calc"); buildCalc();
         const zeile = document.querySelector("#calc .fm-hm-zeile").textContent;
         const ration = data.kuehe.items.map(i => i.kg);
-        fmUebernehmen(fmGruppeZuKarte("kuehe").id, "mehr");
+        fmZuschlagSetzen(fmGruppeZuKarte("kuehe"), 7, "mehr");   // wie „Übernehmen“ (ohne Rest-Daten gibt es hier keinen Vorschlag)
         return { zeile, ration, nachher: data.kuehe.items.map(i => i.kg), zuschlag: fmGruppeZuKarte("kuehe").zuschlag, ziel: fmTierzahlMitZuschlag(fmGruppeZuKarte("kuehe"), 50) };
       });
       assert(r.zeile.includes("Herdenmanager: 50 Tiere + 4 % Zuschlag") && r.zeile.includes("übernehmen"), r.zeile);
@@ -242,20 +242,20 @@ async function main() {
         const box = document.querySelector('.fm-auswertung[data-gruppe="' + g.id + '"]');
         return { vor: vor.art, nach: nach.art, text: nach.text, knopf: !!box.querySelector("button.save-btn"), zuschlag: g.zuschlag };
       });
-      assert.strictEqual(r.vor, "mehr"); assert.strictEqual(r.nach, "warten"); assert.strictEqual(r.zuschlag, 7);
-      assert(r.text.startsWith("Rest-Zuschlag jetzt 7 % · sammelt neue Werte"), r.text);
+      assert.strictEqual(r.vor, "mehr"); assert.strictEqual(r.nach, "warten"); assert.strictEqual(r.zuschlag, 8);   // leergefressen: 4 + (4 − 0)
+      assert(r.text.startsWith("Rest-Zuschlag jetzt 8 % · sammelt neue Werte"), r.text);
       assert(!r.knopf, "Übernehmen-Knopf noch da");
     });
 
-    await pruefe("Rechner: Chip „▲ Herdenmanager: 50 Tiere + 7 % Zuschlag – übernehmen“ (kein gelber Kasten), ein Tippen übernimmt Zuschlag und Tierzahl, danach normaler Chip", async () => {
+    await pruefe("Rechner: Chip „▲ Herdenmanager: 50 Tiere + 8 % Zuschlag – übernehmen“ (kein gelber Kasten), ein Tippen übernimmt Zuschlag und Tierzahl, danach normaler Chip", async () => {
       await page.evaluate(() => { const g = fmGruppeZuKarte("kuehe"); delete g.zuschlagSeit; g.zuschlag = 4; data.kuehe.anz = 52; showTab("calc"); buildCalc(); });
       assert.strictEqual(await page.locator("#calc .fm-vorschlag").count(), 0, "gelber Kasten noch da");
       const chip = page.locator("#calc .fm-rest-chip").first();
       const kt = await chip.textContent();
-      assert.strictEqual(kt, "▲ Herdenmanager: 50 Tiere + 7 % Zuschlag – übernehmen");
+      assert.strictEqual(kt, "▲ Herdenmanager: 50 Tiere + 8 % Zuschlag – übernehmen");   // leergefressen: 4 + (4 − 0)
       await chip.click();
       const r = await page.evaluate(() => ({ z: fmGruppeZuKarte("kuehe").zuschlag, anz: data.kuehe.anz, n: document.querySelectorAll("#calc .fm-rest-chip").length }));
-      assert.deepStrictEqual(r, { z: 7, anz: 53.5, n: 0 });
+      assert.deepStrictEqual(r, { z: 8, anz: 54, n: 0 });
     });
 
     await pruefe("Rest-Zuschlag von Hand in der Futtergruppe; einmalige Bereinigung: falsche Reste „0“ weg, Zuschlag zurück auf den Wert vor dem ersten „Übernehmen“", async () => {
