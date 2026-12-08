@@ -60,6 +60,19 @@ Die normale App (https://taupke-pixel.github.io/Futterrechner/) ist **unverände
   ist jetzt genau das, was „Gesamt“ danach zeigt (Zielgewicht = Eingabe − was aus dem Rest obendrauf kommt). Feld „Tiere“ passt zur Menge:
   mit Zielgewicht Ziel ÷ Ration je Tier (eine Nachkommastelle), die Herdenmanager-Zahl steht dann klein daneben („(Herdenmanager: 46)“);
   ohne Zielgewicht weiter die Herdenmanager-Zahl. Tiere eingeben → Zielgewicht = Tiere × Ration (Test `tests/fressmenge-restkilo.js`).
+- Standard-Fressmengen (08.12., Freigabe Fritz, Richtwerte nach LfL/DLG): Bulle 12–18 Mon. 9,0 (vorher 7,0), ab 18 Mon. 10,0 (7,5), Jungrind
+  12–18 Mon. 8,0 (7,0), 18–24 Mon. 9,5 (9,0), Kalb 120–179 Tage 3,5 (4,0); kleine Kälber weniger: 30–59 Tage 0,4 (0,6), 60–89 Tage 0,8 (1,3),
+  neue Klasse 90–119 Tage 2,0. Die Gesamtmenge je Gruppe springt nicht: der Lernfaktor wird einmal umgerechnet (Merker `std` am Lernfaktor,
+  geht mit an die anderen Geräte; eigene Werte aus „Erweitert“ bleiben und zählen mit; Spiegel speichert nichts). Nur die Verteilung auf die Ställe ändert sich.
+- Menge je Stall von Hand (08.12.): Fressmenge → ⚙ Einrichtung → Futtergruppe (ohne Reste) aufklappen → je Stall/Bucht Feld „kg am Tag“
+  (leer = Schätzung der App, steht grau im Feld). Gemerkt je Tier (`fmCfg.stallHand`, betriebsweit abgeglichen): geht mit der Tierzahl mit,
+  „mehr/weniger“ wirkt prozentual auch darauf; die anderen Ställe behalten ihre Schätzung, die Gruppensumme ändert sich entsprechend.
+  Lädt die Karte mehr/weniger als die Schätzung, bekommen diese Ställe trotzdem genau ihre Menge. Spiegel: Feld gesperrt.
+  Bild `node tests/bild-einst-stall-kg.js` (Test `tests/fressmenge-richtwerte.js`).
+- Leerer Name in den gemerkten Umbenennungen (`data.kuehe2.zusNamen`, entstand, wenn das Namensfeld beim Tippen kurz leer war) wird nicht
+  mehr gemerkt und beim Laden/Speichern entfernt – sonst lehnt Firestore in der normalen App das Speichern der Rationen ab.
+- Auswertung der Restmischung („gefüttert“, je Tier, Diagramm): zählt neu geladen + mitverfütterte Kuh-Reste (seit 02.12.); gespeichert
+  (History, Lager) bleibt nur das Zugeladene.
 - Alle prüfenden Tests auf einmal: `cd tests; npm run alle` (`tests/alle.js`).
 
 ## Fertig (in der Testversion)
