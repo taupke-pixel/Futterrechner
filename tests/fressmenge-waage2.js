@@ -96,18 +96,18 @@ async function main() {
       assert.strictEqual(await restKarte(A).locator(".fm-hm-zeile").count(), 0, "ohne Empfehlung keine Zeile");
     });
 
-    await pruefe("Restmischung: Gesamt nur mit kilo änderbar (600 kg → Ziel 600, 27 Tiere), Speichern legt den Eintrag an", async () => {
+    await pruefe("Restmischung: Gesamt nur mit kilo änderbar (600 kg → Ziel 600, 26,6 Tiere), Speichern legt den Eintrag an", async () => {
       await A.click("#total-restbullen");
       assert.strictEqual(await A.locator("#edit-total-restbullen").count(), 0, "ohne kilo änderbar");
       await restKarte(A).locator(".total .kilo-btn").click();
       await A.click("#total-restbullen");
       await A.fill("#edit-total-restbullen", "600"); await A.press("#edit-total-restbullen", "Enter");
       await A.waitForFunction(() => data.restbullen.ziel === 600);
-      assert.strictEqual(await A.evaluate(() => data.restbullen.anz), 27);
+      assert.strictEqual(await A.evaluate(() => data.restbullen.anz), 26.6);   // seit 08.12. eine Nachkommastelle (600 ÷ 22,55)
       assert.strictEqual(await A.locator("#total-restbullen").getAttribute("data-val"), "600.0");
       await restKarte(A).locator(".total button", { hasText: "Speichern" }).click();
       const e = await A.evaluate(() => { const x = historyData.find(e => e.kategorie === "restbullen" && e.datum === getToday()); return x && { tiere: x.tiere, reste: x.reste }; });
-      assert(e && e.tiere === 27 && e.reste && e.reste.kuehe === 180 && e.reste.kuehe2 === 95, JSON.stringify(e));
+      assert(e && e.tiere === 26.6 && e.reste && e.reste.kuehe === 180 && e.reste.kuehe2 === 95, JSON.stringify(e));
       assert((await restKarte(A).locator(".total").innerText()).includes("Gespeichert"));
       // nach dem Speichern zeigt „Gesamt“ die gespeicherte Menge (+ Kuh-Reste), auch wenn danach das Ziel geändert wird
       const r2 = await A.evaluate(() => { const x = historyData.find(e => e.kategorie === "restbullen" && e.datum === getToday()); const ziel = data.restbullen.ziel;

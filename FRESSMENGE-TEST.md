@@ -55,6 +55,11 @@ Die normale App (https://taupke-pixel.github.io/Futterrechner/) ist **unverände
   in index.html ebenfalls auf 2026-12-05 (gilt nur für neue Zugangsanfragen; bestehende Geräte müssen nicht neu zustimmen).
   Offen: Platzhalter „[bitte prüfen]“ (Open-Meteo Anbieter/Server, Rechenzentrum Herdenmanager-Projekt, Löschung Testkopie), rechtliche Prüfung.
   Live gilt weiter Datenschutz-2026-10-06 (main, CLAUDE.md).
+- Karte „Restmischung“ (08.12., Fehler Fritz): „Gesamt“ mit kilo nur antippen und wieder verlassen ändert nichts mehr (vorher stieg die Menge
+  jedes Mal um das Wasser aus dem Rest der Kühe, weil die angezeigte Waagen-Menge als neues Zielgewicht genommen wurde). Die eingegebene Zahl
+  ist jetzt genau das, was „Gesamt“ danach zeigt (Zielgewicht = Eingabe − was aus dem Rest obendrauf kommt). Feld „Tiere“ passt zur Menge:
+  mit Zielgewicht Ziel ÷ Ration je Tier (eine Nachkommastelle), die Herdenmanager-Zahl steht dann klein daneben („(Herdenmanager: 46)“);
+  ohne Zielgewicht weiter die Herdenmanager-Zahl. Tiere eingeben → Zielgewicht = Tiere × Ration (Test `tests/fressmenge-restkilo.js`).
 - Alle prüfenden Tests auf einmal: `cd tests; npm run alle` (`tests/alle.js`).
 
 ## Fertig (in der Testversion)

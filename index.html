@@ -8548,12 +8548,13 @@ function fmRestKompakt(){
     // Nur wer die Zahl wirklich ändert, ändert wie bisher Tierzahl und Zielgewicht (Antippen allein ändert nichts).
     if(i===felder.length-1){
       z.firstChild.textContent="Tiere";
-      const hm=restHmTiere();
-      if(hm>0){
-        f.setAttribute("value", String(hm)); f.value=String(hm);
-        const alt=f.getAttribute("onblur")||"";
-        f.setAttribute("onblur", "if(this.value!==this.defaultValue){"+alt+"}");
-      }
+      // Seit 08.12. (Fritz): mit Zielgewicht steht hier die Tierzahl, die zur Menge passt (Ziel ÷ Ration je Tier, eine Nachkommastelle),
+      // ohne Zielgewicht weiter die Zahl aus dem Herdenmanager. Feld nur antippen und verlassen ändert nie etwas.
+      const zeigt=restTiereAnzeige();
+      if(zeigt>0){ f.setAttribute("value", String(zeigt)); f.value=String(zeigt); }
+      f.step="any";
+      const alt=f.getAttribute("onblur")||"";
+      f.setAttribute("onblur", "if(this.value!==this.defaultValue){"+alt+"}");
     }
     neu.appendChild(z);
     if(i===quellen.length-1 && waage){
@@ -9315,7 +9316,7 @@ function designRestKarte(){
 // und „übernehmen“ (dieselbe Zeile wie bei den anderen Karten), darunter die Reste, unten „Gesamt: … kg“ mit kilo und Speichern.
 // Das Zielgewicht ist jetzt das Gesamt: kilo antippen, dann Gesamt antippen und eingeben (rechnet wie das frühere Feld „Ziel“).
 function restKarteWieAndere(body, komp){
-  const text=z=>((z.querySelector(":scope > span")||{}).textContent||"").trim();
+  const text=z=>(((z.querySelector(":scope > span")||{}).firstChild||{}).textContent||"").trim();
   const zeilen=[...komp.children], tiere=zeilen.find(z=>text(z)==="Tiere"), ziel=zeilen.find(z=>/^Ziel/.test(text(z)));
   // Zeile „Aus den Ställen (… Tiere): … kg [übernehmen]“ weg (Fritz 04.12.): das Feld „Tiere“ zeigt schon die Zahl aus dem
   // Herdenmanager und ohne Zielgewicht rechnet die Karte damit. Nur wenn mehr/weniger empfohlen wird, eine Zeile wie bei den Kühen:
@@ -9333,6 +9334,9 @@ function restKarteWieAndere(body, komp){
     }
   }
   if(ziel) ziel.remove();
+  // Zeigt das Feld „Tiere“ die Zahl passend zum Zielgewicht, steht die Zahl aus dem Herdenmanager klein daneben (nur wenn sie abweicht)
+  const hm=restHmTiere(), sp=tiere && tiere.querySelector(":scope > span");
+  if(sp && !sp.querySelector(".rest-hm-hinweis") && hm>0 && Math.abs(hm-restTiereAnzeige())>=0.05) sp.insertAdjacentHTML("beforeend", ` <small class="rest-hm-hinweis" style="color:#777;font-size:12px">(Herdenmanager: ${fmZahl(hm)})</small>`);
   const total=body.querySelector(".total");
   if(!total || total.querySelector("#total-restbullen")) return;
   const kg=fmRestAbladenGesamt()||0;
@@ -9345,15 +9349,45 @@ function restGesamtBearbeiten(){
   s.innerHTML=`<input class="inline-total-input" id="edit-total-restbullen" type="number" value="${parseFloat(s.dataset.val)||0}" step="0.1"> kg`;
   const input=document.getElementById("edit-total-restbullen");
   input.focus();
-  input.onblur=()=>restGesamtSetzen(input.value);
+  const gezeigt=input.value;
+  input.onblur=()=>restGesamtSetzen(input.value, gezeigt);
   input.onkeydown=e=>{ if(e.key==="Enter") input.blur(); };
 }
-// wie früher das Feld „Ziel (kg)“: Zielgewicht setzen, Tierzahl = Ziel ÷ Ration je Tier (gerundet); leer = nichts ändern
-function restGesamtSetzen(wert){
-  if(String(wert).trim()==="" || num(wert)<0){ buildCalc(); return; }
-  data.restbullen.ziel=num(wert);
-  let proBulle=0; restRation().forEach(i=>{ if(i.kg>0) proBulle+=i.kg; });
-  data.restbullen.anz = proBulle>0 ? Math.round(data.restbullen.ziel/proBulle) : 0;
+// Was „Gesamt“ zeigt (= was die Waage am Ende zeigt), gerechnet wie die Tabelle der Karte (buildRestBullen) – ohne zu zeichnen.
+// Das ist mehr als das Zielgewicht, wenn im Rest der Kühe etwas steckt, das die Ration der Restmischung nicht hat (z. B. Wasser).
+function restGesamtRechnen(){
+  const r=data.restbullen, bull=restRation(), auff=restAuffuellen(), n=restRechenTiere(), ziel=num(r.ziel)||0;
+  const rest=(num(r.rest)||0)+(restQuellen().length>1 ? (num(r.rest2)||0) : 0);
+  let lauf=rest;
+  restMischungZeilen().forEach(({it, ist})=>{
+    if(it.type && !bull.some(b=>b.type===it.type && b.kg>0)) return;
+    const b=bull.find(b=>(it.type && b.type) ? it.type===b.type : b.name===it.name);
+    const soll = b ? (auff && auff.has(b) ? auff.get(b) : b.kg*n) : 0;
+    lauf+=Math.max(0, soll-ist);
+  });
+  if((rest>0 || !(ziel>0)) && lauf>0) return lauf+fmRestNassWasser();
+  return ziel+ziel*(fmRestWaageFaktor()-1);
+}
+// Tierzahl im Feld „Tiere“: mit Zielgewicht die Zahl, die zur Menge passt (Ziel ÷ Ration je Tier), sonst Herdenmanager bzw. Eingabe
+function restTiereAnzeige(){
+  const ziel=num(data.restbullen.ziel)||0, pro=restRationSumme();
+  return ziel>0 && pro>0 ? Math.round(ziel/pro*10)/10 : restTiere();
+}
+// „Gesamt“ eingeben (Fehler Fritz 08.12.): die eingegebene Zahl ist das, was „Gesamt“ danach wieder zeigt. Das Zielgewicht wird
+// deshalb so gesetzt, dass die Karte genau diese Menge ergibt (Eingabe − was aus dem Rest obendrauf kommt, z. B. Wasser) – früher
+// wurde die angezeigte Menge selbst als Ziel genommen, so dass jedes Antippen und Verlassen des Feldes die Menge erhöhte.
+// Feld unverändert verlassen, leer oder negativ = nichts ändern. Tierzahl = Ziel ÷ Ration je Tier (eine Nachkommastelle).
+function restGesamtSetzen(wert, gezeigt){
+  if(String(wert).trim()==="" || num(wert)<0 || (gezeigt!==undefined && num(wert).toFixed(1)===(parseFloat(gezeigt)||0).toFixed(1))){ buildCalc(); return; }
+  const r=data.restbullen, wunsch=num(wert), pro=restRationSumme();
+  const setzen=z=>{ r.ziel=Math.round(z*100)/100; r.anz = pro>0 ? Math.round(r.ziel/pro*10)/10 : 0; };
+  const drauf = num(r.ziel)>0 ? restGesamtRechnen()-num(r.ziel) : 0;
+  setzen(drauf>0 && wunsch-drauf>0 ? wunsch-drauf : wunsch);
+  for(let i=0; i<8 && r.ziel>0; i++){
+    const d=wunsch-restGesamtRechnen(), neu=r.ziel+d;
+    if(Math.abs(d)<0.005 || !(neu>0)) break;
+    setzen(neu);
+  }
   save(); buildCalc();
 }
 const _buildCalcVorDesign=buildCalc;
