@@ -52,7 +52,7 @@ match /betriebe/{betriebId}/daten/fressmenge {
 
 ## Datenschutz – offen
 - ~~3.7 sagt „Reste, Tierzahlen, Wetter nur auf dem Gerät“~~ – behoben 09.12.: 3.7/3.9 nennen jetzt Regen-/Hitze-Anpassung, nasse Reste
-  und Regen-Lernen als abgeglichen. Fassung blieb Datenschutz-2026-12-05 (noch nicht live) – **Frage an Fritz:** neue Fassung vergeben?
+  und Regen-Lernen als abgeglichen. Fassung blieb Datenschutz-2026-12-09 (noch nicht live) – **Frage an Fritz:** neue Fassung vergeben?
 - Platzhalter „[bitte prüfen]“ (Rechenzentrum Herdenmanager, Open-Meteo) ausfüllen.
 - Löschung der Testkopie nach Testphase von Hand nötig.
 - **Frage:** Open-Meteo kostenlos nur für nicht-gewerbliche Nutzung → klären, Bezahlplan oder anderer Dienst (z. B. DWD/Bright Sky).
