@@ -177,13 +177,13 @@ async function main() {
       assert.strictEqual(await page.evaluate(() => [...document.querySelectorAll(".fm-lieferungen .history-item")].filter(e => e.offsetParent).length), 2);
     });
 
-    await pruefe("Einstellungen: Restmischung als ein Kasten (Name, „Reste kommen von“, „Gemischt für“)", async () => {
+    await pruefe("Einstellungen: Restmischung als ein Kasten (Name, „Reste kommen von“, ohne „Gemischt für“ – Fritz 09.12.)", async () => {
       await page.evaluate(() => { showTab("settings"); buildSettings(); });
       const r = await page.evaluate(() => ({ h: document.getElementById("edit-restbullen").style.display, kopf: document.querySelector("#restquellen-wahl .history-header").textContent.trim(), text: document.getElementById("restquellen-wahl").textContent, name: !!document.querySelector(".fm-rest-name") }));
       assert.strictEqual(r.h, "none");
       // seit 491eae8 (02.12.): mit Fressmenge heißt der alte Standardname „Restmischung Bullen“ einmalig „Restmischung“
       assert(r.kopf.includes("Restmischung") && !r.kopf.includes("Bullen"), r.kopf);
-      assert(r.name && r.text.includes("Reste kommen von") && r.text.includes("Gemischt für"), r.text);
+      assert(r.name && r.text.includes("Reste kommen von") && !r.text.includes("Gemischt für") && !r.text.includes("Restmischung ist für"), r.text);
     });
 
     await pruefe("Ohne Reste: Reihe fürs Diagramm (kg je Tier auf 24 Std. umgerechnet), Haken „auswerten“ abschaltbar", async () => {

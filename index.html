@@ -6977,9 +6977,13 @@ function fmRechnerErgaenzen(){
       else {
         const ist = k==="restbullen" ? num(data.restbullen.ziel) : parseFloat((document.getElementById("total-"+k)||{dataset:{}}).dataset.val);
         const f=fmVorschlagOhne(g, true), pr=f ? Math.round(Math.abs(f.verh-1)*100) : 0;
-        const hm = Math.abs(m.kg-(ist||0))>=1 ? `Herdenmanager: ${fmTiere(n)}` : "";
+        // Menge aus den Ställen passt nicht zur Karte? Andere Karten: verglichen wird die Tierzahl, die „übernehmen“ setzen würde
+        // (eine Nachkommastelle) – sonst bliebe der Knopf nach dem Drücken wegen der Rundung stehen (Fritz 09.12.)
+        const pro = k==="restbullen" ? 0 : data[k].items.reduce((s,i)=>s+(i.kg>0?i.kg:0),0);
+        const anders = k!=="restbullen" && pro>0 ? Math.round(m.kg/pro*10)/10!==(num(data[k].anz)||0) : Math.abs(m.kg-(ist||0))>=1;
+        const hm = anders ? `Herdenmanager: ${fmTiere(n)}` : "";
         if(pr>0) zeile.innerHTML=fmChipKnopf("fm-hm-chip", true, `${f.verh>1?"▲":"▼"} ${hm ? hm+", " : ""}${fmAenderungText(f.verh>1?pr:-pr)}`, `fmVorschlagOhneUebernehmen('${g.id}','${k}')`);
-        else if(hm) zeile.innerHTML=fmChipKnopf("fm-hm-chip", false, hm, `fmMengeUebernehmen('${k}',${m.kg.toFixed(1)})`);
+        else if(hm) zeile.innerHTML=fmChipKnopf("fm-hm-chip", false, `${hm} · ${fmZahl(Math.round(m.kg))} kg`, `fmMengeUebernehmen('${k}',${m.kg.toFixed(1)})`);
       }
       const feld=body.querySelector("input");
       if(zeile.innerHTML){ if(feld) feld.insertAdjacentElement("afterend", zeile); else body.prepend(zeile); }
@@ -8593,7 +8597,13 @@ function fmRestEinstellungOrdnen(){
   const erster=[...inhalt.childNodes].find(n=>n.nodeType===3 && n.textContent.includes("Mischung(en) für die Restmischung"));
   if(erster) erster.textContent="Reste kommen von (eine oder zwei):";
   const ziel=[...inhalt.childNodes].find(n=>n.nodeType===3 && n.textContent.includes("Restmischung ist für:"));
-  if(ziel) ziel.textContent="Gemischt für: ";
+  // „Gemischt für“ weg (Fritz 09.12.): die Restmischung hat seit 02.12. eine eigene Ration und Karte; die Einstellung
+  // (globalCfg.restZiel) bleibt unverändert gespeichert, nur die Auswahl wird nicht mehr gezeigt
+  if(ziel){
+    const wahl=inhalt.querySelector("#restziel-wahl");
+    let n=ziel.previousSibling; while(n && (n.nodeName==="BR" || (n.nodeType===3 && !n.textContent.trim()))){ const v=n.previousSibling; n.remove(); n=v; }
+    ziel.remove(); if(wahl) wahl.remove();
+  }
   inhalt.insertAdjacentHTML("afterbegin", `<div style="margin-bottom:8px">Name <input class="fm-rest-name" value="${fmEsc(globalCfg.restbullenName)}" style="width:60%" onchange="globalCfg.restbullenName=this.value.trim()||globalCfg.restbullenName;saveGlobal();buildSettings();buildCalc();"></div>`);
 }
 const _buildSettingsVorRest=buildSettings;
@@ -9406,8 +9416,11 @@ function restKarteWieAndere(body, komp){
   // Zeile „Aus den Ställen (… Tiere): … kg [übernehmen]“ weg (Fritz 04.12.): das Feld „Tiere“ zeigt schon die Zahl aus dem
   // Herdenmanager und ohne Zielgewicht rechnet die Karte damit. Nur wenn mehr/weniger empfohlen wird, eine Zeile wie bei den Kühen:
   // „Herdenmanager: 30 + 9 % [übernehmen]“ (Empfehlung der Gruppe ohne Reste aus den Futterzeiten, fmVorschlagOhne).
+  // Ausnahme (Fritz 09.12.): Menge aus den Ställen passt nicht zum Ziel → derselbe Knopf wie bei den Trockenstehern
+  // („Herdenmanager: 46 Tiere · 849 kg – übernehmen“, aus fmRechnerErgaenzen) bleibt, wenn es keinen ▲/▼-Vorschlag gibt
   const alt=komp.querySelector(":scope > .fm-hm-zeile"); if(alt) alt.remove();
   if(tiere) komp.insertBefore(tiere, komp.firstChild);
+  const hmKnopf = alt && alt.querySelector(".fm-hm-chip") && !/[▲▼]/.test(alt.textContent) ? alt : null;
   const g=fmGruppeFuerKarte("restbullen"), f=g && fmCfg.tierzahlHM!==false && fmStall ? fmVorschlagOhne(g, true) : null;
   if(f && tiere){
     const pr=Math.round(Math.abs(f.verh-1)*100);
@@ -9418,6 +9431,7 @@ function restKarteWieAndere(body, komp){
       tiere.insertAdjacentElement("afterend", z);
     }
   }
+  if(hmKnopf && tiere && !komp.querySelector(".rest-empfehlung")) tiere.insertAdjacentElement("afterend", hmKnopf);
   if(ziel) ziel.remove();
   // Zeigt das Feld „Tiere“ die Zahl passend zum Zielgewicht, steht die Zahl aus dem Herdenmanager klein daneben (nur wenn sie abweicht)
   const hm=restHmTiere(), sp=tiere && tiere.querySelector(":scope > span");

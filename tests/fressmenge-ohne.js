@@ -69,12 +69,15 @@ async function main() {
     await pruefe("Rechner: Restmischung ohne Zeile „Aus den Ställen“ (seit 04.12.); Menge 300 kg → Zielgewicht; Abladen nach Bedarf (53 : 69)", async () => {
       await page.evaluate(() => { data.restbullen.collapsed = false; data.restbullen.ziel = 0; showTab("calc"); buildCalc(); });
       // Wunsch Fritz 04.12.: keine Zeile „Aus den Ställen … kg“ mehr, nur bei einer Empfehlung „Herdenmanager: … ± x % [übernehmen]“
-      assert.strictEqual(await bullenKarte().locator(".fm-hm-zeile").count(), 0, "Zeile noch da");
+      // seit 09.12. (Fritz): passt die Menge aus den Ställen nicht zur Karte, derselbe Knopf wie bei den Trockenstehern (mit kg)
+      const hmText = await bullenKarte().locator(".fm-hm-zeile").innerText();
+      assert(/^Herdenmanager: .* · 300 kg( – übernehmen)?$/.test(hmText.trim()), hmText);
       nah(await page.evaluate(() => fmGruppeMenge(fmCfg.gruppen[0]).kg), 300, 1e-6, "Menge aus den Ställen");
       // Testversion (Spiegel): „übernehmen“ ist ausgeblendet (Freigabe Fritz 04.12.) – die Funktion dahinter direkt aufrufen
       assert.strictEqual(await bullenKarte().locator(".fm-hm-zeile button", { hasText: "übernehmen" }).count(), 0, "„übernehmen“ im Spiegel sichtbar");
       await page.evaluate(() => fmMengeUebernehmen("restbullen", +fmGruppeMenge(fmCfg.gruppen[0]).kg.toFixed(1)));
       assert.strictEqual(await page.evaluate(() => data.restbullen.ziel), 300);
+      assert.strictEqual(await bullenKarte().locator(".fm-hm-zeile").count(), 0, "Knopf nach übernehmen noch da");
       const ab = await bullenKarte().locator(".fm-abladen").innerText();
       // Scheune 300 × 53/122 = 130,3 kg → danach bleiben 169,7 kg (Diele)
       assert(ab.includes("▼ Scheune abladen bis 170 kg (130 kg · 43 %)") && ab.includes("170 kg · 57 %") && ab.includes("→ Rest: Diele 170 kg"), ab);
