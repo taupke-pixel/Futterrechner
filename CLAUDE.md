@@ -11,7 +11,7 @@ Eigentümer: Fritz (Milchviehhalter, kein Programmierer). Sprache im Umgang mit 
   qrcode-generator 1.4.4 (cdnjs, QR wird im Gerät erzeugt). Weitere Seiten: `agb.html`, `datenschutz.html`, `download.html`.
 - **LIVE seit 06.10.2026** (von Fritz freigegeben): `main` = 9310ae2 (Livegang 782e30d aus `fix/fehler-behebung`, seitdem Folgestände), neue
   `firestore.rules` im echten Projekt `futterrechner` aktiv, anonyme Anmeldung dort an. Fritz' Betrieb „Taupke-Westerhaus“
-  (afDp00bdLNdynQ) ist `system/betreiber`. Ab jetzt gelten Regel 4/5 wieder streng: Änderungen erst auf Branch + Testprojekt,
+  (ID in tests/privat/notizen.txt) ist `system/betreiber`. Ab jetzt gelten Regel 4/5 wieder streng: Änderungen erst auf Branch + Testprojekt,
   `main`/echte Rules/echte Daten nur mit ausdrücklicher Freigabe. Alte Fassung zum Vergleich: Commit d250375.
 - Echtes Firebase-Projekt: `futterrechner` (**nicht anfassen ohne Freigabe**, siehe unten).
 - Testprojekt: `futterrechner-test-stall` (Default in `.firebaserc`), Test-Webseite https://futterrechner-test-stall.web.app
