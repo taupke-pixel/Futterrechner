@@ -74,6 +74,9 @@ Die normale App (https://taupke-pixel.github.io/Futterrechner/) ist **unverände
 - Auswertung der Restmischung („gefüttert“, je Tier, Diagramm): zählt neu geladen + mitverfütterte Kuh-Reste (seit 02.12.); gespeichert
   (History, Lager) bleibt nur das Zugeladene.
 - Alle prüfenden Tests auf einmal: `cd tests; npm run alle` (`tests/alle.js`).
+- Sicherheitscheck S1–S12 behoben (09.12., Liste und Status in `SICHERHEITSCHECK.md`, Test `tests/fressmenge-sicherheit.js`): pdf.js mit
+  `isEvalSupported:false`, Prüfsummen für pdf.js/Chart.js, Maskierung (`fmEsc`/`fmJs`), Prüfung von Herdenmanager-Daten und geteilten
+  Einstellungen (falsche Art → bleibt der Gerätestand), Zahlen-/Zeitprüfung, Rückfrage beim Backup. Rechnungen unverändert.
 
 ## Fertig (in der Testversion)
 | Punkt | Was |

@@ -5328,7 +5328,7 @@ function zusammenDoppelteWeg(){
 function zusammenEinstellungen(){
   if(!kuehe2Zusammen()) return;
   const modus=document.getElementById("kuehe2-modus"); if(!modus) return;
-  modus.insertAdjacentHTML("beforeend", `<div class="zusammen-hinweis" style="font-size:13px;color:#666;margin-top:4px">Hier die <b>komplette Ration je Kuh</b> für „${globalCfg.kuehe2Name}“ eintragen – auch die Futter der Grundmischung, gern in anderer Menge. Der Rechner ermittelt, wie viel Grundmischung von „${globalCfg.kueheName}“ passt und was dazugemischt wird.</div>`);
+  modus.insertAdjacentHTML("beforeend", `<div class="zusammen-hinweis" style="font-size:13px;color:#666;margin-top:4px">Hier die <b>komplette Ration je Kuh</b> für „${fmEsc(globalCfg.kuehe2Name)}“ eintragen – auch die Futter der Grundmischung, gern in anderer Menge. Der Rechner ermittelt, wie viel Grundmischung von „${fmEsc(globalCfg.kueheName)}“ passt und was dazugemischt wird.</div>`);
 }
 // nr = 1: nur Stall 1 (Kühe), friert den Plan ein · nr = 2: nur Gruppe 2 (erst nach Stall 1, außer Stall 1 hat 0 Tiere)
 // ohne nr: beide auf einmal wie früher. Mengen, Lager und „mehr“ sind in allen Fällen genau gleich, nur die Uhrzeit je Gruppe.
@@ -5418,12 +5418,12 @@ function zusammenHmTiere(g, k){
   return chip ? " "+chip : "";
 }
 function zusammenKarteHtml(){
-  const p=zusammenPlan(), n1=globalCfg.kueheName, n2=globalCfg.kuehe2Name;
+  const p=zusammenPlan(), n1=fmEsc(globalCfg.kueheName), n2=fmEsc(globalCfg.kuehe2Name);   // maskiert (Sicherheitscheck S5)
   let lauf=0;
-  const zeilen=p.grund.map(({it,kg})=>{ lauf+=kg; return `<tr><td>${futterName(it)}</td><td>${kg.toFixed(1)}</td><td>${lauf.toFixed(1)}</td><td>${zusammenZeit(it,kg)}</td></tr>`; }).join("");
+  const zeilen=p.grund.map(({it,kg})=>{ lauf+=kg; return `<tr><td>${fmEsc(futterName(it))}</td><td>${kg.toFixed(1)}</td><td>${lauf.toFixed(1)}</td><td>${zusammenZeit(it,kg)}</td></tr>`; }).join("");
   let lauf2=p.rest2;
-  const zug=p.zugabe.map(({it,kg})=>{ lauf2+=kg; return `<tr><td>${futterName(it)}</td><td>${kg.toFixed(1)}</td><td>${lauf2.toFixed(1)}</td><td>${zusammenZeit(it,kg)}</td></tr>`; }).join("")
-    + p.zuViel.map(({it,kg})=>p.voll && p.echt===null ? `<tr class="zusammen-mehr"><td>${futterName(it)}<div style="font-size:12px;font-weight:normal;color:#666">mehr als Ration (passt so)</div></td><td>+${(-kg).toFixed(1)}</td><td>-</td><td>-</td></tr>` : `<tr><td>${futterName(it)}</td><td class="minus">${kg.toFixed(1)}</td><td class="minus">schon zu viel</td><td>-</td></tr>`).join("");
+  const zug=p.zugabe.map(({it,kg})=>{ lauf2+=kg; return `<tr><td>${fmEsc(futterName(it))}</td><td>${kg.toFixed(1)}</td><td>${lauf2.toFixed(1)}</td><td>${zusammenZeit(it,kg)}</td></tr>`; }).join("")
+    + p.zuViel.map(({it,kg})=>p.voll && p.echt===null ? `<tr class="zusammen-mehr"><td>${fmEsc(futterName(it))}<div style="font-size:12px;font-weight:normal;color:#666">mehr als Ration (passt so)</div></td><td>+${(-kg).toFixed(1)}</td><td>-</td><td>-</td></tr>` : `<tr><td>${fmEsc(futterName(it))}</td><td class="minus">${kg.toFixed(1)}</td><td class="minus">schon zu viel</td><td>-</td></tr>`).join("");
   const gesamt=lauf+p.zugabe.reduce((s,z)=>s+z.kg,0), gespeichert1=alreadySavedToday("kuehe"), gespeichert2=alreadySavedToday("kuehe2");
   // Stall 1 gespeichert → Plan eingefroren: Tierzahlen, Wahl, kilo und „anders abgeladen“ gesperrt (Fritz 30.11.)
   const fest=!!p.fest, aus=fest ? " disabled" : "";
@@ -5457,11 +5457,11 @@ function zusammenKarteHtml(){
         <div style="font-weight:bold;color:#333;margin-bottom:6px">Vor dem Laden wählen – Grundmischung für ${n2}:</div>
         <div style="display:flex;gap:6px">${wahlKnopf(!p.voll,"zusammen-genau","Genau nach Ration","zusammenVoll(false)")}${wahlKnopf(p.voll,"zusammen-voll","Volle Grundmischung","zusammenVoll(true)")}</div>
         <div style="margin-top:6px">${p.voll
-          ? `<b>100 %</b> Grundmischung (${p.proTier1.toFixed(1)} kg je Tier). ${n2} bekommt dadurch etwas mehr ${futterName(p.engpass)} als in der Ration (genau wären ${Math.round(p.fGenau*100)} %).`
-          : `<b>${Math.round(p.f*100)} %</b> Grundmischung (${(p.f*p.proTier1).toFixed(1)} kg je Tier), weil ${n2} weniger ${futterName(p.engpass)} bekommt. Der Rest wird dazugemischt.`}</div>
+          ? `<b>100 %</b> Grundmischung (${p.proTier1.toFixed(1)} kg je Tier). ${n2} bekommt dadurch etwas mehr ${fmEsc(futterName(p.engpass))} als in der Ration (genau wären ${Math.round(p.fGenau*100)} %).`
+          : `<b>${Math.round(p.f*100)} %</b> Grundmischung (${(p.f*p.proTier1).toFixed(1)} kg je Tier), weil ${n2} weniger ${fmEsc(futterName(p.engpass))} bekommt. Der Rest wird dazugemischt.`}</div>
       </div>`
     : `<div class="zusammen-anteil" style="font-size:13px;color:#555;margin-top:6px">Grundmischung je Tier ${n2}: <b>${Math.round(p.f*100)} %</b> (${(p.f*p.proTier1).toFixed(1)} kg)</div>`;
-  const warnung = p.fehlt.length && p.grund.length ? `<div class="zusammen-fehlt" style="font-size:13px;background:#fff3cd;color:#6b4e00;border-radius:6px;padding:6px 8px;margin-top:6px">⚠ In der Ration von „${n2}“ fehlt ${p.fehlt.map(futterName).join(", ")} aus der Grundmischung → ${n2} bekommt <b>keine</b> Grundmischung, alles wird extra gemischt. Bitte in den Einstellungen bei „${n2}“ eintragen.</div>` : "";
+  const warnung = p.fehlt.length && p.grund.length ? `<div class="zusammen-fehlt" style="font-size:13px;background:#fff3cd;color:#6b4e00;border-radius:6px;padding:6px 8px;margin-top:6px">⚠ In der Ration von „${n2}“ fehlt ${fmEsc(p.fehlt.map(futterName).join(", "))} aus der Grundmischung → ${n2} bekommt <b>keine</b> Grundmischung, alles wird extra gemischt. Bitte in den Einstellungen bei „${n2}“ eintragen.</div>` : "";
   return `
   <div class="category zusammen-karte ${data.kuehe.collapsed?'collapsed':''}">
     <div class="cat-header cat-kuehe" onclick="data.kuehe.collapsed=!data.kuehe.collapsed;save();buildCalc();">
@@ -5622,6 +5622,49 @@ function fmTagesteilBehalten(lokalText, cloudText){
   return l!=="" && l===fmIso(new Date()) && tag(cloudText)<l;
 }
 const FM_TEIL_NAME=/^[A-Za-z][A-Za-z0-9_]{0,99}$/;
+// Erwartete Art je bekanntem Teil (Sicherheitscheck S6): ein Teil mit falscher Art (von einem anderen Gerät oder aus einem Backup)
+// wird nicht übernommen – es bleibt der Stand im Gerät. Unbekannte Teile werden nicht geprüft (neuere Fassung).
+const FM_TEIL_ART={ objekt:["komponenten","tagesZuschlag","tsZuordnung","stallHand","erledigt","wechsel","tsZuordnungNein","regenLernen",
+    "antworten","standardTm","lern","heuteAus","lernfragen","restNass"],
+  liste:["varianten","nichtFuettern","gruppen","protokoll","korrekturen"],
+  text:["kopplung","fvCodes","wetterOrt","draussen","restNullBereinigt","milchpreisMlp"],
+  zahl:["milchpreis"], schalter:["an","tierzahlHM","regen","hitze","rationsvergleich"] };
+const fmIstObjekt=v=>!!v && typeof v==="object" && !Array.isArray(v);
+const fmEndlich=v=>typeof v==="number" && Number.isFinite(v);
+function fmTeilOk(u, wert){
+  if(/^w_/.test(u)) return fmEndlich(wert);
+  const A=FM_TEIL_ART;
+  if(A.objekt.includes(u)){
+    if(!fmIstObjekt(wert)) return false;
+    // gelernter Faktor: nur endliche Zahlen > 0 (sonst würde die Menge 0, unendlich oder keine Zahl)
+    if(u==="lern") return Object.keys(wert).every(k=>fmIstObjekt(wert[k]) && (!("faktor" in wert[k]) || (fmEndlich(wert[k].faktor) && wert[k].faktor>0)));
+    if(u==="stallHand") return Object.keys(wert).every(k=>fmIstObjekt(wert[k]) && (!("tm" in wert[k]) || fmEndlich(wert[k].tm)));
+    if(u==="tagesZuschlag") return !("prozent" in wert) || fmEndlich(wert.prozent);
+    return true;
+  }
+  if(A.liste.includes(u)){
+    if(!Array.isArray(wert)) return false;
+    if(u==="gruppen") return wert.every(g=>fmIstObjekt(g) && fmIdOk(g.id) && (g.staelle===undefined || (Array.isArray(g.staelle) && g.staelle.every(fmIdOk))));
+    if(u==="varianten") return wert.every(x=>fmIstObjekt(x) && fmIdOk(x.id));
+    if(u==="nichtFuettern") return wert.every(fmIdOk);
+    return wert.every(x=>fmIstObjekt(x));
+  }
+  if(A.text.includes(u)) return typeof wert==="string";
+  if(A.zahl.includes(u)) return fmEndlich(wert);
+  if(A.schalter.includes(u)) return typeof wert==="boolean";
+  return true;
+}
+// Ganze Einstellungen (z. B. aus einem Backup): Teile mit falscher Art fallen weg, Werte unter „Erweitert“ nur endliche Zahlen
+function fmCfgPruefen(c){
+  if(!fmIstObjekt(c)) return null;
+  const neu={};
+  Object.keys(c).forEach(k=>{
+    if(k==="__proto__" || k==="constructor" || k==="prototype") return;
+    if(k==="werte"){ if(fmIstObjekt(c.werte)){ neu.werte={}; Object.keys(c.werte).forEach(w=>{ if(FM_TEIL_NAME.test(w) && fmEndlich(c.werte[w])) neu.werte[w]=c.werte[w]; }); } return; }
+    if(fmTeilOk(k, c[k])) neu[k]=c[k];
+  });
+  return neu;
+}
 const fmSync=(()=>{
   const lesen=k=>{ try{ return JSON.parse(localStorage.getItem(k)||"null"); }catch(e){ return null; } };
   let hatteLokal=false; try{ hatteLokal=localStorage.getItem("fressmenge")!==null; }catch(e){}
@@ -5693,9 +5736,11 @@ function fmStempeln(){
 if(!fmSync.erst && fmSync.letzte) fmStempeln(); else fmSync.letzte=fmTeile(fmCfg);
 function fmTeilSetzen(u, text){
   let wert; const weg=text===undefined;
-  if(!weg){ try{ wert=JSON.parse(text); }catch(e){ return; } }
+  if(!weg){ try{ wert=JSON.parse(text); }catch(e){ return false; } }
+  if(!weg && !fmTeilOk(u, wert)){ console.error("Fressmenge-Einstellung „"+u+"“ hat eine falsche Art – nicht übernommen"); return false; }
   if(/^w_/.test(u)){ const w={...(fmCfg.werte||{})}; if(weg) delete w[u.slice(2)]; else w[u.slice(2)]=wert; fmCfg.werte=w; }
   else if(weg) delete fmCfg[u]; else fmCfg[u]=wert;
+  return true;
 }
 // Stand aus dem Betrieb mit dem Gerät zusammenführen
 function fmAbgleichen(){
@@ -5724,8 +5769,10 @@ function fmAbgleichen(){
       anders=true;
       // eigener Stand von vor dieser Fassung wird ersetzt (beim ersten Abgleich, oder später durch ein Gerät mit mehr Daten)
       if(lt>=0 && (fmSync.erst || ct===0)) vorAnders=true;
-      if(u==="restNass") fmRestNassFolgen(fmCfg.restNass, s.teile[u]);
-      fmTeilSetzen(u, s.teile[u]);
+      // falsche Art (Sicherheitscheck S6): nicht übernehmen, Stand im Gerät bleibt
+      let gueltig=true; if(s.teile[u]!==undefined){ try{ gueltig=fmTeilOk(u, JSON.parse(s.teile[u])); }catch(e){ gueltig=false; } }
+      if(gueltig && u==="restNass") fmRestNassFolgen(fmCfg.restNass, s.teile[u]);
+      if(gueltig) fmTeilSetzen(u, s.teile[u]);
     }
   });
   if(fmSync.erst){
@@ -5747,6 +5794,10 @@ function fmSenden(){ clearTimeout(fmSync.timer); fmSync.timer=setTimeout(fmSende
 function fmSendenJetzt(){
   const s=fmSync.stand; if(!fmSync.ref || !s) return;   // vor dem ersten Abgleich nichts schicken
   const lokal=fmTeile(fmCfg), FV=firebase.firestore.FieldValue;
+  // Grenze (Sicherheitscheck S7): ein Firestore-Dokument darf höchstens 1 MiB groß sein – ab etwa 800 KB nicht mehr schicken
+  // (die Änderungen bleiben „offen“ und gehen mit, sobald es wieder passt), sichtbare Warnung statt stillem Fehler
+  let groesse=0; try{ groesse=new TextEncoder().encode(JSON.stringify({ t:{ ...s.teile, ...lokal }, z:{ ...s.zeiten, ...fmSync.zeiten } })).length; }catch(e){}
+  if(groesse>FM_DOK_GRENZE){ fmWarnungZeigen("Fressmenge-Einstellungen zu groß – nicht an die anderen Geräte geschickt"); return; }
   const daten={ teile:{}, zeiten:{}, geaendert:FV.serverTimestamp(), von:geraeteUid||null }, felder=["geaendert","von"];
   let n=0;
   new Set([...Object.keys(lokal), ...Object.keys(fmSync.zeiten), ...fmSync.offen]).forEach(u=>{
@@ -5762,7 +5813,26 @@ function fmSendenJetzt(){
   fmSync.offen.clear();
   if(fmSync.umfangSenden){ daten.umfang=Math.max(fmSync.umfang, s.umfang||0); felder.push("umfang"); s.umfang=daten.umfang; fmSync.umfangSenden=false; }
   if(felder.length===2) return;
-  fmSync.ref.set(daten, { mergeFields:felder }).catch(e=>console.log("Fressmenge-Einstellungen nicht gespeichert:", e && (e.code||e.message)));
+  fmSync.ref.set(daten, { mergeFields:felder }).catch(e=>{
+    console.log("Fressmenge-Einstellungen nicht gespeichert:", e && (e.code||e.message));
+    fmWarnungZeigen("Fressmenge-Einstellungen nicht gespeichert"+(e && e.code ? " ("+e.code+")" : ""));
+  });
+}
+const FM_DOK_GRENZE=800000;
+// kurze rote Leiste oben (verschwindet nach 8 Sekunden), z. B. wenn Einstellungen nicht gespeichert werden konnten
+function fmWarnungZeigen(text){
+  let el=document.getElementById("fm-warnung");
+  if(!el){ el=document.createElement("div"); el.id="fm-warnung"; el.style.cssText="position:fixed;top:0;left:0;right:0;z-index:99999;background:#c40000;color:#fff;padding:8px 12px;font-size:14px;text-align:center"; el.onclick=()=>el.remove(); document.body.appendChild(el); }
+  el.textContent="⚠ "+text;
+  clearTimeout(fmWarnungZeigen.t); fmWarnungZeigen.t=setTimeout(()=>{ const e=document.getElementById("fm-warnung"); if(e) e.remove(); }, 8000);
+}
+// Stand aus dem Betrieb prüfen (Sicherheitscheck S9): Teile nur als Text; Zeiten nur endliche Zahlen ≥ 0 und höchstens
+// 1 Tag in der Zukunft (sonst gilt der Teil als alt, Zeit 0); „umfang“ nur als endliche Zahl
+function fmStandPruefen(d){
+  const teile={}, zeiten={}, grenze=Date.now()+86400000;
+  Object.entries(fmIstObjekt(d.teile) ? d.teile : {}).forEach(([u,t])=>{ if(FM_TEIL_NAME.test(u) && typeof t==="string") teile[u]=t; });
+  Object.entries(fmIstObjekt(d.zeiten) ? d.zeiten : {}).forEach(([u,z])=>{ if(FM_TEIL_NAME.test(u) && fmEndlich(z) && z>=0 && z<=grenze) zeiten[u]=z; });
+  return { teile, zeiten, umfang:fmEndlich(d.umfang) && d.umfang>0 ? d.umfang : 0 };
 }
 // Einstellungen des Betriebs abonnieren (nach dem Start, sobald Betrieb und Geräte-Anmeldung feststehen)
 function fmCloudStarten(){
@@ -5776,7 +5846,7 @@ function fmCloudStarten(){
   cloud.abos.push(fmSync.ref.onSnapshot({ includeMetadataChanges:true }, s=>{
     if(fmSync.erst && s.metadata.fromCache) return;    // erster Abgleich nur mit dem Stand vom Server
     const d=s.exists ? s.data() : {};
-    fmSync.stand={ teile:{ ...(d.teile||{}) }, zeiten:{ ...(d.zeiten||{}) }, umfang:d.umfang||0 };
+    fmSync.stand=fmStandPruefen(d);
     fmSync.vomServer=!s.metadata.fromCache;
     fmAbgleichen();
   }, e=>console.log("Fressmenge-Einstellungen nicht lesbar:", e && (e.code||e.message))));
@@ -5824,7 +5894,7 @@ function fmVorAbgleichUebernehmen(){
 function fmVorAbgleichVerwerfen(){ try{ localStorage.removeItem("fressmengeVorAbgleich"); }catch(e){} fmBauen(); }
 let fmErweitertZu=true;
 function fmAn(){ return fmCfg.an===true; }
-function fmWert(k){ const d=FM_WERTE.find(w=>w[0]===k); return (fmCfg.werte && typeof fmCfg.werte[k]==="number") ? fmCfg.werte[k] : d[2]; }
+function fmWert(k){ const d=FM_WERTE.find(w=>w[0]===k); return (fmCfg.werte && typeof fmCfg.werte[k]==="number" && Number.isFinite(fmCfg.werte[k])) ? fmCfg.werte[k] : d[2]; }
 const fmZahl=v=>String(v).replace(".",",");
 function fmSpeichern(){ fmCfgMerken(); fmBauen(); }
 function fmHauptschalter(an){ fmCfg.an=!!an; fmSpeichern(); if(an){ fmStallzahlenHolen(true); fmWetterHolen(true); fmRestAbonnieren(); } }
@@ -5876,7 +5946,7 @@ function fmErweitertGruppenHtml(){
   const zeile=k=>{ const [,t,std,,,e]=FM_WERTE.find(w=>w[0]===k), a=anders(k);
     return `<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 0;border-bottom:1px solid #eee">
         <div style="flex:1">${t}<div style="font-size:12px;color:${a?"#b36b00":"#888"}">Standard ${fmZahl(std)} ${e}${a?" · geändert":""}</div></div>
-        <div style="white-space:nowrap"><input type="text" inputmode="decimal" id="fm-${k}" value="${fmZahl(fmWert(k))}" style="width:60px" onchange="fmWertSetzen('${k}',this)"> <span style="font-size:13px">${e.length>8?"":e}</span></div></div>`; };
+        <div style="white-space:nowrap"><input type="text" inputmode="decimal" id="fm-${k}" value="${fmZahl(fmWert(k))}" style="width:60px" onchange="fmWertSetzen(${fmJs(k)},this)"> <span style="font-size:13px">${e.length>8?"":e}</span></div></div>`; };
   const teil=(name, inhalt)=>`<div class="fm-erw-inhalt" style="display:${fmErwOffen===name?"block":"none"};padding:0 0 6px 14px">${inhalt}</div>`;
   const inhalt=(name, ks)=>{
     if(name==="Feineinstellungen Rechnung") return `<div style="font-size:12px;color:#666;padding:6px 0">Werte für die Rechnung und das Lernen – nur ändern, wenn du weißt, was sie bewirken.</div>` + ks.map(zeile).join("");
@@ -5926,7 +5996,27 @@ function fmOrtWaehlen(i){
 // Der Herdenmanager legt anonyme Zahlen je Stall/Bucht in SEINEM Projekt ab (test/{bid}/{schluessel}/stallzahlen).
 // Der Futterrechner liest sie nur (ohne Anmeldung, mit dem Kopplungscode = bid.schluessel) und schreibt nie in den Herdenmanager.
 const FM_HM={ projekt:"herdenmanager-test", apiKey:"AIzaSyBSbyUVKi_Q-90HjpHytFtujeiCRYtXgIA", bereich:"test" };
-let fmStall=(()=>{ try{ return JSON.parse(localStorage.getItem("fmStallzahlen")||"null"); }catch(e){ return null; } })();
+let fmStall=(()=>{ try{ return fmStallPruefen(JSON.parse(localStorage.getItem("fmStallzahlen")||"null")); }catch(e){ return null; } })();
+// Stallzahlen aus dem Herdenmanager prüfen (Sicherheitscheck S2): nur Plätze mit gültiger Kennung, Tierzahlen als endliche Zahlen ≥ 0,
+// Stall-Verweis nur als gültige Kennung, Namen als Text (beim Anzeigen maskiert). Alles andere fällt weg.
+function fmStallPruefen(st){
+  if(!st || typeof st!=="object" || Array.isArray(st)) return null;
+  const e={}, roh=(st.eintraege && typeof st.eintraege==="object") ? st.eintraege : {};
+  Object.keys(roh).forEach(k=>{
+    const p=roh[k];
+    if(!fmIdOk(k) || !p || typeof p!=="object" || Array.isArray(p)) return;
+    e[k]={ ...p, id:k, name:p.name==null ? p.name : String(p.name).slice(0,200), typ:typeof p.typ==="string" ? p.typ : undefined,
+      stall:fmIdOk(p.stall) ? p.stall : null, anzahl:fmAnzahlOk(p.anzahl),
+      gruppen:Array.isArray(p.gruppen) ? p.gruppen.filter(g=>g && typeof g==="object").map(g=>({ ...g, anzahl:fmAnzahlOk(g.anzahl) })) : [] };
+  });
+  return { ...st, stand:typeof st.stand==="string" ? st.stand : null, geholt:typeof st.geholt==="string" ? st.geholt : null, eintraege:e };
+}
+// MLP-Summen prüfen: Datum nur als Text JJJJ-MM-TT…, Ställe nur als Objekt
+function fmMlpPruefen(m){
+  if(!m || typeof m!=="object" || Array.isArray(m)) return null;
+  const datumOk=typeof m.mlpDatum==="string" && /^\d{4}-\d{2}-\d{2}/.test(m.mlpDatum);
+  return { ...m, mlpDatum:datumOk ? m.mlpDatum : null, staelle:(m.staelle && typeof m.staelle==="object" && !Array.isArray(m.staelle)) ? m.staelle : {} };
+}
 let fmStallLaedt=false, fmStallFehler="", fmStallZuletzt=0, fmKopplungEntwurf=null;
 // Firestore-REST-Werte in normale Werte umwandeln
 function fmRest(v){
@@ -5937,8 +6027,9 @@ function fmRest(v){
   if("booleanValue" in v) return v.booleanValue;
   if("nullValue" in v) return null;
   if("timestampValue" in v) return v.timestampValue;
-  if("arrayValue" in v) return (v.arrayValue.values||[]).map(fmRest);
-  if("mapValue" in v){ const o={}; Object.entries(v.mapValue.fields||{}).forEach(([k,w])=>{ o[k]=fmRest(w); }); return o; }
+  if("arrayValue" in v) return Array.isArray(v.arrayValue && v.arrayValue.values) ? v.arrayValue.values.map(fmRest) : [];
+  // __proto__/constructor/prototype werden übersprungen (Sicherheitscheck S10)
+  if("mapValue" in v){ const o={}; Object.entries((v.mapValue && v.mapValue.fields)||{}).forEach(([k,w])=>{ if(k==="__proto__" || k==="constructor" || k==="prototype") return; o[k]=fmRest(w); }); return o; }
   return null;
 }
 async function fmStallzahlenHolen(erzwingen){
@@ -5954,7 +6045,7 @@ async function fmStallzahlenHolen(erzwingen){
     if(r.status===403 || r.status===404) throw new Error("Kopplungscode passt nicht (oder der Herdenmanager hat noch keine Zahlen geschickt).");
     if(!r.ok) throw new Error("Herdenmanager nicht erreichbar ("+r.status+").");
     const d=fmRest({ mapValue:{ fields:(await r.json()).fields||{} } });
-    fmStall={ geholt:new Date().toISOString(), stand:d.stand||null, eintraege:d.eintraege||{} };
+    fmStall=fmStallPruefen({ geholt:new Date().toISOString(), stand:d.stand||null, eintraege:d.eintraege||{} });
     try{ localStorage.setItem("fmStallzahlen", JSON.stringify(fmStall)); }catch(e){}
     fmStallFehler="";
     fmTiereMerken();
@@ -5962,7 +6053,7 @@ async function fmStallzahlenHolen(erzwingen){
     // MLP-Summen je Stall (gleicher Weg, nur lesen); fehlt das Dokument, bleibt der letzte Stand
     try{
       const m=await fetch(url.replace("/stallzahlen?","/mlpStall?"));
-      if(m.ok){ fmMlp=fmRest({ mapValue:{ fields:(await m.json()).fields||{} } }); try{ localStorage.setItem("fmMlp", JSON.stringify(fmMlp)); }catch(e){} }
+      if(m.ok){ fmMlp=fmMlpPruefen(fmRest({ mapValue:{ fields:(await m.json()).fields||{} } })); try{ localStorage.setItem("fmMlp", JSON.stringify(fmMlp)); }catch(e){} }
     }catch(e){}
   }catch(e){
     fmStallFehler = (e && e.message && !/fetch/i.test(e.message)) ? e.message : "Keine Verbindung zum Herdenmanager – es gelten die zuletzt geholten Zahlen.";
@@ -5981,7 +6072,7 @@ function fmKopplungSetzen(){
 }
 // Plätze aus dem Herdenmanager (ohne gelöschte)
 function fmPlaetze(){ return fmStall ? Object.values(fmStall.eintraege||{}).filter(p=>p && !p.entfernt) : []; }
-function fmPlatz(id){ return fmStall && fmStall.eintraege ? fmStall.eintraege[id] : null; }
+function fmPlatz(id){ return fmStall && fmStall.eintraege && Object.prototype.hasOwnProperty.call(fmStall.eintraege, id) ? fmStall.eintraege[id] : null; }
 function fmIstIglu(p){ return p && (p.id==="iglus" || p.stall==="iglus" || String(p.id).indexOf("iglu:")===0); }
 function fmLaktierend(p){ return (p && p.gruppen || []).filter(g=>g.art==="laktierend").reduce((s,g)=>s+(g.anzahl||0),0); }
 // Je Mischung genau eine Futtergruppe. Name = Name der Mischung, Art automatisch: Mischungen, deren Reste in der Restmischung
@@ -6069,7 +6160,14 @@ function fmFreiePlaetze(){
   return fmPlaetze().filter(p=>!fmIstIglu(p) && p.id!=="ohne" && !fmGruppeVon(p.id) && !(p.stall && fmGruppeVon(p.stall)))
     .sort((a,b)=>String(a.stall?fmPlatzName(a):a.name).localeCompare(String(b.stall?fmPlatzName(b):b.name),"de"));
 }
-const fmEsc=t=>String(t==null?"":t).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;"}[c]));
+// Text sicher ins HTML (auch in Attribute mit " oder '); Funktionen statt const, damit sie schon beim Start gelten
+function fmEsc(t){ return String(t==null?"":t).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[c])); }
+// Wert als JS-Text in einem HTML-Attribut, z. B. onclick="f(${fmJs(id)})" (JSON = sicherer JS-Text, dann fürs Attribut maskiert)
+function fmJs(v){ return fmEsc(JSON.stringify(String(v==null?"":v))); }
+// Kennungen (Herdenmanager-Plätze, Gruppen, Varianten): nur Buchstaben, Ziffern, Leerzeichen, _ : . - (höchstens 120 Zeichen)
+function fmIdOk(id){ return typeof id==="string" && /^[\p{L}\p{N}_:. \-]{1,120}$/u.test(id); }
+// Tierzahl aus fremden Daten: endliche Zahl ≥ 0, sonst 0
+function fmAnzahlOk(n){ const v=Number(n); return Number.isFinite(v) && v>=0 && v<1e6 ? v : 0; }
 function fmPlatzName(p){ const s=p && p.stall ? fmPlatz(p.stall) : null; return fmEsc(s ? s.name+" › "+p.name : (p ? p.name : "?")); }
 // Feld „kg am Tag“ je Stall (nur Gruppen ohne Reste, sobald die Menge der Gruppe geschätzt ist): leer = Schätzung der App (grau im Feld)
 function fmStallKgFeld(g, p){
@@ -6078,7 +6176,7 @@ function fmStallKgFeld(g, p){
   if(auto===null) return "";
   const z=v=>fmZahl(String(Math.round(v*10)/10));
   return `<span class="fm-stall-kg-zeile" style="margin-left:auto;margin-right:8px;white-space:nowrap;font-size:13px;color:#555"><input class="fm-stall-kg" type="text" inputmode="decimal" value="${jetzt!==null ? z(jetzt) : ""}" placeholder="${z(auto)}"
-    title="Menge für diesen Stall von Hand – leer = Schätzung der App" ${fmNurAnsehen() ? "disabled" : ""} onchange="fmStallKgSetzen('${g.id}','${p.id}',this)" style="width:58px;margin:0;text-align:right${jetzt!==null ? ";font-weight:bold" : ""}"> kg am Tag</span>`;
+    title="Menge für diesen Stall von Hand – leer = Schätzung der App" ${fmNurAnsehen() ? "disabled" : ""} onchange="fmStallKgSetzen(${fmJs(g.id)},${fmJs(p.id)},this)" style="width:58px;margin:0;text-align:right${jetzt!==null ? ";font-weight:bold" : ""}"> kg am Tag</span>`;
 }
 function fmGruppenHtml(){
   const kopplung = fmCfg.tierzahlHM===false ? "" : `
@@ -6102,7 +6200,7 @@ function fmGruppenHtml(){
     const zu = fmZu["k:"+karte]!==false;
     const kurz = plaetze.length ? plaetze.map(p=>fmPlatzName(p)).join(", ")+" · "+fmTiere(summe) : "kein Stall";
     return `
-    <div class="history-box fm-gruppe${zu?" fm-gruppe-zu":""}" data-karte="${karte}" data-gruppe="${g?g.id:""}" style="margin-top:8px;padding-top:10px;padding-bottom:10px">
+    <div class="history-box fm-gruppe${zu?" fm-gruppe-zu":""}" data-karte="${karte}" data-gruppe="${g?fmEsc(g.id):""}" style="margin-top:8px;padding-top:10px;padding-bottom:10px">
       <div class="fm-gruppe-kopf" onclick="fmZuUmschalten('k:${karte}')" style="cursor:pointer;display:flex;justify-content:space-between;gap:8px">
         <span><b>${fmEsc(globalCfg[karte+"Name"])}</b> <span style="color:${plaetze.length?"#333":"#999"}">· ${kurz}</span></span><span>${zu?"▶":"▼"}</span></div>
       ${zu ? "" : `<div style="margin-top:6px">
@@ -6110,14 +6208,14 @@ function fmGruppenHtml(){
         <div class="fm-stall" style="display:flex;justify-content:space-between;align-items:center;padding:4px 0;border-bottom:1px solid #eee">
           <span>${fmPlatzName(p)} · ${p.entfernt ? "im Herdenmanager gelöscht" : fmTiere(p.anzahl||0)}</span>
           ${fmStallKgFeld(g, p)}
-          <button onclick="fmStallWeg('${g.id}','${p.id}')" title="entfernen" style="border:none;background:#f3c6c6;border-radius:6px;padding:2px 10px">✕</button>
+          <button onclick="fmStallWeg(${fmJs(g.id)},${fmJs(p.id)})" title="entfernen" style="border:none;background:#f3c6c6;border-radius:6px;padding:2px 10px">✕</button>
         </div>`).join("")}
-        ${frei.length ? `<select class="fm-dazu" onchange="fmStallZuMischung('${karte}',this)" style="margin-top:8px;max-width:100%">
+        ${frei.length ? `<select class="fm-dazu" onchange="fmStallZuMischung(${fmJs(karte)},this)" style="margin-top:8px;max-width:100%">
           <option value="">+ Stall hinzufügen …</option>
-          ${frei.map(p=>`<option value="${p.id}">${fmPlatzName(p)} (${fmTiere(p.anzahl||0)})</option>`).join("")}
+          ${frei.map(p=>`<option value="${fmEsc(p.id)}">${fmPlatzName(p)} (${fmTiere(p.anzahl||0)})</option>`).join("")}
         </select>` : ""}
-        ${g && plaetze.length && fmArtAuto(karte)==="rest" ? `<div class="fm-zuschlag-zeile" style="margin-top:6px">Rest-Zuschlag beim Mischen <input class="fm-zuschlag" type="text" inputmode="decimal" value="${fmZahl(fmZuschlag(g))}" style="width:60px" onchange="fmZuschlagFeld('${g.id}',this)"> %</div>` : ""}
-        ${g && plaetze.length ? `<label class="fm-auswerten" style="display:block;margin-top:6px"><input type="checkbox" ${g.auswerten===false?"":"checked"} onchange="fmGruppeAendern('${g.id}','auswerten',this.checked)"> auswerten</label>` : ""}
+        ${g && plaetze.length && fmArtAuto(karte)==="rest" ? `<div class="fm-zuschlag-zeile" style="margin-top:6px">Rest-Zuschlag beim Mischen <input class="fm-zuschlag" type="text" inputmode="decimal" value="${fmZahl(fmZuschlag(g))}" style="width:60px" onchange="fmZuschlagFeld(${fmJs(g.id)},this)"> %</div>` : ""}
+        ${g && plaetze.length ? `<label class="fm-auswerten" style="display:block;margin-top:6px"><input type="checkbox" ${g.auswerten===false?"":"checked"} onchange="fmGruppeAendern(${fmJs(g.id)},'auswerten',this.checked)"> auswerten</label>` : ""}
         <div style="font-size:12px;color:#666;margin-top:4px">${fmArtAuto(karte)==="rest" ? "mit Restauswertung (Reste stehen in der Restmischung)" : "ohne Reste – ausgewertet über Uhrzeit und Menge"}</div>
       </div>`}
     </div>`;
@@ -6126,9 +6224,9 @@ function fmGruppenHtml(){
   const nf=fmCfg.nichtFuettern||[];
   const staelle=fmPlaetze().filter(p=>p.typ==="stall" && !fmIstIglu(p) && p.id!=="ohne" && !fmGruppeVon(p.id)).sort((a,b)=>String(a.name).localeCompare(String(b.name),"de"));
   const zeile=(p,einzug)=>`
-    <div class="fm-frei" data-platz="${p.id}" style="display:flex;justify-content:space-between;align-items:center;padding:4px 0 4px ${einzug?18:0}px;border-bottom:1px solid #eee${!fmVersorgt(p)?";color:#b36b00;font-weight:bold":""}">
+    <div class="fm-frei" data-platz="${fmEsc(p.id)}" style="display:flex;justify-content:space-between;align-items:center;padding:4px 0 4px ${einzug?18:0}px;border-bottom:1px solid #eee${!fmVersorgt(p)?";color:#b36b00;font-weight:bold":""}">
       <span>${fmEsc(p.name)} · ${fmTiere(p.anzahl||0)}${!einzug && fmOffeneTiere(p)<(p.anzahl||0) ? ` <span style="font-weight:normal;color:#666;font-size:13px">(${fmOffeneTiere(p) ? "davon "+fmOffeneTiere(p)+" noch offen" : "alle in Buchten zugeordnet"})</span>` : ""}</span>
-      <label style="font-size:13px;font-weight:normal;color:#333"><input type="checkbox" ${nf.includes(p.id)?"checked":""} onchange="fmNichtFuettern('${p.id}',this.checked)"> nicht füttern</label>
+      <label style="font-size:13px;font-weight:normal;color:#333"><input type="checkbox" ${nf.includes(p.id)?"checked":""} onchange="fmNichtFuettern(${fmJs(p.id)},this.checked)"> nicht füttern</label>
     </div>`;
   const iglus=fmPlatz("iglus");
   const offen=staelle.map(s=>zeile(s,false)+fmPlaetze().filter(b=>b.stall===s.id && !fmGruppeVon(b.id) && !nf.includes(s.id)).sort((a,b)=>String(a.name).localeCompare(String(b.name),"de")).map(b=>zeile(b,true)).join("")).join("");
@@ -6502,6 +6600,7 @@ function fmChartJs(){
   if(!fmChartLaden) fmChartLaden=new Promise((ok,fehler)=>{
     const s=document.createElement("script");
     s.src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js";
+    s.integrity="sha384-bs/nf9FbdNouRbMiFcrcZfLXYPKiPaGVGplVbv7dLGECccEXDW+S3zjqSKR5ZEaD"; s.crossOrigin="anonymous";   // Prüfsumme: nur genau diese Datei
     s.onload=ok; s.onerror=()=>{ fmChartLaden=null; fehler(); };
     document.head.appendChild(s);
   });
@@ -6577,7 +6676,7 @@ function fmLetzte7Html(g, reihe){
       ${zeilen}</table></div>`;
 }
 // --- MLP aus dem Herdenmanager (Summen je Stall) und Kennzahlen für Milch und Geld ---
-let fmMlp=(()=>{ try{ return JSON.parse(localStorage.getItem("fmMlp")||"null"); }catch(e){ return null; } })();
+let fmMlp=(()=>{ try{ return fmMlpPruefen(JSON.parse(localStorage.getItem("fmMlp")||"null")); }catch(e){ return null; } })();
 function fmMlpGruppe(g){
   if(!fmMlp || !fmMlp.staelle) return null;
   const s=(g.staelle||[]).map(id=>fmMlp.staelle[id]).filter(Boolean);
@@ -6738,13 +6837,13 @@ function fmAuswertungHtml(){
     const ziel = aendern && b.proKuh>0
       ? ` → Rest-Zuschlag ${fmZahl(b.zNeu)} %${fmGrenzZusatz(g, reihe, b.zRoh, b.art)}` : "";
     return `
-    <div class="history-box fm-auswertung" data-gruppe="${g.id}" style="margin-top:8px">
-      <div onclick="fmGruppeOeffnen('${g.id}')" style="cursor:pointer;display:flex;justify-content:space-between;align-items:center;gap:8px">
+    <div class="history-box fm-auswertung" data-gruppe="${fmEsc(g.id)}" style="margin-top:8px">
+      <div onclick="fmGruppeOeffnen(${fmJs(g.id)})" style="cursor:pointer;display:flex;justify-content:space-between;align-items:center;gap:8px">
         <div><b>${fmEsc(g.name)}</b><br><span class="fm-text" style="color:${farbe}">${b.art==="ok"?"✓ ":""}${b.text}${ziel}</span></div>
         <span>${fmOffen===g.id?"▲":"▼"}</span>
       </div>
-      ${aendern ? `<button class="save-btn" style="margin-top:6px" ${fmNurAnsehen()?"disabled title='In der Testversion nur zum Ansehen'":""} onclick="fmUebernehmen('${g.id}','${b.art}')">Übernehmen</button>${fmNurAnsehen()?`<span style="font-size:12px;color:#666;margin-left:6px">Testversion: nur ansehen</span>`:""}` : ""}
-      ${(fmDemo ? [] : fmMeldungen(g, reihe)).map(f=>`<div class="fm-meldung" style="margin-top:6px;color:#b36b00;font-size:14px">${f.text} <button onclick="fmErledigt('${f.schluessel}')" style="font-size:13px">erledigt</button></div>`).join("")}
+      ${aendern ? `<button class="save-btn" style="margin-top:6px" ${fmNurAnsehen()?"disabled title='In der Testversion nur zum Ansehen'":""} onclick="fmUebernehmen(${fmJs(g.id)},${fmJs(b.art)})">Übernehmen</button>${fmNurAnsehen()?`<span style="font-size:12px;color:#666;margin-left:6px">Testversion: nur ansehen</span>`:""}` : ""}
+      ${(fmDemo ? [] : fmMeldungen(g, reihe)).map(f=>`<div class="fm-meldung" style="margin-top:6px;color:#b36b00;font-size:14px">${f.text} <button onclick="fmErledigt(${fmJs(f.schluessel)})" style="font-size:13px">erledigt</button></div>`).join("")}
       ${fmOffen===g.id ? fmVerlaufHtml(g, reihe)+fmRationZeileHtml(g) : ""}
     </div>`;
   }).join("");
@@ -6757,11 +6856,11 @@ function fmAuswertungHtml(){
     <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:10px">
       ${frage.art==="startwert"
         ? `<input id="fm-startwert" type="text" inputmode="decimal" style="width:90px"> kg
-           <button class="save-btn" onclick="fmStartwertSetzen('${frage.g.id}',document.getElementById('fm-startwert'))">Speichern</button>`
+           <button class="save-btn" onclick="fmStartwertSetzen(${fmJs(frage.g.id)},document.getElementById('fm-startwert'))">Speichern</button>`
         : frage.art==="lernfrage"
-        ? `<button class="save-btn" onclick="fmLernAntwort('${frage.g.id}',true,${frage.verh})">Ja</button>
-           <button class="save-btn" onclick="fmLernAntwort('${frage.g.id}',false)">Nein</button>`
-        : frage.knoepfe.map(([text,wert])=>`<button class="save-btn" onclick="fmAntworten('${frage.g.id}','${frage.tage.join(",")}','${wert}')">${text}</button>`).join("")}
+        ? `<button class="save-btn" onclick="fmLernAntwort(${fmJs(frage.g.id)},true,${frage.verh})">Ja</button>
+           <button class="save-btn" onclick="fmLernAntwort(${fmJs(frage.g.id)},false)">Nein</button>`
+        : frage.knoepfe.map(([text,wert])=>`<button class="save-btn" onclick="fmAntworten(${fmJs(frage.g.id)},${fmJs(frage.tage.join(","))},${fmJs(wert)})">${text}</button>`).join("")}
     </div>
   </div>` : "";
   const testKasten = !istTestversion ? "" : testTabletAnsehen()
@@ -6888,10 +6987,10 @@ function fmChipKnopf(klasse, hell, text, onclick){
 function fmRestChipHtml(g, k, n, klasse){
   const v=fmVorschlagRest(g, k, true), ziel=fmTierzahlMitZuschlag(g, n);
   const hm = n>0 && ziel!==num(data[k].anz) ? `Herdenmanager: ${fmZahl(n)} ${n===1?"Kuh":"Kühe"}` : "";
-  if(!v) return hm ? fmChipKnopf(klasse, false, hm, `fmTierzahlUebernehmen('${k}',${ziel})`) : "";
+  if(!v) return hm ? fmChipKnopf(klasse, false, hm, `fmTierzahlUebernehmen(${fmJs(k)},${ziel})`) : "";
   const zusatz=fmGrenzZusatz(g, fmReihe(g), v.roh, v.art);
   const text=`${v.art==="mehr"?"▲":"▼"} ${hm ? hm+", " : ""}${fmAenderungText(v.neu-v.vorher)}`;
-  return fmChipKnopf(klasse, true, text, `fmVorschlagRestUebernehmen('${g.id}','${k}')`)
+  return fmChipKnopf(klasse, true, text, `fmVorschlagRestUebernehmen(${fmJs(g.id)},${fmJs(k)})`)
     + (zusatz ? `<span class="fm-grenze" style="color:#b00020;font-size:13px;font-weight:bold">${zusatz}</span>` : "");
 }
 function fmVorschlagRestUebernehmen(gid, k){
@@ -6928,7 +7027,7 @@ function fmAbladenHtml(g, gesamt){
   // Zeile antippen = „Anders abgeladen?“ (tatsächliche Menge; die übrigen Ställe werden neu verteilt)
   return `<div class="fm-abladen" style="margin:8px 0">${z.map(({p,menge,fest},i)=>{
     const stil=`background:#e8f5e9;color:#1b5e20;border-radius:6px;padding:6px 8px;margin-top:4px;font-weight:bold;cursor:pointer`;
-    const klick=`onclick="fmAbladenOeffnen(['${g.id}'])"`, merk=fest?" ✎":"";
+    const klick=`onclick="fmAbladenOeffnen([${fmJs(g.id)}])"`, merk=fest?" ✎":"";
     if(i===z.length-1) return `<div class="fm-abladen-zeile" style="${stil}" ${klick}>→ Rest: ${fmPlatzName(p)} ${menge.toFixed(0)} kg<span class="ablade-klein" style="font-weight:normal">${fmProzent(menge,gesamt)}</span>${merk}</div>`;
     rest-=menge;
     return `<div class="fm-abladen-zeile" style="${stil}" ${klick}>▼ ${fmPlatzName(p)} abladen bis ${rest.toFixed(0)} kg <span class="ablade-klein" style="font-weight:normal">(${menge.toFixed(0)} kg${fmProzent(menge,gesamt)})</span>${merk}</div>`;
@@ -6982,8 +7081,8 @@ function fmRechnerErgaenzen(){
         const pro = k==="restbullen" ? 0 : data[k].items.reduce((s,i)=>s+(i.kg>0?i.kg:0),0);
         const anders = k!=="restbullen" && pro>0 ? Math.round(m.kg/pro*10)/10!==(num(data[k].anz)||0) : Math.abs(m.kg-(ist||0))>=1;
         const hm = anders ? `Herdenmanager: ${fmTiere(n)}` : "";
-        if(pr>0) zeile.innerHTML=fmChipKnopf("fm-hm-chip", true, `${f.verh>1?"▲":"▼"} ${hm ? hm+", " : ""}${fmAenderungText(f.verh>1?pr:-pr)}`, `fmVorschlagOhneUebernehmen('${g.id}','${k}')`);
-        else if(hm) zeile.innerHTML=fmChipKnopf("fm-hm-chip", false, `${hm} · ${fmZahl(Math.round(m.kg))} kg`, `fmMengeUebernehmen('${k}',${m.kg.toFixed(1)})`);
+        if(pr>0) zeile.innerHTML=fmChipKnopf("fm-hm-chip", true, `${f.verh>1?"▲":"▼"} ${hm ? hm+", " : ""}${fmAenderungText(f.verh>1?pr:-pr)}`, `fmVorschlagOhneUebernehmen(${fmJs(g.id)},${fmJs(k)})`);
+        else if(hm) zeile.innerHTML=fmChipKnopf("fm-hm-chip", false, `${hm} · ${fmZahl(Math.round(m.kg))} kg`, `fmMengeUebernehmen(${fmJs(k)},${m.kg.toFixed(1)})`);
       }
       const feld=body.querySelector("input");
       if(zeile.innerHTML){ if(feld) feld.insertAdjacentElement("afterend", zeile); else body.prepend(zeile); }
@@ -7020,6 +7119,7 @@ function fmPdfJs(){
   if(!fmPdfLaden) fmPdfLaden=new Promise((ok,fehler)=>{
     const s=document.createElement("script");
     s.src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js";
+    s.integrity="sha384-/1qUCSGwTur9vjf/z9lmu/eCUYbpOTgSjmpbMQZ1/CtX2v/WcAIKqRv+U1DUCG6e"; s.crossOrigin="anonymous";   // Prüfsumme: nur genau diese Datei
     s.onload=()=>{ pdfjsLib.GlobalWorkerOptions.workerSrc="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js"; ok(); };
     s.onerror=()=>{ fmPdfLaden=null; fehler(new Error("pdf.js konnte nicht geladen werden (Internet?)")); };
     document.head.appendChild(s);
@@ -7029,7 +7129,8 @@ function fmPdfJs(){
 // Text aller Seiten mit Position (x, y, Breite)
 async function fmPdfText(bytes){
   await fmPdfJs();
-  const pdf=await pdfjsLib.getDocument({ data:bytes }).promise, seiten=[];
+  // isEvalSupported:false = Schutz gegen manipulierte Schriften in PDFs (CVE-2024-4367); Text lesen geht genauso
+  const pdf=await pdfjsLib.getDocument({ data:bytes, isEvalSupported:false }).promise, seiten=[];
   for(let i=1;i<=pdf.numPages;i++){
     const t=await (await pdf.getPage(i)).getTextContent();
     seiten.push(t.items.filter(x=>x.str && x.str.trim()).map(x=>({ s:x.str, x:x.transform[4], y:x.transform[5], w:x.width })));
@@ -7457,7 +7558,7 @@ function fmRationenHtml(){
     <div style="display:${fmZu.futtermittel ? "none" : "block"};margin-top:6px">
     ${schl.length ? `<table class="fm-futtermittel" style="font-size:15px">
       <tr><th style="text-align:left">Futter</th><th>€/t</th><th>TS %</th></tr>
-      ${schl.map(k=>{ const x=letzte(k); return `<tr data-futter="${fmEsc(k)}" onclick="fmFutterAendern('${fmEsc(k).replace(/'/g,"\\'")}')" style="cursor:pointer"><td style="text-align:left">${fmEsc(name(k))}</td><td>${typeof x.preis==="number"?fmZahl(x.preis.toFixed(2)):"–"}</td><td>${fmZahl(x.ts.toFixed(1))}${x.ungenau||x.geschaetzt?' <span style="color:#d97a00">≈</span>':""}</td></tr>`; }).join("")}
+      ${schl.map(k=>{ const x=letzte(k); return `<tr data-futter="${fmEsc(k)}" onclick="fmFutterAendern(${fmJs(k)})" style="cursor:pointer"><td style="text-align:left">${fmEsc(name(k))}</td><td>${typeof x.preis==="number"?fmZahl(x.preis.toFixed(2)):"–"}</td><td>${fmZahl(x.ts.toFixed(1))}${x.ungenau||x.geschaetzt?' <span style="color:#d97a00">≈</span>':""}</td></tr>`; }).join("")}
     </table>
 `
     : `<div style="font-size:13px;color:#666">Noch keine Werte. Einmal die Berater-Ration (PDF) hochladen oder Futter von Hand eintragen – dann rechnet die App mit Preis, TS, Energie und Eiweiß.</div>`}
@@ -7561,7 +7662,8 @@ function fmFutterHandSpeichern(){
   const fehler=t=>{ if(f) f.textContent=t; else alert(t); return false; };
   if(!w.name) return fehler("Bitte einen Namen eingeben.");
   if(w.name.toLowerCase()==="wasser") return fehler("Wasser braucht keine Werte.");
-  const falsch=FM_HAND_FELDER.find(([k])=>Number.isNaN(w[k]));
+  // keine Zahl, unendlich oder unsinnig groß (Sicherheitscheck S8) → wie „keine Zahl“
+  const falsch=FM_HAND_FELDER.find(([k])=>w[k]!=null && (!Number.isFinite(w[k]) || Math.abs(w[k])>1e6));
   if(falsch) return fehler(`${falsch[1]}: bitte eine Zahl eingeben (Komma ist erlaubt).`);
   if(!(w.fm>0)) return fehler("Bitte kg FM eingeben (größer als 0).");
   if(!(w.tm>0)) return fehler("Bitte kg TM eingeben (größer als 0).");
@@ -7695,18 +7797,18 @@ function fmVergleichHtml(karte){
       <tr><td style="text-align:left">Auffällig</td>${spalten.map(s=>`<td>${fmRationHinweise({ komplett:s.komplett }, g).length||"✓"}</td>`).join("")}</tr>
     </table>
     ${typeof fmCfg.milchpreis!=="number" ? `<div style="font-size:12px;color:#666">Für „Milchgeld − Futter“ den Milchpreis unter Einrichtung eintragen.</div>` : ""}
-    ${v.map(x=>`<div class="history-box fm-variante" data-variante="${x.id}" style="margin-top:8px">
+    ${v.map(x=>`<div class="history-box fm-variante" data-variante="${fmEsc(x.id)}" style="margin-top:8px">
       <b>${fmEsc(x.name)}</b>
       ${x.komplett.map((z,i)=>`<div style="display:flex;justify-content:space-between;align-items:center;font-size:14px;padding:2px 0"><span>${fmEsc(z.name)}</span>
-        <span><input type="text" inputmode="decimal" value="${fmZahl(Math.round(z.kg*100)/100)}" style="width:64px" onchange="fmVarianteKg('${x.id}',${i},this)"> kg</span></div>`).join("")}
-      <select onchange="fmVarianteDazu('${x.id}',this)" style="margin-top:6px;max-width:100%"><option value="">+ Komponente …</option>
+        <span><input type="text" inputmode="decimal" value="${fmZahl(Math.round(z.kg*100)/100)}" style="width:64px" onchange="fmVarianteKg(${fmJs(x.id)},${i},this)"> kg</span></div>`).join("")}
+      <select onchange="fmVarianteDazu(${fmJs(x.id)},this)" style="margin-top:6px;max-width:100%"><option value="">+ Komponente …</option>
         ${bekannte.map(b=>`<option value="${fmEsc(b)}">${fmEsc(b==="agf"?globalCfg.agfName:b==="mlf"?globalCfg.mlfName:b)}</option>`).join("")}</select>
       ${fmRationHinweise({ komplett:x.komplett }, g).map(t=>`<div style="color:#b36b00;font-size:13px">⚠ ${fmEsc(t)}</div>`).join("")}
       <div style="margin-top:6px;display:flex;gap:6px;flex-wrap:wrap">
-        <button class="save-btn" ${fmNurAnsehen()?"disabled title='In der Testversion nur zum Ansehen'":""} onclick="fmVariantenWaehlen('${x.id}')">Diese nehmen</button>
-        <button onclick="fmVarianteLoeschen('${x.id}')" style="font-size:13px">Löschen</button></div>
+        <button class="save-btn" ${fmNurAnsehen()?"disabled title='In der Testversion nur zum Ansehen'":""} onclick="fmVariantenWaehlen(${fmJs(x.id)})">Diese nehmen</button>
+        <button onclick="fmVarianteLoeschen(${fmJs(x.id)})" style="font-size:13px">Löschen</button></div>
     </div>`).join("")}
-    <button onclick="fmVarianteNeu('${karte}')" style="margin-top:8px">+ Eigene Variante</button>
+    <button onclick="fmVarianteNeu(${fmJs(karte)})" style="margin-top:8px">+ Eigene Variante</button>
   </div>`;
 }
 
@@ -7778,10 +7880,10 @@ function fmWechselHtml(){
       ${r.ohneTs ? `<div style="font-size:12px;color:#b36b00">Für einige Komponenten fehlt die Trockensubstanz – dort wird nach Frischmasse übergegangen.</div>` : ""}
       ${fmNurAnsehen() ? `<div style="font-size:12px;color:#666">Testversion: nur Anzeige – der Rechner wird nicht verändert.</div>` : ""}
       <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">
-        <button onclick="fmWechselAendern('${karte}','dauer')">Dauer ändern</button>
-        <button onclick="fmWechselAendern('${karte}','pause')">${w.pause?"Fortsetzen":"Pausieren"}</button>
-        <button onclick="fmWechselAendern('${karte}','fertig')">Abschließen</button>
-        <button onclick="fmWechselAendern('${karte}','abbrechen')">Abbrechen</button>
+        <button onclick="fmWechselAendern(${fmJs(karte)},'dauer')">Dauer ändern</button>
+        <button onclick="fmWechselAendern(${fmJs(karte)},'pause')">${w.pause?"Fortsetzen":"Pausieren"}</button>
+        <button onclick="fmWechselAendern(${fmJs(karte)},'fertig')">Abschließen</button>
+        <button onclick="fmWechselAendern(${fmJs(karte)},'abbrechen')">Abbrechen</button>
       </div></div>`;
   }).join("");
 }
@@ -7886,7 +7988,8 @@ function fmStandardUmstellen(g, l){
   if(!fmNurAnsehen()) fmCfgMerken();
 }
 // Lernfaktor (kg FM je kg TM Bedarf): Startwert aus der ersten Frage, „Ab jetzt so“ setzt ihn neu
-function fmLern(g){ return (fmCfg.lern||{})[g.id] || null; }
+// nur ein gültiger Faktor (endliche Zahl > 0) zählt – sonst gilt die Gruppe als „noch nicht geschätzt“ (Sicherheitscheck S8)
+function fmLern(g){ const l=(fmCfg.lern||{})[g.id]; return l && typeof l.faktor==="number" && Number.isFinite(l.faktor) && l.faktor>0 ? l : null; }
 // Lernfaktor/Mengen: TS bewusst mit der alten Suche (ohne Zuordnung/Wasser-Regel), damit sich Vorschlagsmengen nicht ändern (02.12.)
 function fmTsKarte(g){ return fmTsVon(g.karte==="restbullen" ? "restRation" : g.karte, true); }
 function fmGruppeMenge(g){
@@ -7918,7 +8021,7 @@ function fmStartwertSetzen(gid, feld){
   const g=fmGruppen().find(x=>x.id===gid), kg=parseFloat(String(feld.value).replace(",","."));
   const b=g ? fmGruppeBedarf(g) : null;
   if(!g || !(b && b.tm>0)) return;
-  if(isNaN(kg) || kg<=0 || kg>50000){ alert("Bitte die ungefähre Menge in kg eingeben."); return; }
+  if(!Number.isFinite(kg) || kg<=0 || kg>50000){ alert("Bitte die ungefähre Menge in kg eingeben."); return; }
   (fmCfg.lern=fmCfg.lern||{})[gid]={ faktor:kg/b.tm, seit:fmIso(new Date()), quelle:"start", ts:fmTsKarte(g)||undefined, std:FM_STANDARD_STAND };
   fmSpeichern();
 }
@@ -7929,16 +8032,19 @@ function fmStartwertFrage(){
   return g ? { art:"startwert", g, titel:`${fmEsc(g.name)}: Wie viel kg lädst du hier heute ungefähr ab?`, text:"Einmal schätzen reicht – danach rechnet die App mit den Tierzahlen aus dem Herdenmanager weiter." } : null;
 }
 // Korrektur an der Abladen-Zeile: [Nur heute] merkt sich die Abweichung, [Ab jetzt so] setzt den Lernfaktor neu
+const FM_KG_GRENZE=100000;   // höchstens 100 t – größere Eingaben sind Tippfehler (Sicherheitscheck S8)
 function fmAbladenKorrigieren(gid, stallId, art){
   const g=fmGruppen().find(x=>x.id===gid), feld=document.getElementById("fm-anders-kg");
   if(!g || !feld) return;
   const ist=parseFloat(String(feld.value).replace(",","."));
   const soll=fmAbladenSoll(g, stallId);
-  if(isNaN(ist) || ist<0 || !(soll>0)){ alert("Bitte die tatsächlich abgeladene Menge in kg eingeben."); return; }
+  if(!Number.isFinite(ist) || ist<0 || ist>FM_KG_GRENZE || !(soll>0)){ alert("Bitte die tatsächlich abgeladene Menge in kg eingeben."); return; }
+  // „Ab jetzt so“ ändert den Lernfaktor dauerhaft: dafür muss etwas abgeladen worden sein (0 würde den Faktor auf 0 setzen)
+  if(art==="immer" && !(ist>0)){ alert("„Ab jetzt so“ geht nur mit einer Menge über 0 kg."); return; }
   const heute=fmIso(new Date());
   const tag=fmTag(heute); ((tag.abladen=tag.abladen||{})[gid]=tag.abladen[gid]||{})[stallId]=ist; fmTageMerken();
   if(g.art!=="rest"){
-    if(art==="immer"){ const l=fmLern(g); if(l){ fmLernTsAnpassen(g, l); l.faktor*=ist/soll; l.seit=heute; l.quelle="korrektur"; } }
+    if(art==="immer"){ const l=fmLern(g); if(l && Number.isFinite(l.faktor*ist/soll) && l.faktor*ist/soll>0){ fmLernTsAnpassen(g, l); l.faktor*=ist/soll; l.seit=heute; l.quelle="korrektur"; } }
     else (fmCfg.korrekturen=fmCfg.korrekturen||[]).push({ gid, stall:stallId, datum:heute, verh:ist/soll });
   }
   fmAndersZu(); fmSpeichern(); buildCalc();
@@ -7961,9 +8067,9 @@ function fmAndersOeffnen(gid, stallId){
   d.innerHTML=`<b>Anders abgeladen? ${fmPlatzName(p)}</b><br><span style="font-size:14px">Gerechnet: ${Math.round(soll)} kg. Tatsächlich abgeladen:</span>
     <div style="margin-top:8px"><input id="fm-anders-kg" type="text" inputmode="decimal" style="width:100px"> kg</div>
     <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">
-      ${g.art!=="rest" ? `<button class="save-btn" onclick="fmAbladenKorrigieren('${gid}','${stallId}','heute')">Nur heute</button>
-      <button class="save-btn" onclick="fmAbladenKorrigieren('${gid}','${stallId}','immer')">Ab jetzt so</button>`
-      : `<button class="save-btn" onclick="fmAbladenKorrigieren('${gid}','${stallId}','heute')">Übernehmen</button>`}
+      ${g.art!=="rest" ? `<button class="save-btn" onclick="fmAbladenKorrigieren(${fmJs(gid)},${fmJs(stallId)},'heute')">Nur heute</button>
+      <button class="save-btn" onclick="fmAbladenKorrigieren(${fmJs(gid)},${fmJs(stallId)},'immer')">Ab jetzt so</button>`
+      : `<button class="save-btn" onclick="fmAbladenKorrigieren(${fmJs(gid)},${fmJs(stallId)},'heute')">Übernehmen</button>`}
       <button onclick="fmAndersZu()">Abbrechen</button></div>`;
   document.body.appendChild(d);
   document.getElementById("fm-anders-kg").focus();
@@ -7982,8 +8088,8 @@ function fmOhneHtml(){
   return ohne.map(g=>{
     const m=fmGruppeMenge(g), n=fmTierzahlGruppe(g);
     const gestern=((fmTage[fmTagPlus(fmIso(new Date()),-1)]||{}).menge||{})[g.id], diff = m && typeof gestern==="number" ? Math.round(m.kg-gestern) : 0;
-    return `<div class="history-box fm-ohne" data-gruppe="${g.id}" style="margin-top:8px">
-      <div onclick="fmOhneUmschalten('${g.id}')" style="cursor:pointer;display:flex;justify-content:space-between;gap:8px">
+    return `<div class="history-box fm-ohne" data-gruppe="${fmEsc(g.id)}" style="margin-top:8px">
+      <div onclick="fmOhneUmschalten(${fmJs(g.id)})" style="cursor:pointer;display:flex;justify-content:space-between;gap:8px">
         <div><b>${fmEsc(g.name)}</b> · ${fmTiere(n)}<br><span class="fm-menge">${m ? `heute <b>${Math.round(m.kg)} kg</b>${diff?` <span style="background:#fff3cd;border-radius:10px;padding:1px 7px">${diff>0?"+":""}${diff} kg</span>`:""}` : `<span style="color:#666">wartet auf deine Schätzung</span>`}</span></div>
         <span style="font-size:13px;color:#555">Diagramm ${fmOhneOffen===g.id?"▲":"▼"}</span></div>
       ${fmOhneOffen===g.id ? fmOhneVerlaufHtml(g) : ""}
@@ -8009,7 +8115,7 @@ function fmOhneVerlaufHtml(g){
     <div style="font-size:12px;color:#666;margin-top:8px">Wie lange das Futter gereicht hat · Stunden (Strich = 24)</div>
     <div style="position:relative;height:100px"><canvas id="fm-chart-stunden"></canvas></div>
     ${fmOhneLetzte7Html(g, reihe, tm)}
-    <button onclick="fmMengeNeuFestlegen('${g.id}')" style="margin-top:8px;font-size:13px">Menge neu festlegen</button>
+    <button onclick="fmMengeNeuFestlegen(${fmJs(g.id)})" style="margin-top:8px;font-size:13px">Menge neu festlegen</button>
   </div>`;
 }
 // Warum keine Trockenmasse? Futter der Mischung ohne Werte nennen – Abhilfe: unter „Futtermittel“ umbenennen (Wunsch Fritz 03.12.)
@@ -8052,8 +8158,8 @@ function fmStandardTabelleHtml(){
     <div class="fm-standard-tabelle" style="font-size:13px;display:grid;grid-template-columns:1fr auto${fv?" auto":""};gap:4px 8px;align-items:center;margin-top:6px">
       <span></span><span style="color:#666">Holstein</span>${fv?`<span style="color:#666">Fleckvieh</span>`:""}
       ${FM_STANDARD.map(([k,t])=>`<span>${t}</span>
-        <input type="text" inputmode="decimal" value="${fmZahl(fmStandardWert(k,false))}" style="width:52px" onchange="fmStandardSetzen('${k}',this)">
-        ${fv?`<input type="text" inputmode="decimal" value="${fmZahl(fmStandardWert(k,true))}" style="width:52px" onchange="fmStandardSetzen('${k}_fv',this)">`:""}`).join("")}
+        <input type="text" inputmode="decimal" value="${fmZahl(fmStandardWert(k,false))}" style="width:52px" onchange="fmStandardSetzen(${fmJs(k)},this)">
+        ${fv?`<input type="text" inputmode="decimal" value="${fmZahl(fmStandardWert(k,true))}" style="width:52px" onchange="fmStandardSetzen(${fmJs(k+"_fv")},this)">`:""}`).join("")}
     </div>
     ${fv ? `<div style="margin-top:6px;font-size:13px">Rassecodes Fleckvieh (aus dem Herdenmanager, mit Komma):
       <input value="${fmEsc(fmCfg.fvCodes||"")}" style="width:90px" onchange="fmCfg.fvCodes=this.value.trim();fmSpeichern()"></div>`
@@ -8083,7 +8189,7 @@ function fmLernAntwort(gid, ja, verh){
   const g=fmGruppen().find(x=>x.id===gid); if(!g) return;
   const heute=fmIso(new Date());
   (fmCfg.lernfragen=fmCfg.lernfragen||{})[gid]={ datum:heute, antwort:ja?"ja":"nein" };
-  if(ja){ const l=fmLern(g); if(l){ fmLernTsAnpassen(g, l); l.faktor*=verh; l.seit=heute; l.quelle="lernfrage"; } }
+  if(ja && Number.isFinite(verh) && verh>0){ const l=fmLern(g); if(l){ fmLernTsAnpassen(g, l); l.faktor*=verh; l.seit=heute; l.quelle="lernfrage"; } }
   fmSpeichern();
 }
 // Abladen-Zeilen einer Gruppe: Anteil je Stall nach Tierzahl (Kuhgruppen) bzw. Bedarf (ohne Reste);
@@ -8217,7 +8323,7 @@ function fmBauen(){
     <h3 style="margin-top:0">Einstellungen</h3>
     ${FM_SCHALTER.map(([k,t])=>`
     <label style="display:block;margin:6px 0">
-      <input type="checkbox" id="fm-${k}" ${fmCfg[k]!==false?"checked":""} onchange="fmSchalter('${k}',this.checked)"> ${t}
+      <input type="checkbox" id="fm-${k}" ${fmCfg[k]!==false?"checked":""} onchange="fmSchalter(${fmJs(k)},this.checked)"> ${t}
     </label>`).join("")}
     <div style="margin-top:8px">Milchpreis
       <input id="fm-milchpreis" type="text" inputmode="decimal" value="${typeof fmCfg.milchpreis==="number"?fmZahl(fmCfg.milchpreis):""}" style="width:70px" onchange="fmMilchpreisSetzen(this)"> ct/kg</div>
@@ -8247,10 +8353,14 @@ function restVomVortagLeeren(){
 // Rechner: bestehende Karten unverändert zeichnen, danach nur die Ergänzungen (bei AUS nichts)
 if(testEigeneDaten() && saved && saved.restbullen) data.restbullen=Object.assign({ rest:0, ziel:0, anz:0, collapsed:false }, saved.restbullen);
 const _buildCalcVorFressmenge = buildCalc;
+// Jede Ergänzung einzeln abgesichert (Sicherheitscheck S6): ein Fehler in einer Ergänzung (z. B. durch falsche Daten) darf
+// den Rechner nicht anhalten – die übrigen Teile werden trotzdem gezeichnet, der Fehler kommt ins Fehlerprotokoll
+function fmSicher(f){ try{ f(); }catch(e){ console.error("Fressmenge-Ergänzung "+(f.name||"")+" fehlgeschlagen:", e); } }
 buildCalc = function(){
-  if(!fmNurAnsehen()) fmTagesZuschlagAufraeumen();
-  restVomVortagLeeren();   // auch bei ausgeschalteter Fressmenge (sonst bliebe der Zuschlag von gestern stehen)
-  _buildCalcVorFressmenge(); zusammenKarteEinbauen(); fmRechnerErgaenzen(); fmRestHilfe(); fmRestKompakt(); fmMilchpreisKarte(); fmWetterKaesten(); fmRegenWaageZeilen(); fmRestNassKasten(); fmRestNassWaage();
+  if(!fmNurAnsehen()) fmSicher(fmTagesZuschlagAufraeumen);
+  fmSicher(restVomVortagLeeren);   // auch bei ausgeschalteter Fressmenge (sonst bliebe der Zuschlag von gestern stehen)
+  _buildCalcVorFressmenge();
+  [zusammenKarteEinbauen, fmRechnerErgaenzen, fmRestHilfe, fmRestKompakt, fmMilchpreisKarte, fmWetterKaesten, fmRegenWaageZeilen, fmRestNassKasten, fmRestNassWaage].forEach(fmSicher);
 };
 // Einstellungen: bei „zusammen“ vorher abgleichen und die übernommenen Zeilen grau zeigen (sonst unverändert)
 const _buildSettingsVorZusammen = buildSettings;
@@ -8333,7 +8443,7 @@ function fmResteAendern(id){
     const a=prompt(`Rest ${fmRestQuelleName(k)} am ${e.datum} (kg):`, typeof neu[k]==="number" ? fmZahl(neu[k]) : "");
     if(a===null) return;
     const v=parseFloat(String(a).replace(",","."));
-    if(isNaN(v) || v<0){ alert("Bitte die Restmenge in kg eingeben (z. B. 130)."); return; }
+    if(!Number.isFinite(v) || v<0 || v>FM_KG_GRENZE){ alert("Bitte die Restmenge in kg eingeben (z. B. 130)."); return; }
     neu[k]=v;
   }
   e.reste=neu; saveHistoryStorage();
@@ -8381,6 +8491,7 @@ buildHistory=function(){
 function fmWaageGesamt(feld){
   const v=parseFloat(String(feld.value).replace(",",".")), r1=num(data.restbullen.rest)||0;
   if(isNaN(v)) return;
+  if(!Number.isFinite(v) || v>FM_KG_GRENZE){ alert("Bitte die Menge in kg eingeben."); return; }
   if(v<r1){ alert(`Die Waage zeigt weniger als der erste Rest (${r1} kg). Bitte prüfen.`); return; }
   data.restbullen.rest2=Math.round((v-r1)*10)/10;
   save(); buildCalc();
@@ -8411,7 +8522,7 @@ function fmZeitenHtml(g){
   const abw=Math.round((f.verh-1)*100), st=fmZahl(f.mittel.toFixed(1));
   if(Math.abs(f.mittel-24)<=1.5) return "";
   return `<div class="fm-zeiten" style="font-size:13px;color:#d97a00;margin-top:4px">🕒 im Schnitt alle ${st} Std. gefüttert – Menge reicht ${abw>0?"nicht":"länger als"} 24 Std. (${abw>0?"+":""}${abw} %)
-    ${fmLern(g) ? `<button onclick="fmZeitenUebernehmen('${g.id}')" style="font-size:13px">Menge anpassen</button>` : ""}</div>`;
+    ${fmLern(g) ? `<button onclick="fmZeitenUebernehmen(${fmJs(g.id)})" style="font-size:13px">Menge anpassen</button>` : ""}</div>`;
 }
 // Tagesreihe einer Gruppe ohne Reste: gefüttert (kg je Tier, auf 24 Std. umgerechnet über den Abstand zur nächsten Fütterung)
 function fmOhneReihe(g){
@@ -8501,7 +8612,7 @@ function fmRationZeileHtml(g){
   const h=fmRationHinweise(x, g);
   return `<div class="fm-ration" data-karte="${k}" style="margin-top:10px;border-top:1px solid #eee;padding-top:6px;font-size:14px">
     Ration: ${h.length ? `<span style="color:#b36b00">⚠ ${h.length===1?"1 Hinweis":h.length+" Hinweise"}</span>` : `<span style="color:#2e7d32">✓ unauffällig</span>`}
-    <button onclick="fmVergleichUmschalten('${k}')" style="font-size:13px;margin-left:6px">${fmVergleichOffen===k?"▲":"▼"}</button>
+    <button onclick="fmVergleichUmschalten(${fmJs(k)})" style="font-size:13px;margin-left:6px">${fmVergleichOffen===k?"▲":"▼"}</button>
     ${fmVergleichOffen===k ? `<div class="fm-hinweise" style="font-size:13px;margin-top:4px">${h.map(t=>`<div style="color:#b36b00">⚠ ${fmEsc(t)}</div>`).join("")}</div>${fmVergleichHtml(k)}` : ""}
   </div>`;
 }
@@ -8515,11 +8626,11 @@ function fmAbladenOeffnen(gids, zusammen, fest){
   const teil=g=>{
     const pl=(g.staelle||[]).map(fmPlatz).filter(x=>x && !x.entfernt);
     return `${gruppen.length>1 ? `<div style="font-size:13px;color:#666;margin-top:8px">${fmEsc(g.name)}</div>` : ""}
-      ${pl.map((p,i)=>`<div class="fm-abladen-stall" data-platz="${p.id}" style="display:flex;align-items:center;gap:6px;padding:6px 0;border-bottom:1px solid #eee">
+      ${pl.map((p,i)=>`<div class="fm-abladen-stall" data-platz="${fmEsc(p.id)}" style="display:flex;align-items:center;gap:6px;padding:6px 0;border-bottom:1px solid #eee">
         <span style="flex:1">${i+1}. ${fmPlatzName(p)}</span>
-        <button class="fm-hoch" ${i===0?"disabled":""} onclick="fmStallVerschieben('${g.id}','${p.id}',-1)" style="padding:2px 10px">▲</button>
-        <button class="fm-runter" ${i===pl.length-1?"disabled":""} onclick="fmStallVerschieben('${g.id}','${p.id}',1)" style="padding:2px 10px">▼</button>
-        ${zusammen && i===pl.length-1 ? "" : `<button class="fm-anders-knopf" onclick="fmAndersOeffnen('${g.id}','${p.id}')" style="font-size:13px">anders abgeladen</button>`}
+        <button class="fm-hoch" ${i===0?"disabled":""} onclick="fmStallVerschieben(${fmJs(g.id)},${fmJs(p.id)},-1)" style="padding:2px 10px">▲</button>
+        <button class="fm-runter" ${i===pl.length-1?"disabled":""} onclick="fmStallVerschieben(${fmJs(g.id)},${fmJs(p.id)},1)" style="padding:2px 10px">▼</button>
+        ${zusammen && i===pl.length-1 ? "" : `<button class="fm-anders-knopf" onclick="fmAndersOeffnen(${fmJs(g.id)},${fmJs(p.id)})" style="font-size:13px">anders abgeladen</button>`}
       </div>`).join("")}`;
   };
   // „zusammen“: der letzte Stall einer Gruppe bekommt den Rest (kein „anders abgeladen“); Stall 1 ändert man über die Waage (Fritz 04.12.)
@@ -8703,11 +8814,15 @@ importBackup=function(event){
   r.onload=e=>{
     let z=null; try{ const b=JSON.parse(e.target.result); if(istFutterBackup(b)) z=b.zusatz; }catch(x){}
     if(!z || typeof z!=="object") return;
-    FM_BACKUP_SPEICHER.forEach(k=>{ if(z[k]!==undefined) try{ localStorage.setItem(k, JSON.stringify(z[k])); }catch(x){} });
-    if(z.fressmenge && typeof z.fressmenge==="object") fmCfg=z.fressmenge;
+    // Fressmenge-Einstellungen gelten für alle Geräte des Betriebs: nur nach Rückfrage ersetzen (Sicherheitscheck S12),
+    // Teile mit falscher Art fallen weg (S6)
+    const fm=z.fressmenge!==undefined ? fmCfgPruefen(z.fressmenge) : null;
+    const fmJa=!!fm && confirm("Fressmenge-Einstellungen aus dem Backup übernehmen?\n\nSie gelten danach für ALLE Geräte des Betriebs.");
+    FM_BACKUP_SPEICHER.forEach(k=>{ if(k==="fressmenge") return; if(z[k]!==undefined) try{ localStorage.setItem(k, JSON.stringify(z[k])); }catch(x){} });
+    if(fmJa){ try{ localStorage.setItem("fressmenge", JSON.stringify(fm)); }catch(x){} fmCfg=fm; }
     if(z.fmTage && typeof z.fmTage==="object") fmTage=z.fmTage;
-    if(z.fmMlp) fmMlp=z.fmMlp;
-    if(z.fmStallzahlen) fmStall=z.fmStallzahlen;
+    if(z.fmMlp) fmMlp=fmMlpPruefen(z.fmMlp);
+    if(z.fmStallzahlen) fmStall=fmStallPruefen(z.fmStallzahlen);
     if(z.fmZu && typeof z.fmZu==="object") fmZu=z.fmZu;
     if(z.einstellungenZu && typeof z.einstellungenZu==="object") einstellungenZu=z.einstellungenZu;
     if(Array.isArray(z.calcHist)) history=z.calcHist;
@@ -8882,7 +8997,7 @@ function fmRegenWaageZeilen(){
     const d=document.createElement("div"); d.className="fm-regen-waage"+(offen?"":" regen-zu"); d.style.cssText="font-size:14px;background:#e3f0fb;border-radius:8px;padding:8px 10px;margin:6px 0";
     // zugeklappt nur eine kleine Zeile (Fritz 29.11.)
     d.innerHTML=`<div style="cursor:pointer" onclick="fmZu['regen:${k}']=${offen};try{localStorage.setItem('fmZu',JSON.stringify(fmZu))}catch(e){};buildCalc()">${offen ? `▼ 💧 Wegen Regen mehr geladen? <span style="font-size:12px;color:#666">${lernt}</span>` : `💧 ${lernt} <span style="color:#999">›</span>`}</div>`
-      + (offen ? `<div style="margin-top:6px">Waage zeigt: ${zeilen.map(({it,i})=>{ const w=werte[k+"|"+i], plan=fmGeplantKg(k,i); return `${fmEsc(futterName(it))} <input type="text" inputmode="decimal" class="fm-regen-kg" data-i="${i}" placeholder="${Math.round(plan)}" value="${typeof w==="number"?Math.round(plan*(1+w/100)):""}" style="width:70px${typeof w==="number"?";background:#e8f5e9":""}" oninput="fmRegenWaage('${k}',${i},this,true)" onchange="fmRegenWaage('${k}',${i},this)"> kg`; }).join(" · ")}</div>` : "");
+      + (offen ? `<div style="margin-top:6px">Waage zeigt: ${zeilen.map(({it,i})=>{ const w=werte[k+"|"+i], plan=fmGeplantKg(k,i); return `${fmEsc(futterName(it))} <input type="text" inputmode="decimal" class="fm-regen-kg" data-i="${i}" placeholder="${Math.round(plan)}" value="${typeof w==="number"?Math.round(plan*(1+w/100)):""}" style="width:70px${typeof w==="number"?";background:#e8f5e9":""}" oninput="fmRegenWaage(${fmJs(k)},${i},this,true)" onchange="fmRegenWaage(${fmJs(k)},${i},this)"> kg`; }).join(" · ")}</div>` : "");
     const tot=body.querySelector(".total");
     if(tot) tot.insertAdjacentElement("beforebegin", d); else body.appendChild(d);
   });
@@ -8972,7 +9087,7 @@ function fmWetterKaesten(){
     if(!body || body.querySelector(".fm-wetter-vorschlag")) return;
     let html="";
     if(t && t.datum===heute && t.karten[k]){
-      html=`${t.art==="regen"?"💧 Regen":"🔥 Hitze"}-Anpassung für heute übernommen – morgen wieder normale Ration <button onclick="fmWetterZurueck('${k}')" style="font-size:13px">rückgängig</button>`;
+      html=`${t.art==="regen"?"💧 Regen":"🔥 Hitze"}-Anpassung für heute übernommen – morgen wieder normale Ration <button onclick="fmWetterZurueck(${fmJs(k)})" style="font-size:13px">rückgängig</button>`;
     } else if(v){
       const anz=num(karteK==="restbullen" ? restRechenTiere() : data[k].anz)||0, teile=data[k].items.filter(v.passt).map(it=>{ const pr=v.prozentFuer ? v.prozentFuer(it) : v.prozent; return `${fmEsc(futterName(it))} ${pr>0?"+":"−"}${fmZahl(Math.abs(pr).toFixed(0))} % (${pr>0?"+":"−"}${Math.round(Math.abs(it.kg*anz*pr/100))} kg)`; });
       if(!teile.length) return;
@@ -8984,7 +9099,7 @@ function fmWetterKaesten(){
       // (bei „zusammen mischen“ zählen die Tiere von Gruppe 2 mit – der Zuschlag gilt auch für sie)
       const anzMit = anz + (k==="kuehe" && kuehe2Zusammen() ? (num(data.kuehe2.anz)||0) : 0);
       if(!(anzMit>0) || !data[k].items.filter(v.passt).some(it=>it.kg>0)) return;
-      html=`${v.text} · ${v.art==="hitze" ? "Mischung "+(v.prozent>0?"+":"−")+fmZahl(Math.abs(v.prozent).toFixed(0))+" %" : teile.join(", ")} <button onclick="fmWetterUebernehmen('${k}')" style="font-size:13px">übernehmen</button>`;
+      html=`${v.text} · ${v.art==="hitze" ? "Mischung "+(v.prozent>0?"+":"−")+fmZahl(Math.abs(v.prozent).toFixed(0))+" %" : teile.join(", ")} <button onclick="fmWetterUebernehmen(${fmJs(k)})" style="font-size:13px">übernehmen</button>`;
     }
     if(!html) return;
     const d=document.createElement("div"); d.className="fm-wetter-vorschlag fm-vorschlag"; d.style.cssText=FM_VORSCHLAG_STIL; d.innerHTML=html;
@@ -9106,7 +9221,7 @@ async function fmKopieHochladen(){
   try{
     const roh=Storage.prototype.key, eintraege={};
     for(let i=0;i<localStorage.length;i++){ const n=roh.call(localStorage,i); if(n && n.indexOf("fmtest:")===0){ const k=n.slice(7); eintraege[k]=localStorage.getItem(k); } }
-    const ref=db.collection("test").doc(betriebId).collection("kopie"), TEIL=700000, jetzt=firebase.firestore.FieldValue.serverTimestamp();
+    const ref=db.collection("test").doc(betriebId).collection("kopie"), TEIL=300000, jetzt=firebase.firestore.FieldValue.serverTimestamp();
     for(const [k,v] of Object.entries(eintraege)){
       if(fmKopieStand[k]===v) continue;
       const wert=v===null ? "" : String(v), teile=[];
@@ -9427,7 +9542,7 @@ function restKarteWieAndere(body, komp){
     if(pr>0){
       const z=document.createElement("div"); z.className="fm-hm-zeile rest-empfehlung"; z.style.cssText="font-size:13px;color:#555;margin:4px 0 6px";
       // nur die Änderung, wie bei den Kühen (Wunsch Fritz 05.12.): „▲ 9 % mehr – übernehmen“
-      z.innerHTML=fmChipKnopf("rest-chip", true, `${f.verh>1?"▲":"▼"} ${fmAenderungText(f.verh>1?pr:-pr)}`, `fmVorschlagOhneUebernehmen('${g.id}','restbullen')`);
+      z.innerHTML=fmChipKnopf("rest-chip", true, `${f.verh>1?"▲":"▼"} ${fmAenderungText(f.verh>1?pr:-pr)}`, `fmVorschlagOhneUebernehmen(${fmJs(g.id)},'restbullen')`);
       tiere.insertAdjacentElement("afterend", z);
     }
   }
@@ -9490,7 +9605,7 @@ function restGesamtSetzen(wert, gezeigt){
   save(); buildCalc();
 }
 const _buildCalcVorDesign=buildCalc;
-buildCalc=function(){ _buildCalcVorDesign(); designRestKarte(); gesamtWieGespeichert(); };
+buildCalc=function(){ _buildCalcVorDesign(); fmSicher(designRestKarte); fmSicher(gesamtWieGespeichert); };
 // Einzelkarten (nur mit Fressmenge, Fritz 04.12.): nach dem Speichern zeigt „Gesamt“ die gespeicherte Menge (History des Tages),
 // z. B. wenn danach die Tierzahl geändert wurde. Restmischung: gespeichert + mitverfütterte Kuh-Reste (wie die Endsumme der Tabelle).
 // Nur Anzeige; an Regen-Tagen mit übernommenem Zuschlag bleibt die Rechner-Menge (History hat dann das trockene Futter).
@@ -9512,7 +9627,7 @@ function gesamtWieGespeichert(){
 function designFmDoppelt(){
   document.querySelectorAll("#fressmenge .fm-auswertung").forEach(box=>{
     const knopf=box.querySelector('button[onclick^="fmUebernehmen"]'), gid=box.dataset.gruppe; if(!knopf || !gid) return;
-    const imRechner=[...document.querySelectorAll(`#calc button[onclick^="fmVorschlagRestUebernehmen('${gid}'"]`)].some(x=>{ const k=x.closest(".category"); return !k || k.style.display!=="none"; });
+    const imRechner=[...document.querySelectorAll(`#calc button[onclick^="${CSS.escape("fmVorschlagRestUebernehmen("+JSON.stringify(String(gid)))}"]`)].some(x=>{ const k=x.closest(".category"); return !k || k.style.display!=="none"; });
     if(!imRechner) return;
     knopf.classList.add("design-aus");
     const sp=knopf.nextElementSibling; if(sp && sp.tagName==="SPAN") sp.classList.add("design-aus");
