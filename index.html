@@ -8885,7 +8885,7 @@ function fmRegenEchteMengen(vorher){
     if(e===vorher) break;
     const k = (kuehe2Zusammen() && e.kategorie==="kuehe2") ? "kuehe" : e.kategorie==="restbullen" ? "restRation" : e.kategorie, l=t.karten[k];
     if(!l || !l.length || !data[k]) continue;
-    const faktor={}; l.forEach(x=>{ if(x.vorher>0) faktor[futterName(fmZuschlagZeile(data[k].items,x)||{})]=x.nachher/x.vorher; });
+    const faktor={}; l.forEach(x=>{ if(x.vorher>0 && !x.w) faktor[futterName(fmZuschlagZeile(data[k].items,x)||{})]=x.nachher/x.vorher; });
     (e.futter||[]).forEach(f=>{ if(faktor[f.name]>0){ f.kg=f.kg/faktor[f.name]; geaendert=true; } });
     e.gesamt=(e.futter||[]).reduce((s,f)=>s+(f.kg||0),0);
   }
@@ -8938,6 +8938,12 @@ function fmWetterUebernehmen(k){
   if(fmCfg.tagesZuschlag.karten[k]) return;
   const l=[];
   data[k].items.forEach((it,i)=>{ if(v.passt(it)){ const vorher=it.kg, pr=v.prozentFuer ? v.prozentFuer(it) : v.prozent; it.kg=Math.round(vorher*(1+pr/100)*100)/100; l.push({ i, typ:it.type||null, name:it.type ? null : it.name, vorher, nachher:it.kg, p:pr }); } });
+  // Regenwasser in der Silage ersetzt Wasser aus der Ration (Wunsch Fritz 09.12.): Wasser je Tier um das Mehr an Silage
+  // kürzen (höchstens bis 0). Zurück/morgen wie die Silage über vorher/nachher; w:1 = in der History nicht zurückrechnen.
+  if(v.art==="regen"){
+    const mehr=l.reduce((s,x)=>s+(x.nachher-x.vorher),0);
+    data[k].items.forEach((it,i)=>{ if(it.type==="wasser" && it.kg>0 && mehr>0){ const vorher=it.kg; it.kg=Math.max(0, Math.round((vorher-mehr)*100)/100); if(it.kg!==vorher) l.push({ i, typ:"wasser", name:null, vorher, nachher:it.kg, p:0, w:1 }); } });
+  }
   fmCfg.tagesZuschlag.karten[k]=l;
   fmSpeichern(); save(); buildCalc();
 }
@@ -8960,6 +8966,10 @@ function fmWetterKaesten(){
     } else if(v){
       const anz=num(karteK==="restbullen" ? restRechenTiere() : data[k].anz)||0, teile=data[k].items.filter(v.passt).map(it=>{ const pr=v.prozentFuer ? v.prozentFuer(it) : v.prozent; return `${fmEsc(futterName(it))} ${pr>0?"+":"−"}${fmZahl(Math.abs(pr).toFixed(0))} % (${pr>0?"+":"−"}${Math.round(Math.abs(it.kg*anz*pr/100))} kg)`; });
       if(!teile.length) return;
+      if(v.art==="regen"){   // Wasser wird beim Übernehmen um das Regenwasser in der Silage gekürzt (Fritz 09.12.)
+        const mehr=data[k].items.filter(v.passt).reduce((s,it)=>s+it.kg*(v.prozentFuer ? v.prozentFuer(it) : v.prozent)/100,0), w=data[k].items.find(it=>it.type==="wasser" && it.kg>0);
+        if(w && mehr>0) teile.push(`${fmEsc(futterName(w))} −${Math.round(Math.min(w.kg, mehr)*anz)} kg`);
+      }
       // Fehler D4 (Fritz 29.11.): keine Tiere bzw. 0 kg betroffen → kein Vorschlag („+0 kg … übernehmen“)
       // (bei „zusammen mischen“ zählen die Tiere von Gruppe 2 mit – der Zuschlag gilt auch für sie)
       const anzMit = anz + (k==="kuehe" && kuehe2Zusammen() ? (num(data.kuehe2.anz)||0) : 0);
