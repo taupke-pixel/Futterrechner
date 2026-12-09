@@ -48,4 +48,17 @@ function neu(wasser, art) {
 { const c = neu(3, "hitze"); c.fmWetterUebernehmen("kuehe");
   const x = c.fmCfg.tagesZuschlag.karten.kuehe.find(x => x.typ === "wasser");
   pruefe("Hitze: Wasser wie bisher prozentual, kein Regen-Abzug", x && !x.w && Math.abs(x.nachher - 2.85) < 1e-9, JSON.stringify(x)); }
+{ // Nasser Rest: nur Regenwasser über dem Wasser der Ration zählt (Fritz 09.12.)
+  const code2 = `function fmIso(d){ return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0"); }
+function fmTagPlus(t,n){ const d=new Date(t+"T12:00:00"); d.setDate(d.getDate()+n); return fmIso(d); }
+function fmDraussen(it){ return !it.type; } function fmSilageName(it){ return it.name; }
+function fmRegenProzentAm(tag,name){ return PR[name]||0; }
+` + hol("fmRestNassFaktor");
+  const rechne = (wasser, PR) => { const data = { kuehe: { items: [{ name: "Mais", kg: 28 }, { name: "Schnitt 5", kg: 8 }, { type: "agf", kg: 4 }, { type: "wasser", kg: wasser }] } };
+    const ctx = { data, PR, Math, Date, String }; vm.createContext(ctx); vm.runInContext(code2, ctx); return ctx.fmRestNassFaktor("kuehe"); };
+  pruefe("Regenwasser kleiner als Wasser der Ration → Rest nicht nasser", rechne(3, { Mais: 5, "Schnitt 5": 10 }) === 1, rechne(3, { Mais: 5, "Schnitt 5": 10 }));
+  const f = rechne(3, { Mais: 20, "Schnitt 5": 10 });   // 5,6+0,8 = 6,4 kg Regen − 3 kg Wasser = 3,4 kg auf 43 kg
+  pruefe("mehr Regenwasser als Wasser → nur der Überschuss", Math.abs(f - (1 + 3.4 / 43)) < 1e-9, f);
+  pruefe("ohne Wasser in der Ration wie bisher", Math.abs(rechne(0, { Mais: 5 }) - (1 + 1.4 / 40)) < 1e-9, rechne(0, { Mais: 5 }));
+}
 console.log(fehler ? `${fehler} Fehler` : "alles grün"); process.exit(fehler ? 1 : 0);

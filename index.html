@@ -8997,7 +8997,10 @@ function fmRegenProzentAm(tag, name){
 function fmRestNassFaktor(k){
   if(!data[k]) return 1;
   const gestern=fmTagPlus(fmIso(new Date()),-1), alle=data[k].items.filter(it=>it.kg>0), summe=alle.reduce((s,it)=>s+it.kg,0);
-  const wasser=alle.filter(fmDraussen).reduce((s,it)=>s+it.kg*Math.max(0, fmRegenProzentAm(gestern, fmSilageName(it))||0)/100,0);
+  const regen=alle.filter(fmDraussen).reduce((s,it)=>s+it.kg*Math.max(0, fmRegenProzentAm(gestern, fmSilageName(it))||0)/100,0);
+  // Bei Regen kommt entsprechend weniger Wasser in die Ration (Fritz 09.12.: von Hand weggelassen bzw. beim Übernehmen gekürzt) –
+  // nasser als sonst ist der Rest nur um das Regenwasser, das über das Wasser der Ration hinausgeht
+  const rationWasser=alle.filter(it=>it.type==="wasser").reduce((s,it)=>s+it.kg,0), wasser=Math.max(0, regen-rationWasser);
   return summe>0 ? 1+wasser/summe : 1;
 }
 // (Zeile „Reste weggeworfen oder anders verwertet? [Tag nicht werten]“ entfernt, Fritz 04.12.: kein Rest = leergefressen; Tage ohne
