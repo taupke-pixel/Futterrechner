@@ -218,6 +218,7 @@ async function main() {
     });
 
     await pruefe("Rechner zeichnet sich in Ruhe nicht dauernd neu; Fressmenge AUS → Restmischung wie früher", async () => {
+      await A.waitForTimeout(3000);   // „in Ruhe“: erst die Rückmeldungen vom Speichern im Schritt davor abwarten (10.12.)
       const n = await A.evaluate(async () => { let n = 0; const alt = buildCalc; buildCalc = function () { n++; return alt.apply(this, arguments); }; await new Promise(r => setTimeout(r, 3000)); buildCalc = alt; return n; });
       assert(n <= 2, n + "× neu gezeichnet");
       await A.evaluate(() => { fmCfg.an = false; buildCalc(); });
