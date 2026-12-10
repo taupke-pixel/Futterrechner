@@ -108,7 +108,7 @@ async function main() {
       assert.deepStrictEqual(await chips(), []);
     });
 
-    await pruefe("Einzelkarten (getrennt): Feld 62,9 allein kein Chip; Tiere von Hand bei Gruppe 2 (normal und „aufwerten“ mit onblur-Feld) → Zuschlag 9,1 / 14,4 %", async () => {
+    await pruefe("Einzelkarten (getrennt): Feld 62,9 allein kein Chip; Tiere von Hand bei Gruppe 2 (normal und „aufwerten“ mit onblur-Feld) → Zuschlag 9,1 / 14,4 %; kilo-Gesamt und Zielgewicht ebenso", async () => {
       await lageAnlegen(page, FRITZ);
       const r = await page.evaluate(() => { kuehe2ModusSetzen("normal"); data.kuehe2.collapsed = false; save(); buildCalc();
         const k = n => document.querySelector("#calc .cat-header.cat-" + n).closest(".category");
@@ -126,6 +126,19 @@ async function main() {
       await feld.fill("62.9"); await feld.evaluate(e => e.blur()); await page.waitForTimeout(300);
       assert.deepStrictEqual(await gruppe("g2"), { z: 14.4, basis: 55, anz: 62.9 });
       assert.strictEqual(await page.evaluate(() => document.querySelector("#calc .cat-header.cat-kuehe2").closest(".category").querySelectorAll(".fm-hm-zeile").length), 0);
+      // kilo-Gesamtgewicht (Stall 1) und Zielgewicht (Gruppe 2) zählen wie die Tierzahl (Fritz 10.12.)
+      const pro1 = await page.evaluate(() => { [data.kuehe, data.kuehe2].forEach(c => { if (!(c.items.reduce((s, i) => s + i.kg, 0) > 0)) c.items[0].kg = 50; }); kiloMode.kuehe = true; buildCalc(); return data.kuehe.items.reduce((s, i) => s + i.kg, 0); });
+      assert(pro1 > 0, "Stall 1 ohne Ration");
+      await page.locator("#total-kuehe").click();
+      const ed = page.locator("#total-kuehe input"); await ed.fill((pro1 * 42).toFixed(1)); await ed.evaluate(e => e.blur()); await page.waitForTimeout(300);
+      const g1 = await gruppe("g1"); assert.deepStrictEqual(g1, { z: 13.5, basis: 37, anz: 42 });
+      await page.evaluate(() => { kiloMode.kuehe = false; buildCalc(); });
+      const pro2 = await page.evaluate(() => { kuehe2ModusSetzen("aufwerten"); data.kuehe2.collapsed = false; save(); buildCalc(); return 0; }) + await page.evaluate(() => data.kuehe2.items.reduce((s, i) => s + (i.kg > 0 ? i.kg : 0), 0));
+      const ziel = page.locator('#calc input[oninput*="data.kuehe2.ziel=num(this.value)"]');
+      if (pro2 > 0 && await ziel.count()) {
+        await ziel.fill((pro2 * 58).toFixed(1)); await ziel.evaluate(e => e.blur()); await page.waitForTimeout(300);
+        assert.deepStrictEqual(await gruppe("g2"), { z: 5.5, basis: 55, anz: 58 });
+      } else console.log("   (Zielgewicht-Feld nicht in dieser Lage)");
       await page.evaluate(() => { kuehe2ModusSetzen("zusammen"); save(); buildCalc(); });
     });
 

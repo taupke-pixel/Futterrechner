@@ -7048,12 +7048,16 @@ function fmHmUebernehmen(gid, k){
 // Tierzahl einer Kuhgruppe mit Resten von Hand geändert (Feld „Tiere“, auch in der zusammen-Karte; Wunsch Fritz 10.12.):
 // gilt als neuer Zuschlag = (Tiere ÷ Herdenmanager − 1) × 100 (0 … 50 % wie im Feld „Rest-Zuschlag“), Basis = jetzige Herdenmanager-Zahl.
 // Die Eingabe selbst läuft unverändert über die bestehenden oninput/onblur; das hier kommt danach.
+// Seit 10.12. (Fritz): auch kilo-Gesamtgewicht und Zielgewicht – jede Eingabe, nach der die Tierzahl anders ist als beim Betreten des Felds.
+const fmAnzStand=()=>({ kuehe:num((data.kuehe||{}).anz), kuehe2:num((data.kuehe2||{}).anz) });
+document.addEventListener("focusin", e=>{
+  const f=e.target; if(f && f.tagName==="INPUT" && f.closest && f.closest("#calc")) f._fmAnz=fmAnzStand();
+}, true);
 document.addEventListener("change", e=>{
-  const f=e.target; if(!f || f.tagName!=="INPUT" || !f.closest || !f.closest("#calc")) return;
-  const m=/data\.(kuehe2?)\.anz=num\(this\.value\)/.exec((f.getAttribute("oninput")||"")+" "+(f.getAttribute("onblur")||""));
-  if(!m) return;
-  // erst nach dem Verlassen des Felds (Kühe Gruppe 2 übernimmt die Zahl erst in onblur)
-  const los=()=>setTimeout(()=>fmTierzahlHand(m[1]),0);
+  const f=e.target; if(!f || f.tagName!=="INPUT" || !f.closest || !f.closest("#calc") || !f._fmAnz) return;
+  const vorher=f._fmAnz;
+  // erst nach dem Verlassen des Felds (Gruppe 2 und kilo-Gesamt übernehmen die Zahl erst in onblur)
+  const los=()=>setTimeout(()=>{ const jetzt=fmAnzStand(); ["kuehe","kuehe2"].forEach(k=>{ if(Math.abs(jetzt[k]-vorher[k])>=0.05) fmTierzahlHand(k); }); },0);
   if(document.activeElement===f) f.addEventListener("blur", los, { once:true }); else los();
 }, true);
 function fmTierzahlHand(k){
@@ -7082,13 +7086,20 @@ function fmAbladenHtml(g, gesamt){
   }).join("")}</div>`;
 }
 // Gruppe ohne Reste: Menge aus den Ställen übernehmen (Restmischung: Zielgewicht wie bei Eingabe von Hand, sonst Tierzahl passend zur Menge)
+// Ration je Tier ohne den heute übernommenen Regen-/Hitze-Zuschlag (die geschätzte Menge gilt für die normale Ration; Fritz 10.12.)
+function fmProOhneWetter(k){
+  const items=(data[k]||{}).items||[], t=fmCfg.tagesZuschlag, l=t && t.datum===fmIso(new Date()) && t.karten ? t.karten[k] : null;
+  const kg=items.map(i=>i.kg>0?i.kg:0);
+  (l||[]).forEach(x=>{ const it=fmZuschlagZeile(items, x), i=items.indexOf(it); if(i>=0 && x.vorher>=0) kg[i]=x.vorher; });
+  return kg.reduce((s,v)=>s+v,0);
+}
 function fmMengeUebernehmen(k, kg){
   if(k==="restbullen"){
     data.restbullen.ziel=Math.round(kg);
     let proBulle=0; restRation().forEach(i=>{ if(i.kg>0) proBulle+=i.kg; });
     data.restbullen.anz = proBulle>0 ? Math.round(data.restbullen.ziel/proBulle) : 0;
   } else {
-    const pro=data[k].items.reduce((s,i)=>s+(i.kg>0?i.kg:0),0);
+    const pro=fmProOhneWetter(k);
     if(!(pro>0)) return;
     data[k].anz=Math.round(kg/pro*10)/10;
   }
@@ -7126,11 +7137,11 @@ function fmRechnerErgaenzen(){
         const f=fmVorschlagOhne(g, true), pr=f ? Math.round(Math.abs(f.verh-1)*100) : 0;
         // Menge aus den Ställen passt nicht zur Karte? Andere Karten: verglichen wird die Tierzahl, die „übernehmen“ setzen würde
         // (eine Nachkommastelle) – sonst bliebe der Knopf nach dem Drücken wegen der Rundung stehen (Fritz 09.12.)
-        const pro = k==="restbullen" ? 0 : data[k].items.reduce((s,i)=>s+(i.kg>0?i.kg:0),0);
+        const pro = k==="restbullen" ? 0 : fmProOhneWetter(k);
         const anders = k!=="restbullen" && pro>0 ? Math.round(m.kg/pro*10)/10!==(num(data[k].anz)||0) : Math.abs(m.kg-(ist||0))>=1;
         const hm = anders ? `Herdenmanager: ${fmTiere(n)}` : "";
         if(pr>0) zeile.innerHTML=fmChipKnopf("fm-hm-chip", true, `${f.verh>1?"▲":"▼"} ${hm ? hm+", " : ""}${fmAenderungText(f.verh>1?pr:-pr)}`, `fmVorschlagOhneUebernehmen(${fmJs(g.id)},${fmJs(k)})`);
-        else if(hm) zeile.innerHTML=fmChipKnopf("fm-hm-chip", false, `${hm} · ${fmZahl(Math.round(m.kg))} kg`, `fmMengeUebernehmen(${fmJs(k)},${m.kg.toFixed(1)})`);
+        else if(hm) zeile.innerHTML=fmChipKnopf("fm-hm-chip", false, `${hm} · ${fmZahl(Math.round(k!=="restbullen" && pro>0 ? m.kg*data[k].items.reduce((s,i)=>s+(i.kg>0?i.kg:0),0)/pro : m.kg))} kg`, `fmMengeUebernehmen(${fmJs(k)},${m.kg.toFixed(1)})`);
       }
       const feld=body.querySelector("input");
       if(zeile.innerHTML){ if(feld) feld.insertAdjacentElement("afterend", zeile); else body.prepend(zeile); }

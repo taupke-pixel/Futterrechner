@@ -221,7 +221,8 @@ async function main() {
     });
 
     await pruefe("Kuhgruppe (mit Resten): Tierzahl mit Zuschlag hängt nicht an den Richtwerten – unverändert 60 Tiere + 4 %", async () => {
-      const r = await A.evaluate(() => ({ n: fmTierzahlGruppe(fmCfg.gruppen[0]), z: fmTierzahlMitZuschlag(fmCfg.gruppen[0], 60), lern: !!fmLern(fmCfg.gruppen[0]) }));
+      // seit 10.12. übernimmt der erste Start eine von Hand gesetzte Tierzahl als Zuschlag – hier zählt nur: Richtwerte ändern nichts
+      const r = await A.evaluate(() => { const g = fmCfg.gruppen[0]; g.hmBasis = 60; g.zuschlag = 4; return { n: fmTierzahlGruppe(g), z: fmTierzahlMitZuschlag(g, 60), lern: !!fmLern(g) }; });
       assert.deepStrictEqual(r, { n: 60, z: 62.4, lern: false });
     });
 
