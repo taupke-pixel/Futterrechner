@@ -2,6 +2,8 @@
 //  1) Gesamt-Feld nur antippen und wieder verlassen ändert nichts (früher stieg die Menge jedes Mal um das Wasser aus dem Rest der Kühe).
 //  2) Angezeigte Zahl eingeben → genau dieselbe Zahl steht wieder da. Andere Zahl eingeben → „Gesamt“ zeigt genau diese Zahl.
 //  3) kg eingeben → Feld „Tiere“ = Zielgewicht ÷ Ration je Tier (eine Nachkommastelle); Tiere eingeben → Zielgewicht = Tiere × Ration.
+//  Seit 10.12. (Fritz, „echte Tierzahl + %“): Feld „Tiere“ = echte Tierzahl (Herdenmanager 30), daneben „+x %“ aus dem Zielgewicht;
+//  Tiere eintippen = neue echte Zahl, % bleibt (Zielgewicht = Tiere × (1 + %) × Ration).
 //  4) Speichern nimmt die Tierzahl mit; danach ändert Antippen/Verlassen weiter nichts. Spiegel: Gesamt nicht änderbar.
 // Start: powershell -ExecutionPolicy Bypass -NoProfile -File tests/emulator.ps1 "node tests/fressmenge-restkilo.js"
 const path = require("path");
@@ -35,7 +37,10 @@ async function main() {
   const stand = () => A.evaluate(() => ({ val: document.getElementById("total-restbullen").dataset.val, text: document.getElementById("total-restbullen").textContent.trim(),
     ziel: data.restbullen.ziel, anz: data.restbullen.anz, rechnet: restGesamtRechnen(), pro: restRationSumme(),
     tiere: document.querySelector("#calc .fm-rest-kompakt > div input").value,
-    hm: (document.querySelector("#calc .rest-hm-hinweis") || {}).textContent || "" }));
+    hm: (document.querySelector("#calc .rest-hm-hinweis") || {}).textContent || "",
+    pill: (document.querySelector("#calc .fm-rest-kompakt .fm-prozent") || {}).textContent || "" }));
+  // „± %“ aus dem Zielgewicht bei echter Tierzahl hb (seit 10.12.)
+  const pillAus = (st, hb) => { const p = Math.round((st.ziel / st.pro / hb - 1) * 1000) / 10; return Math.abs(p) < 0.05 ? "" : (p > 0 ? "+" : "−") + String(Math.abs(p)).replace(".", ",") + " %"; };
   // Gesamt antippen, Wert eintragen (null = nichts tippen) und Feld verlassen
   const gesamt = async wert => {
     await A.click("#total-restbullen");
@@ -82,12 +87,12 @@ async function main() {
     });
     const start = await stand();
 
-    await pruefe("Ausgang: „Gesamt“ = Zielgewicht + Wasser aus dem Rest der Kühe; Feld „Tiere“ zeigt 50 (passend zum Ziel), Herdenmanager 30 klein daneben", async () => {
+    await pruefe("Ausgang: „Gesamt“ = Zielgewicht + Wasser aus dem Rest der Kühe; Feld „Tiere“ zeigt 30 (Herdenmanager) + „+66,7 %“ (Ziel = 50 Tiere)", async () => {
       nah(start.ziel, 50 * start.pro, 1e-9, "Ziel");
       assert(parseFloat(start.val) > start.ziel + 5, "kein Wasser aus dem Rest obendrauf: " + JSON.stringify(start));
       assert.strictEqual(start.val, start.rechnet.toFixed(1), "restGesamtRechnen passt nicht zur Anzeige");
-      assert.strictEqual(start.tiere, "50");
-      assert.strictEqual(start.hm.trim(), "(Herdenmanager: 30)");
+      assert.strictEqual(start.tiere, "30");
+      assert.strictEqual(start.pill, "+66,7 %"); assert.strictEqual(start.hm, "");
     });
 
     await pruefe("Fehler 1: Gesamt-Feld 5× antippen und verlassen → Menge, Zielgewicht und Tierzahl bleiben gleich", async () => {
@@ -108,7 +113,7 @@ async function main() {
       for (let i = 0; i < 5; i++) { await tiere(null); const s = await stand(); assert.deepStrictEqual([s.val, s.ziel, s.anz, s.tiere], [start.val, start.ziel, start.anz, start.tiere], "Runde " + (i + 1)); }
     });
 
-    await pruefe("Fehler 2: 900 kg eingeben → „Gesamt: 900.0 kg“, Zielgewicht = 900 − Wasser aus dem Rest, Tiere = Ziel ÷ Ration (eine Nachkommastelle)", async () => {
+    await pruefe("Fehler 2: 900 kg eingeben → „Gesamt: 900.0 kg“, Zielgewicht = 900 − Wasser aus dem Rest, Tiere = Ziel ÷ Ration (eine Nachkommastelle), Feld 30 + % passend zum Ziel", async () => {
       const wasser = parseFloat(start.val) - start.ziel;
       await gesamt(900);
       const s = await stand();
@@ -117,24 +122,26 @@ async function main() {
       nah(s.ziel, 900 - wasser, 0.06, "Zielgewicht");
       const soll = Math.round(s.ziel / s.pro * 10) / 10;
       assert.strictEqual(s.anz, soll, "gespeicherte Tierzahl");
-      assert.strictEqual(s.tiere, String(soll), "Feld Tiere");
-      assert(/^\d+(\.\d)?$/.test(s.tiere), "mehr als eine Nachkommastelle: " + s.tiere);
+      assert.strictEqual(s.tiere, "30", "Feld Tiere"); assert.strictEqual(s.pill, pillAus(s, 30));
       // danach wieder nur antippen/verlassen: bleibt
       for (let i = 0; i < 5; i++) await gesamt(null);
       const s2 = await stand();
       assert.deepStrictEqual([s2.val, s2.ziel, s2.anz, s2.tiere], [s.val, s.ziel, s.anz, s.tiere]);
     });
 
-    await pruefe("Tiere eingeben: 40 → Zielgewicht = 40 × Ration, „Gesamt“ = Ziel + Wasser aus dem Rest, Feld zeigt 40; 30 (= Herdenmanager) → kein Hinweis mehr", async () => {
+    await pruefe("Tiere eingeben (echte Zahl): 40 → Tiere = 40 × (1 + %), Zielgewicht = Tiere × Ration, % bleibt, „Gesamt“ = Ziel + Wasser aus dem Rest; 30 zurück", async () => {
+      const vor = await stand(), p = parseFloat(vor.pill.replace("−", "-").replace(",", "."));
       await tiere(40);
       let s = await stand();
-      nah(s.ziel, 40 * s.pro, 1e-9, "Zielgewicht"); assert.strictEqual(s.anz, 40); assert.strictEqual(s.tiere, "40");
+      const a40 = Math.round(40 * (1 + p / 100) * 10) / 10;
+      assert.strictEqual(s.anz, a40); nah(s.ziel, Math.round(a40 * s.pro * 100) / 100, 1e-9, "Zielgewicht"); assert.strictEqual(s.tiere, "40"); assert.strictEqual(s.pill, vor.pill);
       nah(parseFloat(s.val), s.ziel + (parseFloat(start.val) - start.ziel), 0.11, "Gesamt");
       assert.strictEqual(s.val, s.rechnet.toFixed(1));
-      assert.strictEqual(s.hm.trim(), "(Herdenmanager: 30)");
+      assert.strictEqual(s.hm, "");
       await tiere(30);
       s = await stand();
-      nah(s.ziel, 30 * s.pro, 1e-9, "Zielgewicht"); assert.strictEqual(s.tiere, "30"); assert.strictEqual(s.hm, "");
+      const a30 = Math.round(30 * (1 + p / 100) * 10) / 10;
+      assert.strictEqual(s.anz, a30); nah(s.ziel, Math.round(a30 * s.pro * 100) / 100, 1e-9, "Zielgewicht"); assert.strictEqual(s.tiere, "30"); assert.strictEqual(s.pill, vor.pill);
       // hin und zurück: angezeigtes Gesamt eingeben ändert die 30 Tiere nicht
       await gesamt(s.val);
       const s2 = await stand();
@@ -146,7 +153,7 @@ async function main() {
       await gesamt(600);
       const s = await stand();
       assert.strictEqual(s.ziel, 600); assert.strictEqual(s.val, "600.0");
-      assert.strictEqual(s.tiere, String(Math.round(600 / s.pro * 10) / 10));
+      assert.strictEqual(s.anz, Math.round(600 / s.pro * 10) / 10); assert.strictEqual(s.tiere, "30"); assert.strictEqual(s.pill, pillAus(s, 30));
       for (let i = 0; i < 3; i++) await gesamt(null);
       assert.strictEqual((await stand()).ziel, 600);
     });
@@ -164,7 +171,7 @@ async function main() {
     await pruefe("Ohne Zielgewicht: Feld „Tiere“ zeigt den Herdenmanager (30), Antippen/Verlassen von Tiere und Gesamt setzt kein Zielgewicht", async () => {
       await A.evaluate(() => { data.restbullen.ziel = 0; data.restbullen.anz = 0; save(); buildCalc(); });
       const s = await stand();
-      assert.strictEqual(s.tiere, "30"); assert.strictEqual(s.hm, "");
+      assert.strictEqual(s.tiere, "30"); assert.strictEqual(s.hm, ""); assert.strictEqual(s.pill, "");
       for (let i = 0; i < 3; i++) { await tiere(null); await gesamt(null); }
       const s2 = await stand();
       assert.deepStrictEqual([s2.val, s2.ziel, s2.anz, s2.tiere], [s.val, 0, 0, "30"]);
@@ -172,14 +179,14 @@ async function main() {
       await gesamt(800);
       const s3 = await stand();
       assert.strictEqual(s3.val, "800.0"); nah(s3.rechnet, 800, 0.01, "Gesamt gerechnet");
-      assert.strictEqual(s3.tiere, String(Math.round(s3.ziel / s3.pro * 10) / 10));
+      assert.strictEqual(s3.anz, Math.round(s3.ziel / s3.pro * 10) / 10); assert.strictEqual(s3.tiere, "30"); assert.strictEqual(s3.pill, pillAus(s3, 30));
     });
 
     await pruefe("Speichern: Eintrag mit der Tierzahl der Karte; danach ändert Antippen/Verlassen weiter nichts", async () => {
       const vor = await stand();
       await restKarte.locator(".total button", { hasText: "Speichern" }).click();
       const e = await A.evaluate(() => { const x = historyData.find(e => e.kategorie === "restbullen" && e.datum === getToday()); return x && { tiere: x.tiere, gesamt: x.gesamt, reste: x.reste }; });
-      assert(e && e.tiere === vor.anz && String(e.tiere) === vor.tiere && e.reste.kuehe === 130 && e.reste.kuehe2 === 100, JSON.stringify(e));
+      assert(e && e.tiere === vor.anz && e.reste.kuehe === 130 && e.reste.kuehe2 === 100, JSON.stringify(e));
       nah(e.gesamt + 230, 800, 0.01, "gespeichert + Kuh-Reste");
       assert((await restKarte.locator(".total").innerText()).includes("Gespeichert"));
       for (let i = 0; i < 5; i++) await gesamt(null);

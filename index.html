@@ -5646,7 +5646,7 @@ function fmTeilOk(u, wert){
   if(A.liste.includes(u)){
     if(!Array.isArray(wert)) return false;
     if(u==="gruppen") return wert.every(g=>fmIstObjekt(g) && fmIdOk(g.id) && (g.staelle===undefined || (Array.isArray(g.staelle) && g.staelle.every(fmIdOk)))
-      && (g.hmBasis===undefined || (fmEndlich(g.hmBasis) && g.hmBasis>=0)));
+      && (g.hmBasis===undefined || (fmEndlich(g.hmBasis) && g.hmBasis>=0)) && (g.prozent===undefined || fmEndlich(g.prozent)));
     if(u==="varianten") return wert.every(x=>fmIstObjekt(x) && fmIdOk(x.id));
     if(u==="nichtFuettern") return wert.every(fmIdOk);
     return wert.every(x=>fmIstObjekt(x));
@@ -6921,13 +6921,17 @@ function fmUebernehmen(id, art){
   if(!confirm(`${g.name}: Rest-Zuschlag von ${fmZahl(vorher)} % auf ${fmZahl(neu)} % ändern?\nDie Ration bleibt gleich – es wird für entsprechend mehr bzw. weniger Tiere gemischt.`)) return;
   fmZuschlagSetzen(g, neu, art);
 }
-function fmZuschlagSetzen(g, neu, art){
+// anzLassen=true: Tierzahl im Rechner nicht anfassen (der Zuschlag kommt gerade aus der Tierzahl, z. B. kilo-Gesamt)
+function fmZuschlagSetzen(g, neu, art, anzLassen){
+  const L=!anzLassen && fmGruppeFuerKarte(g.karte)===g ? fmTierzahlLage(g.karte) : null;   // zuerst (setzt beim ersten Start ggf. die Basis)
   const vorher=fmZuschlag(g);
   g.zuschlag=neu; g.zuschlagSeit=new Date().toISOString();
   (fmCfg.protokoll=fmCfg.protokoll||[]).push({ zeit:g.zuschlagSeit, geraet:geraeteUid, gruppe:g.name, art, vorher });
-  // Tierzahl im Rechner gleich mitziehen, wenn sie aus dem Herdenmanager übernommen war
+  // Tierzahl im Rechner gleich mitziehen: mit Herdenmanager-Tierzahl an der Karte ist der Zuschlag das „+ %“ neben der echten
+  // Tierzahl (Fritz 10.12.) → Tiere = echte Zahl × (1 + Zuschlag); sonst wie bisher nur, wenn sie aus dem Herdenmanager übernommen war
   const n=fmTierzahlGruppe(g);
-  if(data[g.karte] && fmStall && n>0 && Math.abs(num(data[g.karte].anz)-Math.round(n*(1+vorher/100)*10)/10)<0.05){ data[g.karte].anz=fmTierzahlMitZuschlag(g, n); fmHmBasisSetzen(g, n); }
+  if(L && !L.leer) fmAnzAnwenden(g.karte, Math.round(L.hb*(1+neu/100)*10)/10, true);
+  else if(!anzLassen && data[g.karte] && fmStall && n>0 && Math.abs(num(data[g.karte].anz)-Math.round(n*(1+vorher/100)*10)/10)<0.05){ data[g.karte].anz=fmTierzahlMitZuschlag(g, n); fmHmBasisSetzen(g, n); }
   save(); buildCalc(); fmSpeichern();
 }
 // Rest-Zuschlag von Hand (Futtergruppe aufgeklappt)
@@ -7003,7 +7007,7 @@ function fmHmBasis(g, n){
   }
   return n;
 }
-function fmHmBasisSetzen(g, n){ if(g && g.art==="rest" && n>0) g.hmBasis=n; }
+function fmHmBasisSetzen(g, n){ if(g && n>0) g.hmBasis=n; }   // seit 10.12. alle Gruppen (echte Tierzahl im Feld „Tiere“)
 function fmRestChipHtml(g, k, n, klasse){
   const d = n>0 ? Math.round((n-fmHmBasis(g, n))*10)/10 : 0, ad=Math.abs(d), v=fmVorschlagRest(g, k, true);   // Basis zuerst (setzt beim ersten Start ggf. den Zuschlag)
   const hm = d ? `Herdenmanager: ${fmZahl(ad)} ${ad===1?"Kuh":"Kühe"} ${d>0?"mehr":"weniger"}` : "";
@@ -7017,7 +7021,7 @@ function fmVorschlagRestUebernehmen(gid, k){
   const g=fmGruppen().find(x=>x.id===gid), v=fmVorschlagRest(g, k); if(!v) return;
   fmHmBasisSetzen(g, fmTierzahlGruppe(g));
   fmZuschlagSetzen(g, v.neu, v.art);
-  data[k].anz=v.tiere; save(); buildCalc();
+  fmAnzAnwenden(k, v.tiere); buildCalc();
 }
 // Gruppe ohne Reste: Futter reichte im Schnitt nicht 24 Std. (mehr als 1,5 Std. daneben) → Menge anpassen
 // anzeigen=true: auch im Spiegel (Chip an der Restmischung, gesperrt)
@@ -7029,6 +7033,8 @@ function fmVorschlagOhne(g, anzeigen){
 function fmVorschlagOhneUebernehmen(gid, k){
   const g=fmGruppen().find(x=>x.id===gid), l=g && fmLern(g), f=fmVorschlagOhne(g); if(!l || !f) return;
   fmLernTsAnpassen(g, l); l.faktor*=f.verh; l.seit=fmIso(new Date()); l.quelle="futterzeiten";
+  fmHmBasisSetzen(g, fmTierzahlGruppe(g));   // die Menge gilt für die jetzige Herdenmanager-Zahl (= neue echte Tierzahl im Feld)
+  delete g.prozent;                          // „+ %“ ergibt sich danach aus der neuen Tierzahl
   fmCfgMerken();
   const m=fmGruppeMenge(g);
   if(m) fmMengeUebernehmen(k, m.kg); else buildCalc();
@@ -7043,32 +7049,161 @@ function fmTierzahlUebernehmen(k, n){ data[k].anz=n; save(); buildCalc(); }
 function fmHmUebernehmen(gid, k){
   const g=fmGruppen().find(x=>x.id===gid), n=g ? fmTierzahlGruppe(g) : 0; if(!g || !(n>0) || fmNurAnsehen() || !data[k]) return;
   fmHmBasisSetzen(g, n); fmCfgMerken();
-  fmTierzahlUebernehmen(k, fmTierzahlMitZuschlag(g, n));
+  fmAnzAnwenden(k, fmTierzahlMitZuschlag(g, n)); buildCalc();
 }
-// Tierzahl einer Kuhgruppe mit Resten von Hand geändert (Feld „Tiere“, auch in der zusammen-Karte; Wunsch Fritz 10.12.):
-// gilt als neuer Zuschlag = (Tiere ÷ Herdenmanager − 1) × 100 (0 … 50 % wie im Feld „Rest-Zuschlag“), Basis = jetzige Herdenmanager-Zahl.
-// Die Eingabe selbst läuft unverändert über die bestehenden oninput/onblur; das hier kommt danach.
-// Seit 10.12. (Fritz): auch kilo-Gesamtgewicht und Zielgewicht – jede Eingabe, nach der die Tierzahl anders ist als beim Betreten des Felds.
-const fmAnzStand=()=>({ kuehe:num((data.kuehe||{}).anz), kuehe2:num((data.kuehe2||{}).anz) });
+// --- Echte Tierzahl + „± %“ an der Karte (Wunsch Fritz 10.12.2026, alle Karten mit Futtergruppe und Herdenmanager-Zahl) ---
+// Im Feld „Tiere“ steht die ECHTE Tierzahl (g.hmBasis, z. B. 37), daneben klein grau, um wie viel % mehr/weniger gefüttert wird
+// („+8 %“, „−15 %“). Gerechnet wird unverändert mit data[k].anz (bzw. Restmischung data.restbullen.ziel/anz): anz = echt × (1 + %/100).
+//  – Gruppe mit Resten: % = Rest-Zuschlag (g.zuschlag, bleibt gleich). Gruppe ohne Reste: % aus anz (gemerkt in g.prozent, damit die
+//    Rundung auf 0,1 Tiere das % nicht verschiebt). Restmischung: Zielgewicht ÷ (echt × Ration je Tier ohne heutigen Wetter-Zuschlag).
+//  – Tierzahl eintippen = neue echte Zahl, % bleibt. „%“ antippen = % ändern (Reste: Zuschlag 0 … 50; ohne Reste: Lernfaktor mit).
+//  – kilo-Gesamt/Zielgewicht ändern anz → % folgt (Reste: Zuschlag; ohne Reste: Lernfaktor im selben Verhältnis).
+// Ohne Futtergruppe, Fressmenge aus oder ohne Herdenmanager-Zahl bleibt das Feld wie bisher. Spiegel: nur anzeigen.
+function fmRestPro0(){
+  const regen = typeof fmRegenFaktoren==="function" ? fmRegenFaktoren("restRation") : null;
+  return restRation().reduce((s,b)=>s+(b.kg>0 ? b.kg/((regen && regen.get(b))||1) : 0),0);
+}
+// → { g, n (Herdenmanager), hb (echte Tierzahl), a (Tiere, mit denen gerechnet wird), p (%), leer (anz 0) } oder null
+function fmTierzahlLage(k){
+  if(typeof fmAn!=="function" || !fmAn() || !fmStall || fmCfg.tierzahlHM===false || !data[k]) return null;
+  const g=fmGruppeFuerKarte(k); if(!g) return null;
+  const n=fmTierzahlGruppe(g); if(!(n>0)) return null;
+  let hb=fmHmBasis(g, n), a, tol=0.051;
+  if(k==="restbullen"){
+    const pro=fmRestPro0(), ziel=num(data.restbullen.ziel)||0;
+    if(!(pro>0)) return null;
+    // ohne Zielgewicht rechnet die Restmischung schon mit der Herdenmanager-Zahl (restTiere)
+    if(!(ziel>0)){ if(hb!==n && !fmNurAnsehen()){ g.hmBasis=n; setTimeout(fmCfgMerken,0); } hb=n; a=n; }
+    else { a=ziel/pro; tol=Math.max(tol, 0.6/pro); }
+  } else a=num(data[k].anz)||0;
+  if(!(hb>0)) return null;
+  const gp = g.art==="rest" ? fmZuschlag(g) : (fmEndlich(g.prozent) ? g.prozent : null);
+  if(!(a>0)) return { g, n, hb, a:0, p:gp||0, leer:true };
+  const p = gp!==null && Math.abs(Math.round(hb*(1+gp/100)*10)/10-a)<tol ? gp : Math.round((a/hb-1)*1000)/10;
+  return { g, n, hb, a, p };
+}
+// Tiere, mit denen die Karte rechnen soll, eintragen (eine Nachkommastelle wie bisher). Restmischung: Zielgewicht = Tiere × Ration
+// (ohne Wetter-Zuschlag, wie restRechenTiere); Gruppe 2 „aufwerten“: Zielgewicht wie beim Feld „Tiere“ der Karte.
+function fmAnzAnwenden(k, a, ohneSpeichern){
+  a=Math.round(a*10)/10;
+  if(k==="restbullen"){ const pro=fmRestPro0(); data.restbullen.anz=a; data.restbullen.ziel = pro>0 ? Math.round(a*pro*100)/100 : 0; }
+  else {
+    data[k].anz=a;
+    if(k==="kuehe2" && kuehe2Aufwerten()){ let pro=0; data.kuehe2.items.forEach(i=>{ if(i.kg>0) pro+=i.kg; }); data.kuehe2.ziel=a*pro; }
+  }
+  if(!ohneSpeichern) save();
+}
+// Herdenmanager-Chip bei Gruppen ohne Reste (wie bei den Kühen): neue Zahl = neue echte Tierzahl, % bleibt
+function fmHmOhneUebernehmen(gid, k){
+  const g=fmGruppen().find(x=>x.id===gid); if(!g || fmNurAnsehen() || !data[k]) return;
+  const L=fmTierzahlLage(k); if(!L || L.g!==g) return;
+  fmHmBasisSetzen(g, L.n); if(g.art!=="rest") g.prozent=L.p; fmCfgMerken();
+  fmAnzAnwenden(k, L.n*(1+L.p/100)); buildCalc();
+}
+// Gelerntes einer Gruppe ohne Reste geändert („Ab jetzt so“, Lernfrage, Futterzeiten im Reiter): Karte zieht im selben Verhältnis mit
+function fmKarteLernMit(g, verh){
+  if(!g || g.art==="rest" || fmNurAnsehen() || !(verh>0) || !Number.isFinite(verh) || fmGruppeFuerKarte(g.karte)!==g) return;
+  const L=fmTierzahlLage(g.karte); if(!L || L.leer) return;
+  const p=Math.round(((1+L.p/100)*verh-1)*1000)/10;
+  g.prozent=p; fmAnzAnwenden(g.karte, L.hb*(1+p/100)); buildCalc();
+}
+// Andere Eingaben, nach denen die Tierzahl anders ist (kilo-Gesamt, Zielgewicht, …): % folgt (Wunsch Fritz 10.12.).
+// Die Eingabe selbst läuft unverändert über die bestehenden oninput/onblur; das hier kommt danach. Eigene Felder (Tiere, %) zählen nicht.
+const fmAnzStand=()=>{ const s={}; ALLE_KATEGORIEN.forEach(k=>{ s[k] = !data[k] ? 0 : k==="restbullen" ? (num(data.restbullen.ziel)||0) : (num(data[k].anz)||0); }); return s; };
+const fmEigenesFeld=f=>f.classList.contains("fm-tiere-feld") || f.classList.contains("fm-prozent-input");
 document.addEventListener("focusin", e=>{
-  const f=e.target; if(f && f.tagName==="INPUT" && f.closest && f.closest("#calc")) f._fmAnz=fmAnzStand();
+  const f=e.target; if(f && f.tagName==="INPUT" && f.closest && f.closest("#calc") && !fmEigenesFeld(f)) f._fmAnz=fmAnzStand();
 }, true);
 document.addEventListener("change", e=>{
-  const f=e.target; if(!f || f.tagName!=="INPUT" || !f.closest || !f.closest("#calc") || !f._fmAnz) return;
+  const f=e.target; if(!f || f.tagName!=="INPUT" || !f.closest || !f.closest("#calc") || !f._fmAnz || fmEigenesFeld(f)) return;
   const vorher=f._fmAnz;
   // erst nach dem Verlassen des Felds (Gruppe 2 und kilo-Gesamt übernehmen die Zahl erst in onblur)
-  const los=()=>setTimeout(()=>{ const jetzt=fmAnzStand(); ["kuehe","kuehe2"].forEach(k=>{ if(Math.abs(jetzt[k]-vorher[k])>=0.05) fmTierzahlHand(k); }); },0);
+  const los=()=>setTimeout(()=>{ const jetzt=fmAnzStand(); ALLE_KATEGORIEN.forEach(k=>{ if(Math.abs(jetzt[k]-vorher[k])>=0.05) fmTierzahlHand(k, vorher[k]); }); },0);
   if(document.activeElement===f) f.addEventListener("blur", los, { once:true }); else los();
 }, true);
-function fmTierzahlHand(k){
+// vorher = anz (Restmischung: Zielgewicht) vor der Eingabe
+function fmTierzahlHand(k, vorher){
   if(typeof fmAn!=="function" || !fmAn() || !fmStall || fmCfg.tierzahlHM===false || fmNurAnsehen() || !data[k]) return;
-  const g=fmGruppeFuerKarte(k); if(!g || g.art!=="rest") return;
-  const n=fmTierzahlGruppe(g), anz=num(data[k].anz); if(!(n>0) || !(anz>0)) return;
-  const z=Math.round((anz/n-1)*1000)/10; if(!Number.isFinite(z)) return;
-  const neu=Math.max(0, Math.min(50, z));
-  fmHmBasisSetzen(g, n);
-  if(Math.abs(neu-fmZuschlag(g))<0.05){ fmCfgMerken(); return; }
-  fmZuschlagSetzen(g, neu, "hand");
+  const L=fmTierzahlLage(k); if(!L || L.leer) return;
+  const g=L.g, p=L.p;
+  if(g.art==="rest"){
+    const neu=Math.max(0, Math.min(50, p));
+    if(Math.abs(neu-fmZuschlag(g))<0.05){ fmCfgMerken(); return; }
+    fmZuschlagSetzen(g, neu, "hand", true); return;
+  }
+  const jetzt = k==="restbullen" ? (num(data.restbullen.ziel)||0) : (num(data[k].anz)||0), l=fmLern(g);
+  if(l && vorher>0 && jetzt>0 && Math.abs(jetzt/vorher-1)>1e-9){ fmLernTsAnpassen(g, l); l.faktor*=jetzt/vorher; l.seit=fmIso(new Date()); l.quelle="hand"; }
+  g.prozent=p; fmCfgMerken();
+}
+// Felder „Tiere“ einer Karte (Einzelkarte, Gruppe 2 „aufwerten“, zusammen-Karte, Restmischung) – erkannt an ihrer Eingabe
+function fmTiereFelder(k){
+  const re=new RegExp("data\\."+k+"\\.anz\\s*=\\s*num\\(this\\.value\\)");
+  return [...document.querySelectorAll("#calc input")].filter(f=>!f.classList.contains("fm-tiere-feld") && re.test((f.getAttribute("oninput")||"")+" "+(f.getAttribute("onblur")||"")));
+}
+function fmProzentText(p){ return (p>0?"+":"−")+fmZahl(Math.abs(Math.round(p*10)/10))+" %"; }
+function fmTierzahlFelder(){
+  if(typeof fmAn!=="function" || !fmAn()) return;
+  ALLE_KATEGORIEN.forEach(k=>{
+    const felder=fmTiereFelder(k); if(!felder.length) return;
+    const L=fmTierzahlLage(k); if(!L) return;
+    felder.forEach(f=>fmTiereFeldUmbauen(k, f, L));
+  });
+}
+function fmTiereFeldUmbauen(k, f, L){
+  const nur=fmNurAnsehen(), fest=f.disabled;   // fest: zusammen-Karte nach dem Speichern von Stall 1 (Zahl aus dem Plan)
+  let p=L.p;
+  if(fest && !L.leer){ const s=num(f.value); if(s>0 && Math.abs(Math.round(L.hb*(1+p/100)*10)/10-s)>=0.05) p=Math.round((s/L.hb-1)*1000)/10; }
+  f.removeAttribute("oninput"); f.removeAttribute("onblur");
+  f.classList.add("fm-tiere-feld");
+  const w = L.leer ? "0" : String(L.hb);
+  f.setAttribute("value", w); f.value=w; f.step="any";
+  if(nur) f.disabled=true;
+  else if(!fest) f.addEventListener("blur", ()=>fmTiereEingabe(k, f.value, f.defaultValue));
+  const zeile=f.parentNode, label=zeile && f.closest(".fm-rest-kompakt") ? zeile.querySelector(":scope > span") : null;
+  if(zeile) zeile.querySelectorAll(".rest-hm-hinweis").forEach(e=>e.remove());   // Restmischung: „(Herdenmanager: 46)“ steht jetzt im Feld
+  if(L.leer || Math.abs(p)<0.05) return;
+  const pill=document.createElement("span");
+  pill.className="fm-prozent"; pill.textContent=fmProzentText(p);
+  pill.style.cssText="display:inline-block;background:#e6e6e6;color:#555;border-radius:10px;padding:1px 8px;font-size:13px;margin-left:6px;white-space:nowrap;vertical-align:middle"+(nur||fest?"":";cursor:pointer");
+  if(!nur && !fest) pill.onclick=()=>fmProzentBearbeiten(k, pill, p);
+  const nach=f.nextSibling;
+  if(label) label.appendChild(pill);
+  else if(nach && nach.nodeType===3 && /Tiere/.test(nach.textContent)) nach.parentNode.insertBefore(pill, nach.nextSibling);   // zusammen-Karte: hinter „Tiere“
+  else f.insertAdjacentElement("afterend", pill);
+}
+// Tierzahl eingetippt = neue echte Tierzahl, % bleibt (Reste: Zuschlag unverändert)
+function fmTiereEingabe(k, wert, vorher){
+  if(fmNurAnsehen() || String(wert).trim()===String(vorher).trim()) return;
+  const L=fmTierzahlLage(k), t=num(wert);
+  if(!L || String(wert).trim()===""){ buildCalc(); return; }
+  if(!(t>0)){ fmAnzAnwenden(k, 0); buildCalc(); return; }
+  fmHmBasisSetzen(L.g, t);
+  if(L.g.art!=="rest") L.g.prozent=L.p;
+  fmCfgMerken();
+  fmAnzAnwenden(k, t*(1+L.p/100)); buildCalc();
+}
+// „± %“ antippen → kleines Zahlenfeld (wie Gesamt mit kilo)
+function fmProzentBearbeiten(k, pill, p){
+  if(fmNurAnsehen() || pill.querySelector("input")) return;
+  const v=String(Math.round(p*10)/10);
+  pill.onclick=null;
+  pill.innerHTML=`<input class="inline-total-input fm-prozent-input" type="number" step="0.1" value="${v}" style="width:80px;font-size:15px"> %`;
+  const input=pill.querySelector("input");
+  input.focus();
+  input.onblur=()=>fmProzentSetzen(k, input.value, v);
+  input.onkeydown=e=>{ if(e.key==="Enter") input.blur(); };
+}
+function fmProzentSetzen(k, wert, gezeigt){
+  const L=fmTierzahlLage(k), v=parseFloat(String(wert).replace(",","."));
+  if(fmNurAnsehen() || !L || L.leer || String(wert).trim()==="" || isNaN(v) || Math.abs(v-(parseFloat(gezeigt)||0))<0.05){ buildCalc(); return; }
+  const g=L.g, rest=g.art==="rest";
+  if(rest ? (v<0 || v>50) : (v<=-90 || v>200)){ alert(rest ? "Bitte den Zuschlag in % eingeben (0 bis 50)." : "Bitte die Menge in % eingeben (−90 bis 200)."); buildCalc(); return; }
+  const neu=Math.round(v*10)/10;
+  fmAnzAnwenden(k, L.hb*(1+neu/100));
+  if(rest){ if(Math.abs(neu-fmZuschlag(g))>=0.05) fmZuschlagSetzen(g, neu, "hand", true); else buildCalc(); return; }
+  const l=fmLern(g);
+  if(l){ fmLernTsAnpassen(g, l); l.faktor*=(1+neu/100)/(1+L.p/100); l.seit=fmIso(new Date()); l.quelle="hand"; }
+  g.prozent=neu; fmSpeichern(); buildCalc();
 }
 // Anteil am Wagen in % (Wunsch Fritz 20.11.2026: zum Selbstrechnen, wenn die Waage mehr zeigt, z. B. nasses Futter)
 function fmProzent(menge, wagen){ const p=wagen>0 ? Math.round(menge/wagen*100) : 100; return p<100 ? ` · ${p} %` : ""; }
@@ -7133,15 +7268,13 @@ function fmRechnerErgaenzen(){
       zeile.style.cssText="font-size:13px;color:#555;margin:4px 0 6px";
       if(!m) zeile.innerHTML=`Aus den Ställen (${fmTiere(n)}): Menge erst nach der Schätzung im Reiter „Fressmenge“`;
       else {
-        const ist = k==="restbullen" ? num(data.restbullen.ziel) : parseFloat((document.getElementById("total-"+k)||{dataset:{}}).dataset.val);
         const f=fmVorschlagOhne(g, true), pr=f ? Math.round(Math.abs(f.verh-1)*100) : 0;
-        // Menge aus den Ställen passt nicht zur Karte? Andere Karten: verglichen wird die Tierzahl, die „übernehmen“ setzen würde
-        // (eine Nachkommastelle) – sonst bliebe der Knopf nach dem Drücken wegen der Rundung stehen (Fritz 09.12.)
-        const pro = k==="restbullen" ? 0 : fmProOhneWetter(k);
-        const anders = k!=="restbullen" && pro>0 ? Math.round(m.kg/pro*10)/10!==(num(data[k].anz)||0) : Math.abs(m.kg-(ist||0))>=1;
-        const hm = anders ? `Herdenmanager: ${fmTiere(n)}` : "";
+        // Seit 10.12. (Fritz) wie bei den Kühen: Herdenmanager-Teil nur, wenn sich die Herdenmanager-Zahl seit dem letzten Abstimmen
+        // (g.hmBasis = echte Tierzahl im Feld) geändert hat: „Herdenmanager: 2 Tiere mehr – übernehmen“ (fmHmOhneUebernehmen, % bleibt)
+        const L=fmTierzahlLage(k), d = L ? Math.round((n-L.hb)*10)/10 : 0, ad=Math.abs(d);
+        const hm = d ? `Herdenmanager: ${fmZahl(ad)} ${ad===1?"Tier":"Tiere"} ${d>0?"mehr":"weniger"}` : "";
         if(pr>0) zeile.innerHTML=fmChipKnopf("fm-hm-chip", true, `${f.verh>1?"▲":"▼"} ${hm ? hm+", " : ""}${fmAenderungText(f.verh>1?pr:-pr)}`, `fmVorschlagOhneUebernehmen(${fmJs(g.id)},${fmJs(k)})`);
-        else if(hm) zeile.innerHTML=fmChipKnopf("fm-hm-chip", false, `${hm} · ${fmZahl(Math.round(k!=="restbullen" && pro>0 ? m.kg*data[k].items.reduce((s,i)=>s+(i.kg>0?i.kg:0),0)/pro : m.kg))} kg`, `fmMengeUebernehmen(${fmJs(k)},${m.kg.toFixed(1)})`);
+        else if(hm) zeile.innerHTML=fmChipKnopf("fm-hm-chip", false, hm, `fmHmOhneUebernehmen(${fmJs(g.id)},${fmJs(k)})`);
       }
       const feld=body.querySelector("input");
       if(zeile.innerHTML){ if(feld) feld.insertAdjacentElement("afterend", zeile); else body.prepend(zeile); }
@@ -8083,6 +8216,9 @@ function fmStartwertSetzen(gid, feld){
   if(!Number.isFinite(kg) || kg<=0 || kg>50000){ alert("Bitte die ungefähre Menge in kg eingeben."); return; }
   (fmCfg.lern=fmCfg.lern||{})[gid]={ faktor:kg/b.tm, seit:fmIso(new Date()), quelle:"start", ts:fmTsKarte(g)||undefined, std:FM_STANDARD_STAND };
   fmSpeichern();
+  // Seit 10.12. (echte Tierzahl + %, Fritz): die geschätzte Menge gleich in die Karte (früher Knopf „Herdenmanager: … · kg – übernehmen“)
+  const m=fmGruppeMenge(g);
+  if(m && !fmNurAnsehen() && fmGruppeFuerKarte(g.karte)===g && fmTierzahlLage(g.karte)){ fmHmBasisSetzen(g, fmTierzahlGruppe(g)); delete g.prozent; fmCfgMerken(); fmMengeUebernehmen(g.karte, m.kg); }
 }
 // Offene Startwert-Frage: Gruppe ohne Reste mit Ställen, aber noch ohne Lernfaktor
 function fmStartwertFrage(){
@@ -8103,7 +8239,7 @@ function fmAbladenKorrigieren(gid, stallId, art){
   const heute=fmIso(new Date());
   const tag=fmTag(heute); ((tag.abladen=tag.abladen||{})[gid]=tag.abladen[gid]||{})[stallId]=ist; fmTageMerken();
   if(g.art!=="rest"){
-    if(art==="immer"){ const l=fmLern(g); if(l && Number.isFinite(l.faktor*ist/soll) && l.faktor*ist/soll>0){ fmLernTsAnpassen(g, l); l.faktor*=ist/soll; l.seit=heute; l.quelle="korrektur"; } }
+    if(art==="immer"){ const l=fmLern(g); if(l && Number.isFinite(l.faktor*ist/soll) && l.faktor*ist/soll>0){ fmLernTsAnpassen(g, l); l.faktor*=ist/soll; l.seit=heute; l.quelle="korrektur"; fmKarteLernMit(g, ist/soll); } }
     else (fmCfg.korrekturen=fmCfg.korrekturen||[]).push({ gid, stall:stallId, datum:heute, verh:ist/soll });
   }
   fmAndersZu(); fmSpeichern(); buildCalc();
@@ -8248,7 +8384,7 @@ function fmLernAntwort(gid, ja, verh){
   const g=fmGruppen().find(x=>x.id===gid); if(!g) return;
   const heute=fmIso(new Date());
   (fmCfg.lernfragen=fmCfg.lernfragen||{})[gid]={ datum:heute, antwort:ja?"ja":"nein" };
-  if(ja && Number.isFinite(verh) && verh>0){ const l=fmLern(g); if(l){ fmLernTsAnpassen(g, l); l.faktor*=verh; l.seit=heute; l.quelle="lernfrage"; } }
+  if(ja && Number.isFinite(verh) && verh>0){ const l=fmLern(g); if(l){ fmLernTsAnpassen(g, l); l.faktor*=verh; l.seit=heute; l.quelle="lernfrage"; fmKarteLernMit(g, verh); } }
   fmSpeichern();
 }
 // Abladen-Zeilen einer Gruppe: Anteil je Stall nach Tierzahl (Kuhgruppen) bzw. Bedarf (ohne Reste);
@@ -8660,6 +8796,7 @@ function fmZeitenUebernehmen(gid){
   if(!l || !f || !f.mittel || fmNurAnsehen()) return;
   if(!confirm(`${g.name}: Menge um ${f.verh>1?"+":""}${Math.round((f.verh-1)*100)} % anpassen, damit sie 24 Std. reicht?`)) return;
   fmLernTsAnpassen(g, l); l.faktor*=f.verh; l.seit=fmIso(new Date()); l.quelle="futterzeiten";
+  fmKarteLernMit(g, f.verh);
   fmSpeichern();
 }
 
@@ -9664,7 +9801,7 @@ function restGesamtSetzen(wert, gezeigt){
   save(); buildCalc();
 }
 const _buildCalcVorDesign=buildCalc;
-buildCalc=function(){ _buildCalcVorDesign(); fmSicher(designRestKarte); fmSicher(gesamtWieGespeichert); };
+buildCalc=function(){ _buildCalcVorDesign(); fmSicher(designRestKarte); fmSicher(gesamtWieGespeichert); fmSicher(fmTierzahlFelder); };   // zuletzt: echte Tierzahl + „± %“ (Fritz 10.12.)
 // Einzelkarten (nur mit Fressmenge, Fritz 04.12.): nach dem Speichern zeigt „Gesamt“ die gespeicherte Menge (History des Tages),
 // z. B. wenn danach die Tierzahl geändert wurde. Restmischung: gespeichert + mitverfütterte Kuh-Reste (wie die Endsumme der Tabelle).
 // Nur Anzeige; an Regen-Tagen mit übernommenem Zuschlag bleibt die Rechner-Menge (History hat dann das trockene Futter).

@@ -76,27 +76,29 @@ async function main() {
       assert.deepStrictEqual(await chips(), []);
     });
 
-    await pruefe("Tierzahl von Hand (zusammen-Karte): 55 Kühe, 62,9 → Zuschlag 14,4 %, Basis 55, Protokoll „hand“, Feld bleibt 62,9, kein Chip", async () => {
+    // Seit 10.12. (Fritz, „echte Tierzahl + %“): im Feld steht die echte Tierzahl; eintippen = neue echte Zahl, Zuschlag bleibt
+    await pruefe("Tierzahl von Hand (zusammen-Karte): 55 eintippen → echte Zahl 55, Tiere 55 × 1,08 = 59,4, Zuschlag bleibt 8 %, kein Protokoll, Feld 55 + „+8 %“, kein Chip", async () => {
       await hmSetzen("s2", 55);
       assert.deepStrictEqual(await chips(), ["Herdenmanager: 2 Kühe weniger – übernehmen"]);
       const n = await page.evaluate(() => (fmCfg.protokoll || []).length);
       const feld = page.locator(".zusammen-karte .zusammen-anz2");
-      await feld.fill("62.9"); await feld.evaluate(e => e.blur()); await page.waitForTimeout(300);
-      assert.deepStrictEqual(await gruppe("g2"), { z: 14.4, basis: 55, anz: 62.9 });
-      const r = await page.evaluate(() => { const g = fmCfg.gruppen.find(x => x.id === "g2"); return { p: fmCfg.protokoll.slice(-1)[0], n: fmCfg.protokoll.length, t: fmBewertung(g, fmReihe(g)).text, v: fmVorschlagRest(g, "kuehe2"), feld: document.querySelector(".zusammen-anz2").value }; });
-      assert.strictEqual(r.n, n + 1); assert.strictEqual(r.p.art, "hand"); assert.strictEqual(r.p.vorher, 8);
-      assert(r.t.startsWith("Rest-Zuschlag jetzt 14,4 % · sammelt neue Werte"), r.t);
-      assert.strictEqual(r.v, null); assert.strictEqual(r.feld, "62.9");
+      assert.strictEqual(await feld.inputValue(), "57");
+      await feld.fill("55"); await feld.evaluate(e => e.blur()); await page.waitForTimeout(300);
+      assert.deepStrictEqual(await gruppe("g2"), { z: 8, basis: 55, anz: 59.4 });
+      const r = await page.evaluate(() => ({ n: fmCfg.protokoll.length, feld: document.querySelector(".zusammen-anz2").value,
+        pill: [...document.querySelectorAll(".zusammen-karte .fm-prozent")].map(e => e.textContent) }));
+      assert.deepStrictEqual(r, { n, feld: "55", pill: ["+5,2 %", "+8 %"] });
       assert.deepStrictEqual(await chips(), []);
     });
 
-    await pruefe("Tierzahl von Hand: weniger als Herdenmanager → Zuschlag 0 % (nicht negativ); gleiche Zahl → nichts geändert", async () => {
+    await pruefe("Tierzahl von Hand: weniger als Herdenmanager → echte Zahl 50, Zuschlag bleibt, Chip „5 Kühe mehr“; gleiche Zahl → nichts geändert", async () => {
       const feld = page.locator(".zusammen-karte .zusammen-anz2");
       await feld.fill("50"); await feld.evaluate(e => e.blur()); await page.waitForTimeout(300);
-      assert.deepStrictEqual(await gruppe("g2"), { z: 0, basis: 55, anz: 50 });
+      assert.deepStrictEqual(await gruppe("g2"), { z: 8, basis: 50, anz: 54 });
+      assert.deepStrictEqual(await chips(), ["Herdenmanager: 5 Kühe mehr – übernehmen"]);
       const n = await page.evaluate(() => fmCfg.protokoll.length);
-      await feld.fill("55"); await feld.evaluate(e => e.blur()); await page.waitForTimeout(300);
-      assert.deepStrictEqual(await gruppe("g2"), { z: 0, basis: 55, anz: 55 });
+      await feld.fill("50"); await feld.evaluate(e => e.blur()); await page.waitForTimeout(300);
+      assert.deepStrictEqual(await gruppe("g2"), { z: 8, basis: 50, anz: 54 });
       assert.strictEqual(await page.evaluate(() => fmCfg.protokoll.length), n);
     });
 
@@ -108,23 +110,25 @@ async function main() {
       assert.deepStrictEqual(await chips(), []);
     });
 
-    await pruefe("Einzelkarten (getrennt): Feld 62,9 allein kein Chip; Tiere von Hand bei Gruppe 2 (normal und „aufwerten“ mit onblur-Feld) → Zuschlag 9,1 / 14,4 %; kilo-Gesamt und Zielgewicht ebenso", async () => {
+    await pruefe("Einzelkarten (getrennt): Feld 62,9 allein kein Chip; Tiere von Hand bei Gruppe 2 (normal und „aufwerten“) = echte Zahl, Zuschlag bleibt 14,4 %; kilo-Gesamt und Zielgewicht → Zuschlag", async () => {
       await lageAnlegen(page, FRITZ);
       const r = await page.evaluate(() => { kuehe2ModusSetzen("normal"); data.kuehe2.collapsed = false; save(); buildCalc();
         const k = n => document.querySelector("#calc .cat-header.cat-" + n).closest(".category");
         return { k1: [...k("kuehe").querySelectorAll(".fm-hm-zeile")].map(e => e.textContent), k2: k("kuehe2").querySelectorAll(".fm-hm-zeile").length }; });
       assert.deepStrictEqual(r, { k1: ["▼ 2,8 % weniger – übernehmen"], k2: 0 });
-      const feld = page.locator('#calc input[oninput*="data.kuehe2.anz=num(this.value)"]');
+      const feld = page.locator('#calc .category:not(.zusammen-karte) .cat-header.cat-kuehe2 ~ .cat-body .fm-tiere-feld');
+      assert.strictEqual(await feld.inputValue(), "55");
       await feld.fill("60"); await feld.evaluate(e => e.blur()); await page.waitForTimeout(300);
-      assert.deepStrictEqual(await gruppe("g2"), { z: 9.1, basis: 55, anz: 60 });
+      assert.deepStrictEqual(await gruppe("g2"), { z: 14.4, basis: 60, anz: 68.6 });
       // Gruppe 2 „aufwerten“: Feld übernimmt die Zahl erst in onblur
       await page.evaluate(() => { kuehe2ModusSetzen("aufwerten"); data.kuehe2.collapsed = false; save(); buildCalc(); });
-      const feld2 = page.locator('#calc input[onblur*="data.kuehe2.anz=num(this.value)"]');
-      await feld2.fill("62.9"); await feld2.evaluate(e => e.blur()); await page.waitForTimeout(300);
+      const feld2 = page.locator('#calc .cat-header.cat-kuehe2 ~ .cat-body .fm-tiere-feld');
+      assert.strictEqual(await feld2.inputValue(), "60");
+      await feld2.fill("55"); await feld2.evaluate(e => e.blur()); await page.waitForTimeout(300);
       assert.deepStrictEqual(await gruppe("g2"), { z: 14.4, basis: 55, anz: 62.9 });
+      assert(await page.evaluate(() => Math.abs(data.kuehe2.ziel - 62.9 * data.kuehe2.items.reduce((s, i) => s + (i.kg > 0 ? i.kg : 0), 0)) < 0.01), "Zielgewicht = Tiere × Ration");
       await page.evaluate(() => { kuehe2ModusSetzen("normal"); save(); buildCalc(); });
-      await feld.fill("62.9"); await feld.evaluate(e => e.blur()); await page.waitForTimeout(300);
-      assert.deepStrictEqual(await gruppe("g2"), { z: 14.4, basis: 55, anz: 62.9 });
+      assert.strictEqual(await feld.inputValue(), "55");
       assert.strictEqual(await page.evaluate(() => document.querySelector("#calc .cat-header.cat-kuehe2").closest(".category").querySelectorAll(".fm-hm-zeile").length), 0);
       // kilo-Gesamtgewicht (Stall 1) und Zielgewicht (Gruppe 2) zählen wie die Tierzahl (Fritz 10.12.)
       const pro1 = await page.evaluate(() => { [data.kuehe, data.kuehe2].forEach(c => { if (!(c.items.reduce((s, i) => s + i.kg, 0) > 0)) c.items[0].kg = 50; }); kiloMode.kuehe = true; buildCalc(); return data.kuehe.items.reduce((s, i) => s + i.kg, 0); });

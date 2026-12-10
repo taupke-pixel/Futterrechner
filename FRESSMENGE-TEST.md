@@ -78,7 +78,15 @@ Die normale App (https://taupke-pixel.github.io/Futterrechner/) ist **unverände
   („Herdenmanager: 2 Kühe mehr – übernehmen“ = neue Zahl × (1 + Zuschlag); beides: „▼ Herdenmanager: 1 Kuh mehr, 2,8 % weniger – übernehmen“).
   Gemerkt als `hmBasis` in der Futtergruppe (`fmCfg.gruppen`, geht an alle Geräte). Tiere von Hand eingetragen → gilt als neuer
   Zuschlag (Tiere ÷ Herdenmanager − 1, 0 … 50 %; z. B. 55 Kühe, 62,9 → 14,4 %), die Auswertung wartet dann auf den nächsten Rest
-  (Test `tests/fressmenge-chip-rest.js`). Gruppen ohne Reste unverändert.
+  (Test `tests/fressmenge-chip-rest.js`). Gruppen ohne Reste unverändert. (Eingabe von Hand seit „Echte Tierzahl + %“ geändert, siehe nächster Punkt.)
+- Echte Tierzahl + „± %“ (10.12., Wunsch Fritz, alle Karten mit Futtergruppe und Herdenmanager-Zahl, auch neue Gruppen): im Feld „Tiere“ steht die
+  echte Tierzahl (z. B. 37), daneben klein grau „+8 %“ / „+14,4 %“ / „−15 %“. Gerechnet wird unverändert mit der Tierzahl inkl. % (data[k].anz,
+  Restmischung Zielgewicht) – Mengen, History und Vergleichstest gleich. Kühe mit Resten: % = Rest-Zuschlag; ohne Reste: % aus der Tierzahl
+  (gemerkt als `prozent` in der Futtergruppe); Restmischung: Zielgewicht ÷ (echte Zahl × Ration je Tier ohne Wetter-Zuschlag).
+  Tierzahl eintippen = neue echte Zahl (`hmBasis`), % bleibt. „%“ antippen = % ändern (Reste: Zuschlag 0 … 50; ohne Reste: Lernfaktor im selben
+  Verhältnis). kilo-Gesamt/Zielgewicht → % folgt. Ohne Reste: Chip „Herdenmanager: 2 Tiere mehr – übernehmen“ statt „· 312 kg“; „Ab jetzt so“,
+  Lernfrage, Futterzeiten und die Startwert-Frage ziehen die Karte gleich mit. Spiegel: nur anzeigen. Ohne Gruppe/Fressmenge aus: wie bisher
+  (Test `tests/fressmenge-tierzahl-prozent.js`).
 - Alle prüfenden Tests auf einmal: `cd tests; npm run alle` (`tests/alle.js`).
 - Sicherheitscheck S1–S12 behoben (09.12., Liste und Status in `SICHERHEITSCHECK.md`, Test `tests/fressmenge-sicherheit.js`): pdf.js mit
   `isEvalSupported:false`, Prüfsummen für pdf.js/Chart.js, Maskierung (`fmEsc`/`fmJs`), Prüfung von Herdenmanager-Daten und geteilten

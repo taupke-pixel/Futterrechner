@@ -69,12 +69,11 @@ async function main() {
     await pruefe("Rechner: Restmischung ohne Zeile „Aus den Ställen“ (seit 04.12.); Menge 300 kg → Zielgewicht; Abladen nach Bedarf (53 : 69)", async () => {
       await page.evaluate(() => { data.restbullen.collapsed = false; data.restbullen.ziel = 0; showTab("calc"); buildCalc(); });
       // Wunsch Fritz 04.12.: keine Zeile „Aus den Ställen … kg“ mehr, nur bei einer Empfehlung „Herdenmanager: … ± x % [übernehmen]“
-      // seit 09.12. (Fritz): passt die Menge aus den Ställen nicht zur Karte, derselbe Knopf wie bei den Trockenstehern (mit kg)
-      const hmText = await bullenKarte().locator(".fm-hm-zeile").innerText();
-      assert(/^Herdenmanager: .* · 300 kg( – übernehmen)?$/.test(hmText.trim()), hmText);
+      // seit 10.12. (Fritz, „echte Tierzahl + %“): kein Knopf „Herdenmanager: … · kg“ mehr – Herdenmanager-Knopf nur bei geänderter
+      // Tierzahl; ohne Zielgewicht rechnet die Restmischung ohnehin mit der Herdenmanager-Zahl
+      assert.strictEqual(await bullenKarte().locator(".fm-hm-zeile").count(), 0, "Knopf ohne geänderte Tierzahl");
       nah(await page.evaluate(() => fmGruppeMenge(fmCfg.gruppen[0]).kg), 300, 1e-6, "Menge aus den Ställen");
-      // Testversion (Spiegel): „übernehmen“ ist ausgeblendet (Freigabe Fritz 04.12.) – die Funktion dahinter direkt aufrufen
-      assert.strictEqual(await bullenKarte().locator(".fm-hm-zeile button", { hasText: "übernehmen" }).count(), 0, "„übernehmen“ im Spiegel sichtbar");
+      // Testversion (Spiegel): Startwert geht nicht in die Karte – die Übernahme direkt aufrufen
       await page.evaluate(() => fmMengeUebernehmen("restbullen", +fmGruppeMenge(fmCfg.gruppen[0]).kg.toFixed(1)));
       assert.strictEqual(await page.evaluate(() => data.restbullen.ziel), 300);
       assert.strictEqual(await bullenKarte().locator(".fm-hm-zeile").count(), 0, "Knopf nach übernehmen noch da");

@@ -17,7 +17,7 @@ function holConst(name) {
 }
 const code = `function fmIso(d){ return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0"); }
 var gespeichert=0, meldungen=[], tag={};
-function fmSpeichern(){ gespeichert++; } function buildCalc(){} function fmAndersZu(){} function fmTageMerken(){} function fmLernTsAnpassen(){}
+function fmSpeichern(){ gespeichert++; } function buildCalc(){} function fmAndersZu(){} function fmTageMerken(){} function fmLernTsAnpassen(){} function fmKarteLernMit(){}
 function fmTag(){ return tag; } function alert(t){ meldungen.push(t); }
 function fmGruppen(){ return GRUPPEN; } function fmAbladenSoll(){ return 100; }
 var document={ getElementById:id=>id==="fm-anders-kg" ? FELD : null };
