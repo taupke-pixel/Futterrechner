@@ -73,6 +73,12 @@ Die normale App (https://taupke-pixel.github.io/Futterrechner/) ist **unverände
   mehr gemerkt und beim Laden/Speichern entfernt – sonst lehnt Firestore in der normalen App das Speichern der Rationen ab.
 - Auswertung der Restmischung („gefüttert“, je Tier, Diagramm): zählt neu geladen + mitverfütterte Kuh-Reste (seit 02.12.); gespeichert
   (History, Lager) bleibt nur das Zugeladene.
+- Chip bei Kuhgruppen mit Resten (10.12., Wunsch Fritz): nur noch der Rest-Vorschlag „▼ 2,8 % weniger – übernehmen“; Feld ≠ Herdenmanager × Zuschlag
+  allein zeigt nichts mehr. Herdenmanager-Teil nur, wenn sich die Herdenmanager-Zahl seit dem letzten Abstimmen geändert hat
+  („Herdenmanager: 2 Kühe mehr – übernehmen“ = neue Zahl × (1 + Zuschlag); beides: „▼ Herdenmanager: 1 Kuh mehr, 2,8 % weniger – übernehmen“).
+  Gemerkt als `hmBasis` in der Futtergruppe (`fmCfg.gruppen`, geht an alle Geräte). Tiere von Hand eingetragen → gilt als neuer
+  Zuschlag (Tiere ÷ Herdenmanager − 1, 0 … 50 %; z. B. 55 Kühe, 62,9 → 14,4 %), die Auswertung wartet dann auf den nächsten Rest
+  (Test `tests/fressmenge-chip-rest.js`). Gruppen ohne Reste unverändert.
 - Alle prüfenden Tests auf einmal: `cd tests; npm run alle` (`tests/alle.js`).
 - Sicherheitscheck S1–S12 behoben (09.12., Liste und Status in `SICHERHEITSCHECK.md`, Test `tests/fressmenge-sicherheit.js`): pdf.js mit
   `isEvalSupported:false`, Prüfsummen für pdf.js/Chart.js, Maskierung (`fmEsc`/`fmJs`), Prüfung von Herdenmanager-Daten und geteilten

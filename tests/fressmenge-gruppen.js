@@ -168,16 +168,16 @@ async function main() {
     await pruefe("Rechner: Tierzahl aus dem Herdenmanager (+ Rest-Zuschlag), grüne Abladen-Zeilen; antippen → Reihenfolge ändern", async () => {
       await oeffnen(T, "kuehe");
       await block(T, "kuehe").locator("select.fm-dazu").selectOption("s2");
-      await T.evaluate(() => { data.kuehe.anz = 80; data.kuehe.items.forEach((it, i) => it.kg = i === 0 ? 40 : 0); data.kuehe.collapsed = false; showTab("calc"); buildCalc(); });
+      await T.evaluate(() => { data.kuehe.anz = 80; fmGruppeFuerKarte("kuehe").hmBasis = 80; data.kuehe.items.forEach((it, i) => it.kg = i === 0 ? 40 : 0); data.kuehe.collapsed = false; showTab("calc"); buildCalc(); });
       const karte = T.locator("#calc .category", { has: T.locator(".cat-header.cat-kuehe") });
       const zeile = await karte.locator(".fm-hm-zeile").textContent();
       // alle Tiere der Ställe zählen (auch Trockensteher): 38 + 47; + 4 % Rest-Zuschlag: 85 × 1,04 = 88,4
-      // Feld 80 ≠ 88,4 → Chip „Herdenmanager: 85 Kühe“ (05.12.: nur die neue Zahl, Zuschlag steckt im Feld)
-      assert.strictEqual(zeile, "Herdenmanager: 85 Kühe", zeile);
+      // zuletzt abgestimmt mit 80, jetzt 85 → Chip „Herdenmanager: 5 Kühe mehr“ (10.12.: nur bei geänderter Herdenmanager-Zahl)
+      assert.strictEqual(zeile, "Herdenmanager: 5 Kühe mehr", zeile);
       // Testversion (Spiegel): Chip gesperrt, ohne „übernehmen“ (Freigabe Fritz 04.12.) – die Funktion dahinter direkt aufrufen
       assert.strictEqual(await karte.locator(".fm-hm-zeile button", { hasText: "übernehmen" }).count(), 0, "„übernehmen“ im Spiegel sichtbar");
       assert(await karte.locator(".fm-hm-zeile button").isDisabled());
-      await T.evaluate(() => fmTierzahlUebernehmen("kuehe", fmTierzahlMitZuschlag(fmGruppeFuerKarte("kuehe"), fmTierzahlGruppe(fmGruppeFuerKarte("kuehe")))));
+      await T.evaluate(() => { const g = fmGruppeFuerKarte("kuehe"); g.hmBasis = fmTierzahlGruppe(g); fmTierzahlUebernehmen("kuehe", fmTierzahlMitZuschlag(g, fmTierzahlGruppe(g))); });
       assert.strictEqual(await T.evaluate(() => data.kuehe.anz), 88.4);
       assert.strictEqual(await karte.locator(".fm-hm-zeile").count(), 0, "Normalfall: kein Chip");
       const ab = await karte.locator(".fm-abladen").innerText();

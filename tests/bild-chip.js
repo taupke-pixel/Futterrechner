@@ -26,6 +26,7 @@ async function lageAnlegen(page, o = NORMAL) {
     fmCfg.an = true; fmCfg.tierzahlHM = true; fmCfg.erledigt = {}; fmCfg.antworten = {};
     fmCfg.gruppen = [{ id: "g1", name: "Kühe Stall 1", karte: "kuehe", art: "rest", staelle: ["s1"], auswerten: true, zuschlag: o.z1 },
                      { id: "g2", name: "Kühe Gruppe 2", karte: "kuehe2", art: "rest", staelle: ["s2"], auswerten: true, zuschlag: o.z2 }];
+    if (o.b1) fmCfg.gruppen[0].hmBasis = o.b1; if (o.b2) fmCfg.gruppen[1].hmBasis = o.b2;   // zuletzt abgestimmt mit (10.12.)
     const heute = new Date(); heute.setHours(12, 0, 0, 0);
     const d = n => { const x = new Date(heute); x.setDate(x.getDate() - n); return x; };
     const tt = x => String(x.getDate()).padStart(2, "0") + "." + String(x.getMonth() + 1).padStart(2, "0") + "." + x.getFullYear();
@@ -71,7 +72,7 @@ if (require.main === module) (async () => {
   const server = await starteServer(path.join(__dirname, ".."), PORT);
   const browser = await chromium.launch();
   const ordner = path.join(__dirname, ".tmp", "bilder"); fs.mkdirSync(ordner, { recursive: true });
-  const lagen = process.argv[3] === "foto" ? [["", FOTO]] : [["", NORMAL], ["-hm", { ...NORMAL, hm1: 38, hm2: 56 }]];
+  const lagen = process.argv[3] === "foto" ? [["", FOTO]] : [["", NORMAL], ["-hm", { ...NORMAL, hm1: 38, hm2: 56, b1: 37, b2: 55 }]];
   const f1 = [], f2 = [];
   for (const [zusatz, lage] of lagen) {
     f1.push(...await foto(browser, { viewport: { width: 900, height: 900 } }, path.join(ordner, `chip-${name}${zusatz}.png`), lage));

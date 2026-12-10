@@ -5645,7 +5645,8 @@ function fmTeilOk(u, wert){
   }
   if(A.liste.includes(u)){
     if(!Array.isArray(wert)) return false;
-    if(u==="gruppen") return wert.every(g=>fmIstObjekt(g) && fmIdOk(g.id) && (g.staelle===undefined || (Array.isArray(g.staelle) && g.staelle.every(fmIdOk))));
+    if(u==="gruppen") return wert.every(g=>fmIstObjekt(g) && fmIdOk(g.id) && (g.staelle===undefined || (Array.isArray(g.staelle) && g.staelle.every(fmIdOk)))
+      && (g.hmBasis===undefined || (fmEndlich(g.hmBasis) && g.hmBasis>=0)));
     if(u==="varianten") return wert.every(x=>fmIstObjekt(x) && fmIdOk(x.id));
     if(u==="nichtFuettern") return wert.every(fmIdOk);
     return wert.every(x=>fmIstObjekt(x));
@@ -6926,7 +6927,7 @@ function fmZuschlagSetzen(g, neu, art){
   (fmCfg.protokoll=fmCfg.protokoll||[]).push({ zeit:g.zuschlagSeit, geraet:geraeteUid, gruppe:g.name, art, vorher });
   // Tierzahl im Rechner gleich mitziehen, wenn sie aus dem Herdenmanager übernommen war
   const n=fmTierzahlGruppe(g);
-  if(data[g.karte] && fmStall && n>0 && Math.abs(num(data[g.karte].anz)-Math.round(n*(1+vorher/100)*10)/10)<0.05) data[g.karte].anz=fmTierzahlMitZuschlag(g, n);
+  if(data[g.karte] && fmStall && n>0 && Math.abs(num(data[g.karte].anz)-Math.round(n*(1+vorher/100)*10)/10)<0.05){ data[g.karte].anz=fmTierzahlMitZuschlag(g, n); fmHmBasisSetzen(g, n); }
   save(); buildCalc(); fmSpeichern();
 }
 // Rest-Zuschlag von Hand (Futtergruppe aufgeklappt)
@@ -6975,8 +6976,9 @@ function fmVorschlagRest(g, k, anzeigen){
 }
 // Chip an der Tierzahl (Wunsch Fritz 05.12.): im Normalfall NICHTS – im Feld „Tiere“ steht schon Herdenmanager × (1 + Zuschlag).
 // Rest-Vorschlag → nur die Änderung: „▲ 2 % mehr – übernehmen“ / „▼ 3 % weniger – übernehmen“ (hervorgehoben, antippen =
-// fmVorschlagRestUebernehmen). Neue Herdenmanager-Zahl (Feld ≠ HM × (1 + Zuschlag)) → „Herdenmanager: 38 Kühe – übernehmen“;
-// beides zugleich → „▲ Herdenmanager: 38 Kühe, 2 % mehr – übernehmen“. „– erst Ration prüfen“ rot dahinter (Obergrenze).
+// fmVorschlagRestUebernehmen). Seit 10.12. (Fritz): Herdenmanager-Teil nur, wenn sich die Herdenmanager-Zahl seit dem letzten
+// Abstimmen (g.hmBasis) geändert hat → „Herdenmanager: 2 Kühe mehr – übernehmen“ (fmHmUebernehmen);
+// beides zugleich → „▲ Herdenmanager: 2 Kühe mehr, 2 % mehr – übernehmen“. „– erst Ration prüfen“ rot dahinter (Obergrenze).
 // Im Spiegel/„Tablet ansehen“ sichtbar, aber gesperrt (ohne „– übernehmen“). Die Begründung steht im Reiter „Fressmenge“.
 const FM_CHIP_STIL="font-size:13px;border-radius:10px;padding:2px 8px;";
 function fmAenderungText(d){ return `${fmZahl(Math.abs(Math.round(d*10)/10))} % ${d>0?"mehr":"weniger"}`; }
@@ -6985,10 +6987,18 @@ function fmChipKnopf(klasse, hell, text, onclick){
   return nur ? `<button class="${klasse}${hell?" fm-rest-chip":""}" disabled title="In der Testversion nur zum Ansehen" style="${stil}">${text}</button>`
     : `<button class="${klasse}${hell?" fm-rest-chip":""}" onclick="${onclick}" style="${stil}">${text} – übernehmen</button>`;
 }
+// Herdenmanager-Zahl der Gruppe beim letzten Abstimmen der Tierzahl (Rest-Vorschlag, Herdenmanager-Chip, Eingabe von Hand).
+// Steht in der Futtergruppe (fmCfg.gruppen → geht an alle Geräte). Fehlt sie, gilt still die jetzige Zahl.
+function fmHmBasis(g, n){
+  if(typeof g.hmBasis==="number" && Number.isFinite(g.hmBasis)) return g.hmBasis;
+  if(n>0 && !fmNurAnsehen()){ g.hmBasis=n; setTimeout(fmCfgMerken,0); }
+  return n;
+}
+function fmHmBasisSetzen(g, n){ if(g && g.art==="rest" && n>0) g.hmBasis=n; }
 function fmRestChipHtml(g, k, n, klasse){
-  const v=fmVorschlagRest(g, k, true), ziel=fmTierzahlMitZuschlag(g, n);
-  const hm = n>0 && ziel!==num(data[k].anz) ? `Herdenmanager: ${fmZahl(n)} ${n===1?"Kuh":"Kühe"}` : "";
-  if(!v) return hm ? fmChipKnopf(klasse, false, hm, `fmTierzahlUebernehmen(${fmJs(k)},${ziel})`) : "";
+  const v=fmVorschlagRest(g, k, true), d = n>0 ? Math.round((n-fmHmBasis(g, n))*10)/10 : 0, ad=Math.abs(d);
+  const hm = d ? `Herdenmanager: ${fmZahl(ad)} ${ad===1?"Kuh":"Kühe"} ${d>0?"mehr":"weniger"}` : "";
+  if(!v) return hm ? fmChipKnopf(klasse, false, hm, `fmHmUebernehmen(${fmJs(g.id)},${fmJs(k)})`) : "";
   const zusatz=fmGrenzZusatz(g, fmReihe(g), v.roh, v.art);
   const text=`${v.art==="mehr"?"▲":"▼"} ${hm ? hm+", " : ""}${fmAenderungText(v.neu-v.vorher)}`;
   return fmChipKnopf(klasse, true, text, `fmVorschlagRestUebernehmen(${fmJs(g.id)},${fmJs(k)})`)
@@ -6996,6 +7006,7 @@ function fmRestChipHtml(g, k, n, klasse){
 }
 function fmVorschlagRestUebernehmen(gid, k){
   const g=fmGruppen().find(x=>x.id===gid), v=fmVorschlagRest(g, k); if(!v) return;
+  fmHmBasisSetzen(g, fmTierzahlGruppe(g));
   fmZuschlagSetzen(g, v.neu, v.art);
   data[k].anz=v.tiere; save(); buildCalc();
 }
@@ -7019,6 +7030,33 @@ function fmTierzahlGruppe(g){
   return p.reduce((s,x)=>s+(x.anzahl||0),0);   // alle Tiere der Ställe fressen die Mischung (auch Trockensteher im Strohstall)
 }
 function fmTierzahlUebernehmen(k, n){ data[k].anz=n; save(); buildCalc(); }
+// Herdenmanager-Chip (Gruppe mit Resten): neue Herdenmanager-Zahl × (1 + Zuschlag), als neue Basis merken
+function fmHmUebernehmen(gid, k){
+  const g=fmGruppen().find(x=>x.id===gid), n=g ? fmTierzahlGruppe(g) : 0; if(!g || !(n>0) || fmNurAnsehen() || !data[k]) return;
+  fmHmBasisSetzen(g, n); fmCfgMerken();
+  fmTierzahlUebernehmen(k, fmTierzahlMitZuschlag(g, n));
+}
+// Tierzahl einer Kuhgruppe mit Resten von Hand geändert (Feld „Tiere“, auch in der zusammen-Karte; Wunsch Fritz 10.12.):
+// gilt als neuer Zuschlag = (Tiere ÷ Herdenmanager − 1) × 100 (0 … 50 % wie im Feld „Rest-Zuschlag“), Basis = jetzige Herdenmanager-Zahl.
+// Die Eingabe selbst läuft unverändert über die bestehenden oninput/onblur; das hier kommt danach.
+document.addEventListener("change", e=>{
+  const f=e.target; if(!f || f.tagName!=="INPUT" || !f.closest || !f.closest("#calc")) return;
+  const m=/data\.(kuehe2?)\.anz=num\(this\.value\)/.exec((f.getAttribute("oninput")||"")+" "+(f.getAttribute("onblur")||""));
+  if(!m) return;
+  // erst nach dem Verlassen des Felds (Kühe Gruppe 2 übernimmt die Zahl erst in onblur)
+  const los=()=>setTimeout(()=>fmTierzahlHand(m[1]),0);
+  if(document.activeElement===f) f.addEventListener("blur", los, { once:true }); else los();
+}, true);
+function fmTierzahlHand(k){
+  if(typeof fmAn!=="function" || !fmAn() || !fmStall || fmCfg.tierzahlHM===false || fmNurAnsehen() || !data[k]) return;
+  const g=fmGruppeFuerKarte(k); if(!g || g.art!=="rest") return;
+  const n=fmTierzahlGruppe(g), anz=num(data[k].anz); if(!(n>0) || !(anz>0)) return;
+  const z=Math.round((anz/n-1)*1000)/10; if(!Number.isFinite(z)) return;
+  const neu=Math.max(0, Math.min(50, z));
+  fmHmBasisSetzen(g, n);
+  if(Math.abs(neu-fmZuschlag(g))<0.05){ fmCfgMerken(); return; }
+  fmZuschlagSetzen(g, neu, "hand");
+}
 // Anteil am Wagen in % (Wunsch Fritz 20.11.2026: zum Selbstrechnen, wenn die Waage mehr zeigt, z. B. nasses Futter)
 function fmProzent(menge, wagen){ const p=wagen>0 ? Math.round(menge/wagen*100) : 100; return p<100 ? ` · ${p} %` : ""; }
 function fmAbladenHtml(g, gesamt){

@@ -2,7 +2,8 @@
 //  - Normalfall (kein Rest-Vorschlag, Feld = Herdenmanager × (1 + Zuschlag)): KEIN Chip.
 //  - Rest-Vorschlag: nur die Änderung „▲ 2 % mehr – übernehmen“ / „▼ 3 % weniger – übernehmen“ (hervorgehoben);
 //    antippen = Zuschlag setzen + Tierzahl (wie früher „übernehmen“ im gelben Kasten, den es nicht mehr gibt).
-//  - Neue Herdenmanager-Zahl: „Herdenmanager: 38 Kühe – übernehmen“; beides: „▲ Herdenmanager: 38 Kühe, 2 % mehr – übernehmen“.
+//  - Seit 10.12.: Herdenmanager-Teil nur, wenn sich die Herdenmanager-Zahl seit dem letzten Abstimmen geändert hat
+//    („Herdenmanager: 1 Kuh mehr – übernehmen“); Feld ≠ Herdenmanager × Zuschlag allein zeigt nichts (siehe fressmenge-chip-rest.js).
 //  - Obergrenze: „– erst Ration prüfen“ rot am Chip. Spiegel/„Tablet ansehen“: Chip sichtbar, gesperrt.
 //  - Rechnung „immer 4 % über“: neuer Zuschlag = jetziger + (Mitte Zielbereich − Rest vom Vortag), 0 … Obergrenze.
 //  - Reiter „Fressmenge“ zeigt die Auswertung mit Begründung weiter.
@@ -41,12 +42,12 @@ async function main() {
     await page.goto(`http://localhost:${PORT}/?emulator=1`);
     await zugang.warteAufApp(page, "emulator");
 
-    await pruefe("Lage wie Foto (Feld weicht vom Herdenmanager ab, beide mit Vorschlag): je Gruppe EIN Chip „▲ Herdenmanager: 37 Kühe, 1,9 % mehr“, kein gelber Kasten", async () => {
+    await pruefe("Lage wie Foto (Feld weicht vom Herdenmanager ab, beide mit Vorschlag): je Gruppe EIN Chip nur mit % „▲ 1,9 % mehr“ (10.12.), kein gelber Kasten", async () => {
       await lageAnlegen(page, FOTO);
       const r = await karte();
       assert.deepStrictEqual(r.chips, [
-        { t: "▲ Herdenmanager: 37 Kühe, 1,9 % mehr – übernehmen", hell: true, aus: false },   // 1 + (4 − 2,1) = 2,9
-        { t: "▲ Herdenmanager: 55 Kühe, 3 % mehr – übernehmen", hell: true, aus: false }]);   // 4 + (4 − 1,0) = 7
+        { t: "▲ 1,9 % mehr – übernehmen", hell: true, aus: false },   // 1 + (4 − 2,1) = 2,9
+        { t: "▲ 3 % mehr – übernehmen", hell: true, aus: false }]);   // 4 + (4 − 1,0) = 7
       assert.strictEqual(r.kaesten, 0, "gelber Kasten noch da");
       assert(!r.text.includes("Rest vom") && !r.text.includes("Rest-Zuschlag") && !r.text.includes("💡"), r.text);
       assert(r.text.includes("Kühe Stall 1: ") && !r.text.includes("Kühe Stall 1 :"), r.text);
@@ -84,9 +85,9 @@ async function main() {
       assert.deepStrictEqual((await karte()).chips, []);
     });
 
-    await pruefe("Neue Herdenmanager-Zahl ohne Vorschlag: „Herdenmanager: 38 Kühe – übernehmen“ (nicht hervorgehoben) → 38 × 1,06 = 40,3, danach kein Chip", async () => {
+    await pruefe("Neue Herdenmanager-Zahl ohne Vorschlag: „Herdenmanager: 1 Kuh mehr – übernehmen“ (nicht hervorgehoben) → 38 × 1,06 = 40,3, danach kein Chip", async () => {
       await page.evaluate(() => { fmStall.eintraege.s1.anzahl = 38; fmStall.eintraege.s1.gruppen[0].anzahl = 38; buildCalc(); });
-      assert.deepStrictEqual((await karte()).chips, [{ t: "Herdenmanager: 38 Kühe – übernehmen", hell: false, aus: false }]);
+      assert.deepStrictEqual((await karte()).chips, [{ t: "Herdenmanager: 1 Kuh mehr – übernehmen", hell: false, aus: false }]);
       await page.locator(".zusammen-karte .zusammen-hm").first().click();
       assert.strictEqual(await page.evaluate(() => data.kuehe.anz), 40.3);
       assert.deepStrictEqual((await karte()).chips, []);

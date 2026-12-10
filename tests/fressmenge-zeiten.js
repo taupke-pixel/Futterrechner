@@ -127,13 +127,15 @@ async function main() {
         fmStall.eintraege.s1 = { id: "s1", name: "Stall 1", typ: "stall", stall: null, anzahl: 50, gruppen: [{ art: "laktierend", anzahl: 48 }, { art: "trocken", anzahl: 2 }] };
         fmGruppeZuKarte("kuehe").staelle = ["s1"];
         data.kuehe.items.forEach((it, i) => it.kg = i === 0 ? 40 : 0); data.kuehe.anz = 50;
+        fmGruppeZuKarte("kuehe").hmBasis = 48;   // zuletzt mit 48 abgestimmt, jetzt 50 (10.12.)
         showTab("calc"); buildCalc();
         const zeile = document.querySelector("#calc .fm-hm-zeile").textContent;
+        fmGruppeZuKarte("kuehe").hmBasis = 50;
         const ration = data.kuehe.items.map(i => i.kg);
         fmZuschlagSetzen(fmGruppeZuKarte("kuehe"), 7, "mehr");   // wie „Übernehmen“ (ohne Rest-Daten gibt es hier keinen Vorschlag)
         return { zeile, ration, nachher: data.kuehe.items.map(i => i.kg), zuschlag: fmGruppeZuKarte("kuehe").zuschlag, ziel: fmTierzahlMitZuschlag(fmGruppeZuKarte("kuehe"), 50) };
       });
-      assert.strictEqual(r.zeile, "Herdenmanager: 50 Kühe – übernehmen");
+      assert.strictEqual(r.zeile, "Herdenmanager: 2 Kühe mehr – übernehmen");
       assert.deepStrictEqual(r.nachher, r.ration);
       assert.strictEqual(r.zuschlag, 7); assert.strictEqual(r.ziel, 53.5);
     });

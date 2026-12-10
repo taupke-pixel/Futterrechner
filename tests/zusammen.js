@@ -318,8 +318,9 @@ async function main() {
         const pl = (id, name, anzahl, lakt) => ({ id, name, typ: "stall", stall: null, anzahl, gruppen: [{ art: "laktierend", anzahl: lakt }, ...(anzahl > lakt ? [{ art: "trocken", anzahl: anzahl - lakt }] : [])] });
         fmStall = { geholt: new Date().toISOString(), eintraege: { s1: pl("s1", "Stall 1", 37, 37), s2: pl("s2", "Stall 2", 47, 47), stroh: pl("stroh", "Strohstall", 8, 5) } };
         fmCfg.an = true; fmCfg.tierzahlHM = true; globalCfg.restQuellen = ["kuehe", "kuehe2"];
-        fmCfg.gruppen = [{ id: "ga", name: "Altmelker", karte: "kuehe", art: "rest", staelle: ["stroh", "s1"], auswerten: true },
-                         { id: "gb", name: "Hochleistung", karte: "kuehe2", art: "rest", staelle: ["s2"], auswerten: true }];
+        // hmBasis: Herdenmanager-Zahl beim letzten Abstimmen (10.12.: Chip nur, wenn sich die Herdenmanager-Zahl seitdem geändert hat)
+        fmCfg.gruppen = [{ id: "ga", name: "Altmelker", karte: "kuehe", art: "rest", staelle: ["stroh", "s1"], auswerten: true, hmBasis: 43 },
+                         { id: "gb", name: "Hochleistung", karte: "kuehe2", art: "rest", staelle: ["s2"], auswerten: true, hmBasis: 50 }];
         showTab("calc"); buildCalc();
         const k = document.querySelector(".zusammen-karte");
         return { hm: [...k.querySelectorAll(".zusammen-hm")].map(e => e.innerText), ablade: k.querySelector(".zusammen-abladen").innerText, rest: k.querySelector(".zusammen-rest").innerText,
@@ -327,7 +328,7 @@ async function main() {
       });
       // Tierzahl + 4 % Rest-Zuschlag: Kühe 45 → 46,8, Gruppe 2 47 → 48,9
       assert.strictEqual(r.hm.length, 2, r.hm.join(" | "));
-      assert.deepStrictEqual(r.hm, ["Herdenmanager: 45 Kühe – übernehmen", "Herdenmanager: 47 Kühe – übernehmen"]);
+      assert.deepStrictEqual(r.hm, ["Herdenmanager: 2 Kühe mehr – übernehmen", "Herdenmanager: 3 Kühe weniger – übernehmen"]);
       assert.strictEqual(r.fremd, 0, "allgemeine Ergänzung in der gemeinsamen Karte");
       const stroh = PLAN1 * 8 / 45;
       assert(r.ablade.includes(`▼ Strohstall abladen bis ${(G - stroh).toFixed(0)} kg (${stroh.toFixed(0)} kg · `), r.ablade);
