@@ -39,16 +39,22 @@ async function main() {
     await page.goto(`http://localhost:${PORT}/?emulator=1`);
     await zugang.warteAufApp(page, "emulator");
 
-    await pruefe("Nichts zu tun (Rest passt), Feld 62,9 ≠ 55 × 1,08 = 59,4: KEIN Chip; Basis wird still auf 55 gesetzt", async () => {
+    await pruefe("Erster Start: Feld 62,9 ≠ 55 × 1,08 = 59,4 → Zuschlag still 14,4 % (von Hand gesetzte Zahl), Basis 55, KEIN Chip", async () => {
       await lageAnlegen(page, { ...FRITZ, q1: 4 });
       assert.deepStrictEqual(await chips(), []);
+      assert.deepStrictEqual(await gruppe("g2"), { z: 14.4, basis: 55, anz: 62.9 });
+      assert.strictEqual((await gruppe("g1")).basis, 37); assert.strictEqual((await gruppe("g1")).z, 8);
+      // für die folgenden Fälle: Zuschlag zurück auf 8 % (Basis steht, also keine Übernahme mehr)
+      await page.evaluate(() => { fmCfg.gruppen.find(x => x.id === "g2").zuschlag = 8; buildCalc(); });
       assert.deepStrictEqual(await gruppe("g2"), { z: 8, basis: 55, anz: 62.9 });
-      assert.strictEqual((await gruppe("g1")).basis, 37);
+      assert.deepStrictEqual(await chips(), []);
     });
 
     await pruefe("Lage wie Fritz' Tablet: Stall 1 nur „▼ 2,8 % weniger – übernehmen“, Stall 2 nichts", async () => {
       await lageAnlegen(page, FRITZ);
       assert.deepStrictEqual(await chips(), ["▼ 2,8 % weniger – übernehmen"]);
+      assert.strictEqual((await gruppe("g2")).z, 14.4);   // erster Start: 62,9 von Hand → 14,4 %
+      await page.evaluate(() => { fmCfg.gruppen.find(x => x.id === "g2").zuschlag = 8; buildCalc(); });   // weiter mit 8 % (Basis steht)
     });
 
     await pruefe("%-Chip antippen: Zuschlag 8 → 5,2 %, Tierzahl 37 × 1,052 = 38,9, Basis 37; danach kein Chip", async () => {
@@ -130,7 +136,7 @@ async function main() {
         const aus = { chips: document.querySelectorAll(".zusammen-karte .zusammen-hm").length, basis: fmCfg.gruppen.map(g => g.hmBasis) };
         data.kuehe2.anz = 70; fmTierzahlHand("kuehe2"); aus.z = fmCfg.gruppen[1].zuschlag;
         fmNurAnsehen = nur; data.kuehe2.anz = 62.9; buildCalc(); return aus; });
-      assert.deepStrictEqual(r, { chips: 0, basis: [undefined, undefined], z: 8 });
+      assert.deepStrictEqual(r, { chips: 0, basis: [undefined, undefined], z: 14.4 });   // 14,4 vom ersten Start vor dem Spiegel
     });
 
     await pruefe("Geteilte Einstellungen: hmBasis muss eine Zahl ≥ 0 sein (sonst bleibt der Gerätestand)", async () => {

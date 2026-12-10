@@ -6991,12 +6991,21 @@ function fmChipKnopf(klasse, hell, text, onclick){
 // Steht in der Futtergruppe (fmCfg.gruppen → geht an alle Geräte). Fehlt sie, gilt still die jetzige Zahl.
 function fmHmBasis(g, n){
   if(typeof g.hmBasis==="number" && Number.isFinite(g.hmBasis)) return g.hmBasis;
-  if(n>0 && !fmNurAnsehen()){ g.hmBasis=n; setTimeout(fmCfgMerken,0); }
+  if(n>0 && !fmNurAnsehen()){
+    g.hmBasis=n;
+    // Erster Start (Fritz 10.12.): schon von Hand gesetzte Tierzahl als Zuschlag übernehmen, Wartezeit (zuschlagSeit) bleibt
+    const anz=num((data[g.karte]||{}).anz), z=Math.round((anz/n-1)*1000)/10;
+    if(g.art==="rest" && anz>0 && Number.isFinite(z) && Math.abs(anz-fmTierzahlMitZuschlag(g, n))>=0.05){
+      const neuZ=Math.max(0, Math.min(50, z));
+      if(Math.abs(neuZ-fmZuschlag(g))>=0.05){ (fmCfg.protokoll=fmCfg.protokoll||[]).push({ zeit:new Date().toISOString(), geraet:geraeteUid, gruppe:g.name, art:"hand", vorher:fmZuschlag(g) }); g.zuschlag=neuZ; }
+    }
+    setTimeout(fmCfgMerken,0);
+  }
   return n;
 }
 function fmHmBasisSetzen(g, n){ if(g && g.art==="rest" && n>0) g.hmBasis=n; }
 function fmRestChipHtml(g, k, n, klasse){
-  const v=fmVorschlagRest(g, k, true), d = n>0 ? Math.round((n-fmHmBasis(g, n))*10)/10 : 0, ad=Math.abs(d);
+  const d = n>0 ? Math.round((n-fmHmBasis(g, n))*10)/10 : 0, ad=Math.abs(d), v=fmVorschlagRest(g, k, true);   // Basis zuerst (setzt beim ersten Start ggf. den Zuschlag)
   const hm = d ? `Herdenmanager: ${fmZahl(ad)} ${ad===1?"Kuh":"Kühe"} ${d>0?"mehr":"weniger"}` : "";
   if(!v) return hm ? fmChipKnopf(klasse, false, hm, `fmHmUebernehmen(${fmJs(g.id)},${fmJs(k)})`) : "";
   const zusatz=fmGrenzZusatz(g, fmReihe(g), v.roh, v.art);
