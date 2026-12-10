@@ -5229,7 +5229,7 @@ function zusammenFestHinweis(){
   alert(`${globalCfg.kueheName} ist heute schon gespeichert – der Plan für ${globalCfg.kuehe2Name} bleibt so, wie er beim Speichern war.\n\nZum Ändern den Eintrag „${globalCfg.kueheName}“ von heute in der History löschen und neu speichern.`);
   return true;
 }
-function zusammenVoll(an){ if(zusammenFestHinweis()) return; data.kuehe2.zusVoll = an ? true : null; save(); buildCalc(); }
+function zusammenVoll(an){ if(zusammenFestHinweis()) return; data.kuehe2.zusVoll = an ? true : null; save(); buildCalc(); if(document.getElementById("kuehe2-modus")) buildSettings(); }
 function zusammenZeit(it, kg){
   if(it.type==="agf") return `<span class="agf">${fmt(kg/globalCfg.agfKg)}</span>`;
   if(it.type==="mlf") return `<span class="mlf">${fmt(kg/globalCfg.mlfKg)}</span>`;
@@ -5329,6 +5329,10 @@ function zusammenDoppelteWeg(){
 function zusammenEinstellungen(){
   if(!kuehe2Zusammen()) return;
   const modus=document.getElementById("kuehe2-modus"); if(!modus) return;
+  // Grundmischung für Gruppe 2 (Wunsch Fritz 10.12.: aus der Karte hierher)
+  const voll=!!data.kuehe2.zusVoll, aus=(typeof fmNurAnsehen==="function" && fmNurAnsehen()) ? " disabled" : "";
+  const knopf=(an, cls, text, fn)=>`<button type="button" class="${cls}"${aus} onclick="${fn}" style="flex:1;font-size:14px;padding:6px 4px;border-radius:8px;border:2px solid #2e7d4f;${an?"background:#2e7d4f;color:#fff;font-weight:bold":"background:#fff;color:#2e7d4f"}">${an?"✓ ":""}${text}</button>`;
+  modus.insertAdjacentHTML("beforeend", `<div class="zusammen-wahl" style="margin-top:8px">Grundmischung für ${fmEsc(globalCfg.kuehe2Name)}:<div style="display:flex;gap:6px;margin-top:4px">${knopf(!voll,"zusammen-genau","Genau nach Ration","zusammenVoll(false)")}${knopf(voll,"zusammen-voll","Volle Grundmischung","zusammenVoll(true)")}</div></div>`);
   modus.insertAdjacentHTML("beforeend", `<div class="zusammen-hinweis" style="font-size:13px;color:#666;margin-top:4px">Hier die <b>komplette Ration je Kuh</b> für „${fmEsc(globalCfg.kuehe2Name)}“ eintragen – auch die Futter der Grundmischung, gern in anderer Menge. Der Rechner ermittelt, wie viel Grundmischung von „${fmEsc(globalCfg.kueheName)}“ passt und was dazugemischt wird.</div>`);
 }
 // nr = 1: nur Stall 1 (Kühe), friert den Plan ein · nr = 2: nur Gruppe 2 (erst nach Stall 1, außer Stall 1 hat 0 Tiere)
@@ -5451,17 +5455,8 @@ function zusammenKarteHtml(){
   const ablade2 = teile2.map(t=>zeile((t.letzter ? `→ Rest: ${t.name} ${t.menge.toFixed(0)} kg<span class="ablade-klein" style="font-weight:normal">${fmProzent(t.menge,lauf2)}</span>` : `▼ ${t.name} abladen bis ${t.bis.toFixed(0)} kg <span class="ablade-klein" style="font-weight:normal">(${t.menge.toFixed(0)} kg${fmProzent(t.menge,lauf2)})</span>`)+(t.fest?" ✎":""))).join("");
   // Anteil Grundmischung je Tier der Gruppe 2 (eigene Ration je Kuh, Wunsch Fritz 26.11.) + Warnung, wenn ein Grundmischungs-Futter fehlt
   // Wahl vor dem Laden (Wunsch Fritz 26.11.): „Genau nach Ration“ (Anteil < 100 %, mehr dazumischen) oder „Volle Grundmischung“ (kleine Unterschiede egal)
-  const wahlKnopf=(an, cls, text, fn)=>`<button class="${cls}"${aus} onclick="${fn}" style="flex:1;font-size:14px;padding:6px 4px;border-radius:8px;border:2px solid #2e7d4f;${an?"background:#2e7d4f;color:#fff;font-weight:bold":"background:#fff;color:#2e7d4f"}">${an?"✓ ":""}${text}</button>`;
-  const wahl = p.grund.length && p.fGenau>0 && p.fGenau<0.995 && !p.fehlt.length && p.engpass;
-  const anteil = !p.grund.length ? "" : wahl
-    ? `<div class="zusammen-anteil" style="font-size:13px;color:#555;margin-top:6px;background:#f3f8f4;border-radius:8px;padding:8px">
-        <div style="font-weight:bold;color:#333;margin-bottom:6px">Vor dem Laden wählen – Grundmischung für ${n2}:</div>
-        <div style="display:flex;gap:6px">${wahlKnopf(!p.voll,"zusammen-genau","Genau nach Ration","zusammenVoll(false)")}${wahlKnopf(p.voll,"zusammen-voll","Volle Grundmischung","zusammenVoll(true)")}</div>
-        <div style="margin-top:6px">${p.voll
-          ? `<b>100 %</b> Grundmischung (${p.proTier1.toFixed(1)} kg je Tier). ${n2} bekommt dadurch etwas mehr ${fmEsc(futterName(p.engpass))} als in der Ration (genau wären ${Math.round(p.fGenau*100)} %).`
-          : `<b>${Math.round(p.f*100)} %</b> Grundmischung (${(p.f*p.proTier1).toFixed(1)} kg je Tier), weil ${n2} weniger ${fmEsc(futterName(p.engpass))} bekommt. Der Rest wird dazugemischt.`}</div>
-      </div>`
-    : `<div class="zusammen-anteil" style="font-size:13px;color:#555;margin-top:6px">Grundmischung je Tier ${n2}: <b>${Math.round(p.f*100)} %</b> (${(p.f*p.proTier1).toFixed(1)} kg)</div>`;
+  // Wahl „Genau nach Ration“ / „Volle Grundmischung“ steht seit 10.12. in den Einstellungen (Wunsch Fritz), in der Karte nichts mehr dazu
+  const anteil = "";
   const warnung = p.fehlt.length && p.grund.length ? `<div class="zusammen-fehlt" style="font-size:13px;background:#fff3cd;color:#6b4e00;border-radius:6px;padding:6px 8px;margin-top:6px">⚠ In der Ration von „${n2}“ fehlt ${fmEsc(p.fehlt.map(futterName).join(", "))} aus der Grundmischung → ${n2} bekommt <b>keine</b> Grundmischung, alles wird extra gemischt. Bitte in den Einstellungen bei „${n2}“ eintragen.</div>` : "";
   return `
   <div class="category zusammen-karte ${data.kuehe.collapsed?'collapsed':''}">

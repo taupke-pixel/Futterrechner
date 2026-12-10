@@ -349,10 +349,12 @@ async function main() {
         data.kuehe.anz = 35; data.kuehe2.anz = 55; data.kuehe2.zusRest = null; showTab("calc"); buildCalc();
         const plan = () => { const p = zusammenPlan(); return { f: p.f, eng: p.engpass && p.engpass.name, z: Object.fromEntries(p.zugabe.map(z => [z.it.type || z.it.name, Math.round(z.kg * 10) / 10])), ord: p.zugabe.map(z => z.it.type || z.it.name), ord2: data.kuehe2.items.filter(i => i.kg > 0).map(i => i.type || i.name).filter(n => p.zugabe.some(z => (z.it.type || z.it.name) === n)), text: document.querySelector(".zusammen-karte").innerText }; };
         const a = plan();
-        document.querySelector(".zusammen-voll").click();   // „passt so – 100 % Grundmischung“
+        buildSettings(); a.knoepfe = [...document.querySelectorAll("#kuehe2-modus .zusammen-wahl button")].map(b => b.textContent);   // seit 10.12. in den Einstellungen
+        document.querySelector("#kuehe2-modus .zusammen-voll").click();   // „passt so – 100 % Grundmischung“
         const v = plan(); v.zuViel = Object.fromEntries(zusammenPlan().zuViel.map(z => [z.it.type || z.it.name, Math.round(z.kg * 10) / 10]));
         const e2 = (() => { const p = zusammenPlan(); return Math.round(p.zeilen2.reduce((s, z) => s + z.ist + Math.max(0, z.diff), 0) * 10) / 10; })();
-        document.querySelector(".zusammen-genau").click();
+        v.knoepfe = [...document.querySelectorAll("#kuehe2-modus .zusammen-wahl button")].map(b => b.textContent);
+        document.querySelector("#kuehe2-modus .zusammen-genau").click();
         v.zurueck = zusammenPlan().f; v.e2 = e2;
         data.kuehe2.items[0].kg = 21; data.kuehe2.items[6].name = "Mais"; delete data.kuehe2.items[6].type; data.kuehe2.items[6].kg = 6.5; buildCalc();   // Mais 21 + 6,5
         const b = plan();
@@ -364,14 +366,17 @@ async function main() {
       assert(Math.abs(r.a.f - 7 / 9) < 1e-9 && r.a.eng === "Schnitt 2", JSON.stringify(r.a));
       assert.deepStrictEqual(r.a.ord, r.a.ord2, "Dazumischen in der Reihenfolge von Gruppe 2");
       assert.deepStrictEqual(r.a.z, { Mais: 357.5, "Schnitt 5": 226.1, Stroh: 2.4, agf: 91.7, mlf: 165 });
-      assert(r.a.text.includes("Vor dem Laden wählen") && r.a.text.includes("78 % Grundmischung (41.4 kg je Tier), weil Kühe Gruppe 2 weniger Schnitt 2 bekommt"), r.a.text);
+      // seit 10.12. (Fritz): Wahl Genau/Voll in den Einstellungen, in der Karte nichts mehr zur Grundmischung
+      assert(!r.a.text.includes("Vor dem Laden wählen") && !r.a.text.includes("Grundmischung"), r.a.text);
+      assert.deepStrictEqual(r.a.knoepfe, ["✓ Genau nach Ration", "Volle Grundmischung"]);
+      assert.deepStrictEqual(r.v.knoepfe, ["Genau nach Ration", "✓ Volle Grundmischung"]);
       assert(!r.a.text.includes("fehlt"), r.a.text);
       assert.deepStrictEqual(r.b.z, r.a.z, "doppeltes Mais-Feld nicht zusammengezählt");
       // „passt so“: volle Grundmischung, nur Mehrbedarf dazu; Schnitt 2 bekommt Gruppe 2 2 kg/Tier mehr (110 kg), wird so gespeichert
       assert.strictEqual(r.v.f, 1);
       assert.deepStrictEqual(r.v.z, { Mais: 27.5, "Schnitt 5": 55, agf: 55, mlf: 165 });
       assert.deepStrictEqual(r.v.zuViel, { "Schnitt 2": -110 });
-      assert(r.v.text.includes("100 % Grundmischung (53.2 kg je Tier). Kühe Gruppe 2 bekommt dadurch etwas mehr Schnitt 2 als in der Ration (genau wären 78 %)") && r.v.text.includes("mehr als Ration (passt so)") && r.v.text.includes("+110.0"), r.v.text);
+      assert(!r.v.text.includes("Grundmischung (") && r.v.text.includes("mehr als Ration (passt so)") && r.v.text.includes("+110.0"), r.v.text);
       assert.strictEqual(r.v.e2, Math.round(55 * (53.2 + 0.5 + 1 + 1 + 3) * 10) / 10, "Gruppe 2 gespeichert");
       assert(Math.abs(r.v.zurueck - 7 / 9) < 1e-9, "genau rechnen");
       assert.strictEqual(r.c.f, 0);
