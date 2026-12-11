@@ -68,7 +68,7 @@ async function main() {
     await pruefe("Restmischung: oben Tiere, dann Rest Stall 1 / Rest Strohstall + Stall 2; keine Zeile „Aus den Ställen“, kein Feld „Ziel“, keine „Tag nicht werten“-Zeile", async () => {
       const z = await restKarte(A).locator(".fm-rest-kompakt > *").evaluateAll(l => l.map(e => e.classList.contains("fm-hm-zeile") ? "HM:" + e.textContent.trim() : (e.querySelector("span") || e).textContent.trim()));
       // seit 10.12. (Fritz, „echte Tierzahl + %“): kein Knopf „Herdenmanager: … · kg“ mehr; ohne Ziel rechnet die Karte mit den 30 Tieren
-      assert(z[0] === "Tiere" && z[1] === "Rest Stall 1" && z[2] === "Rest Strohstall + Stall 2", JSON.stringify(z));
+      assert(z[0] === "Tiere0 %" &&   /* seit 11.12. Plakette „0 %“ im Namen */  z[1] === "Rest Stall 1" && z[2] === "Rest Strohstall + Stall 2", JSON.stringify(z));
       assert(!z.some(t => /^Ziel/.test(t)), "Feld Ziel noch da: " + JSON.stringify(z));
       assert.strictEqual(await restKarte(A).locator(".fm-rest-kompakt input").first().inputValue(), "30");
       const total = await restKarte(A).locator(".total").innerText();

@@ -183,17 +183,29 @@ async function main() {
         return { z, kg: fmGruppeMenge(g).kg, f: fmLern(g).faktor, gesp: JSON.parse(localStorage.getItem("fressmenge")).stallHand, teil: "stallHand" in fmTeile(fmCfg) }; });
       nah(r.z.schwein, 200, 1e-9, "Schweinestall"); nah(r.z.scheune, 143 * F, 1e-9, "Scheune"); nah(r.kg, 143 * F + 200, 1e-9, "Gruppe");
       nah(r.f, F, 1e-12, "Lernfaktor unverändert");
-      nah(r.gesp.schwein.tm, 200 / F / 19, 1e-12, "gemerkt je Tier"); assert(r.teil, "stallHand wird nicht abgeglichen");
+      nah(r.gesp.schwein.f, 200 / F / 111, 1e-12, "gemerkt als Korrektur zur Schätzung (seit 11.12.)"); assert(!("tm" in r.gesp.schwein), "alte Form tm"); assert(r.teil, "stallHand wird nicht abgeglichen");
       assert.strictEqual(await feld("Schweinestall").inputValue(), "200");
     });
 
     await pruefe("Menge geht mit: 20 statt 19 Tiere → 200 × 20/19 kg; Lernfaktor +10 % → beide Ställe +10 %", async () => {
       const r = await A.evaluate(() => { const g = fmCfg.gruppen[1], z = () => Object.fromEntries(fmAbladenZeilen(g).map(x => [x.p.id, x.menge]));
-        fmStall.eintraege.schwein.anzahl = 20; const a = z(); fmStall.eintraege.schwein.anzahl = 19;
+        const e = fmStall.eintraege.schwein, alt = JSON.stringify(e); e.anzahl = 20; e.gruppen.forEach(x => x.anzahl *= 20 / 19); const a = z(); Object.assign(e, JSON.parse(alt));
         const l = fmLern(g), f0 = l.faktor; l.faktor *= 1.1; const b = z(); l.faktor = f0;
         return { a, b }; });
       nah(r.a.schwein, 200 * 20 / 19, 1e-9, "20 Tiere"); nah(r.a.scheune, 143 * F, 1e-9, "Scheune bei 20 Tieren");
       nah(r.b.schwein, 220, 1e-9, "+10 %"); nah(r.b.scheune, 143 * F * 1.1, 1e-9, "Scheune +10 %");
+    });
+
+    await pruefe("Tiere werden älter (Jungrinder 270–299 → 390–419 Tage): Schweinestall wächst mit (200 × neue Schätzung ÷ 111); alte Form { tm } → einmalig { f }, heute gleiche Menge (Wunsch Fritz 11.12.)", async () => {
+      const r = await A.evaluate(() => { const g = fmCfg.gruppen[1], z = () => Object.fromEntries(fmAbladenZeilen(g).map(x => [x.p.id, x.menge]));
+        const e = fmStall.eintraege.schwein, alt = JSON.stringify(e), hand = JSON.stringify(fmCfg.stallHand);
+        e.gruppen[0].altersklasse = "390–419"; const neu = fmStallBedarf(e, false, true).tm, a = z(); Object.assign(e, JSON.parse(alt));
+        fmCfg.stallHand.schwein = { tm: 200 / fmLern(g).faktor / fmGruppeMenge(g).tsFaktor / 19 }; const b = z(), form = Object.keys(fmCfg.stallHand.schwein);
+        fmCfg.stallHand = JSON.parse(hand);
+        return { neu, a, b, form }; });
+      assert(r.neu > 111, "Schätzung steigt nicht: " + r.neu);
+      nah(r.a.schwein, 200 * r.neu / 111, 1e-9, "älter"); nah(r.a.scheune, 143 * F, 1e-9, "Scheune unverändert");
+      nah(r.b.schwein, 200, 1e-9, "Umrechnung alte Form"); assert.deepStrictEqual(r.form, ["f"]);
     });
 
     await pruefe("Karte lädt heute 1000 kg: Schweinestall bleibt bei 200 kg, der Rest (800 kg) geht in die Scheune; reicht es nicht (150 kg), anteilig wie bisher", async () => {

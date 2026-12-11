@@ -40,7 +40,7 @@ async function main() {
     hm: (document.querySelector("#calc .rest-hm-hinweis") || {}).textContent || "",
     pill: (document.querySelector("#calc .fm-rest-kompakt .fm-prozent") || {}).textContent || "" }));
   // „± %“ aus dem Zielgewicht bei echter Tierzahl hb (seit 10.12.)
-  const pillAus = (st, hb) => { const p = Math.round((st.ziel / st.pro / hb - 1) * 1000) / 10; return Math.abs(p) < 0.05 ? "" : (p > 0 ? "+" : "−") + String(Math.abs(p)).replace(".", ",") + " %"; };
+  const pillAus = (st, hb) => { const p = Math.round((st.ziel / st.pro / hb - 1) * 1000) / 10; return Math.abs(p) < 0.05 ? "0 %" : (p > 0 ? "+" : "−") + String(Math.abs(p)).replace(".", ",") + " %"; };
   // Gesamt antippen, Wert eintragen (null = nichts tippen) und Feld verlassen
   const gesamt = async wert => {
     await A.click("#total-restbullen");
@@ -171,7 +171,7 @@ async function main() {
     await pruefe("Ohne Zielgewicht: Feld „Tiere“ zeigt den Herdenmanager (30), Antippen/Verlassen von Tiere und Gesamt setzt kein Zielgewicht", async () => {
       await A.evaluate(() => { data.restbullen.ziel = 0; data.restbullen.anz = 0; save(); buildCalc(); });
       const s = await stand();
-      assert.strictEqual(s.tiere, "30"); assert.strictEqual(s.hm, ""); assert.strictEqual(s.pill, "");
+      assert.strictEqual(s.tiere, "30"); assert.strictEqual(s.hm, ""); assert.strictEqual(s.pill, "0 %");   // seit 11.12. bleibt „0 %“ zum Antippen stehen
       for (let i = 0; i < 3; i++) { await tiere(null); await gesamt(null); }
       const s2 = await stand();
       assert.deepStrictEqual([s2.val, s2.ziel, s2.anz, s2.tiere], [s.val, 0, 0, "30"]);
