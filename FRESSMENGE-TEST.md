@@ -17,6 +17,11 @@ Die normale App (https://taupke-pixel.github.io/Futterrechner/) ist **unverände
   Nur im Gerät bleibt `rationStand`. `tagesZuschlag` und `restNass` werden seit 04.12. in der normalen App betriebsweit abgeglichen (Zurücksetzen erst nach Serverstand); in der Testversion bleiben sie im Gerät.
 
 ## Aktueller Stand (05.12.2026)
+- Gefressen je Kuh und Tag an den Herdenmanager zurück (11.12., Wunsch Fritz): nach dem Holen der Stallzahlen schreibt die App höchstens alle
+  15 Minuten `fmFressmengeSenden` → Herdenmanager-Projekt `test/{bid}/{schlüssel}/fressmenge` { stand, tage: { Datum: { Platz: [kg FM, kg TM|null, Tiere] } } }
+  (letzte 31 Tage, je Stall/Bucht der Futtergruppe; Gruppen mit Resten aus `fmReihe`, ohne Reste aus `fmOhneReihe`; Ausreißer/ausgelassene Tage nicht).
+  Nur Anzeige im Herdenmanager (Zahlen → Milchleistung je Stall), keine Rechnung im Futterrechner geändert, „Tablet ansehen“ sendet nichts.
+  Schreiben erlaubt die Regel im Herdenmanager-Testprojekt (nur mit Kopplungscode). Test `tests/fressmenge-hm-zurueck.js`.
 - Futtermittel von Hand eintragen wie im Berater-PDF (TS, NEL, XP, nXP …); Futtermittel umbenennen.
 - Bei mehreren Einträgen zu einem Futter gilt der **neueste**; TS-Änderung fragt vor dem Umrechnen.
 - Kasten „Ohne Nährwerte“ zeigt Futter ohne Werte; bei genau einem ähnlichen Futter wird nachgefragt.

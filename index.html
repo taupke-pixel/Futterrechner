@@ -6052,11 +6052,55 @@ async function fmStallzahlenHolen(erzwingen){
       const m=await fetch(url.replace("/stallzahlen?","/mlpStall?"));
       if(m.ok){ fmMlp=fmMlpPruefen(fmRest({ mapValue:{ fields:(await m.json()).fields||{} } })); try{ localStorage.setItem("fmMlp", JSON.stringify(fmMlp)); }catch(e){} }
     }catch(e){}
+    fmFressmengeSenden(bid, schl);
   }catch(e){
     fmStallFehler = (e && e.message && !/fetch/i.test(e.message)) ? e.message : "Keine Verbindung zum Herdenmanager – es gelten die zuletzt geholten Zahlen.";
   }
   fmStallLaedt=false;
   fmNeuZeichnen();
+}
+// Gefressen je Kuh und Tag an den Herdenmanager zurück (Wunsch Fritz 11.12.: dort unter „Milchleistung je Stall“ anzeigen).
+// NUR Anzeige: je Stall/Bucht der Futtergruppe und Tag kg FM, kg TM (null, wenn die TS fehlt) und die Tierzahl des Platzes – keine Tiere, keine Rationen.
+// Liegt im Herdenmanager-Projekt neben den Stallzahlen (test/{bid}/{schlüssel}/fressmenge, schreiben nur mit dem Kopplungscode),
+// höchstens alle 15 Minuten, die letzten 31 Tage. Ausreißer und ausgelassene Tage zählen nicht. Ändert keine Rechnung im Futterrechner.
+let fmFressmengeZuletzt=0;
+function fmFressmengeTage(){
+  const ab=fmTagPlus(fmIso(new Date()), -31), tage={};
+  fmGruppen().filter(g=>(g.staelle||[]).length).forEach(g=>{
+    let reihe=[];
+    try{ reihe = g.art==="rest" ? fmReihe(g) : fmOhneReihe(g); }catch(e){ return; }
+    const jeTag={};
+    reihe.forEach(t=>{
+      const fm = g.art==="rest" ? t.jeTier : t.jeTier24;
+      if(typeof fm!=="number" || !isFinite(fm) || fm<=0 || t.ausreisser || t.ausgelassen || !t.datum || t.datum<ab) return;
+      const x=jeTag[t.datum]||(jeTag[t.datum]={ fm:0, tm:0, n:0, nTm:0 });
+      x.fm+=fm; x.n++;
+      if(typeof t.jeTierTm==="number" && isFinite(t.jeTierTm)){ x.tm+=t.jeTierTm; x.nTm++; }
+    });
+    const plaetze=(g.staelle||[]).map(fmPlatz).filter(p=>p && !p.entfernt);
+    Object.entries(jeTag).forEach(([d,x])=>{
+      plaetze.forEach(p=>{
+        (tage[d]||(tage[d]={}))[p.id]=[Math.round(x.fm/x.n*10)/10, x.nTm ? Math.round(x.tm/x.nTm*10)/10 : null, p.anzahl||0];
+      });
+    });
+  });
+  return tage;
+}
+async function fmFressmengeSenden(bid, schl){
+  if(fmDemo || testTabletAnsehen() || Date.now()-fmFressmengeZuletzt<15*60000) return;
+  fmFressmengeZuletzt=Date.now();
+  try{
+    const tage=fmFressmengeTage();
+    const zahl=v=>v===null ? { nullValue:null } : { doubleValue:v };
+    const felder={};
+    Object.entries(tage).forEach(([d,pl])=>{
+      const f={}; Object.entries(pl).forEach(([id,w])=>{ f[id]={ arrayValue:{ values:[zahl(w[0]), zahl(w[1]), { integerValue:String(w[2]) }] } }; });
+      felder[d]={ mapValue:{ fields:f } };
+    });
+    const url=`https://firestore.googleapis.com/v1/projects/${FM_HM.projekt}/databases/(default)/documents/${FM_HM.bereich}/${encodeURIComponent(bid)}/${encodeURIComponent(schl)}/fressmenge?key=${FM_HM.apiKey}`;
+    await fetch(url, { method:"PATCH", headers:{ "Content-Type":"application/json" },
+      body:JSON.stringify({ fields:{ stand:{ stringValue:new Date().toISOString() }, tage:{ mapValue:{ fields:felder } } } }) });
+  }catch(e){ /* nur Anzeige im Herdenmanager – Fehler stören den Futterrechner nicht */ }
 }
 function fmKopplungSetzen(){
   const f=document.getElementById("fm-kopplung");
