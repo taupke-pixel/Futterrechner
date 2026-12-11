@@ -9,7 +9,7 @@ function hol(name) {
   return src.slice(i, k + 1);
 }
 const code = `function fmIso(d){ return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0"); }
-function fmAn(){ return true; } function kuehe2Zusammen(){ return false; } function fmSpeichern(){} function save(){} function buildCalc(){}
+function fmAn(){ return true; } function kuehe2Zusammen(){ return false; } function fmSpeichern(){} function save(){} function buildCalc(){} function buildSettings(){}
 function saveHistoryStorage(){} function buildHistory(){} function fmCfgMerken(){}
 var istTestversion=true, betriebId=null, fmSync={};
 function futterName(it){ return it.type==="wasser" ? "Wasser" : it.type ? it.type : it.name; }
