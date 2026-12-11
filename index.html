@@ -9321,14 +9321,47 @@ function fmWetterUebernehmen(k){
     data[k].items.forEach((it,i)=>{ if(it.type==="wasser" && it.kg>0 && mehr>0){ const vorher=it.kg; it.kg=Math.max(0, Math.round((vorher-mehr)*100)/100); if(it.kg!==vorher) l.push({ i, typ:"wasser", name:null, vorher, nachher:it.kg, p:0, w:1 }); } });
   }
   fmCfg.tagesZuschlag.karten[k]=l;
-  fmSpeichern(); save(); buildCalc();
+  fmSpeichern(); save(); buildCalc(); buildSettings();
 }
 function fmWetterZurueck(k){
   const t=fmCfg.tagesZuschlag, l=t && t.karten[k]; if(!l) return;
   l.forEach(x=>{ const it=fmZuschlagZeile(data[k].items,x); if(it && Math.abs(it.kg-x.nachher)<1e-9) it.kg=x.vorher; });
   delete t.karten[k];
+  fmSpeichern(); save(); buildCalc(); buildSettings();
+}
+// Einstellungen zeigen immer die normale Ration (Wunsch Fritz 11.12.): ist heute eine Regen-/Hitze-Anpassung übernommen, steht im Feld
+// der Wert „vorher“. Eine Eingabe dort ändert die normale Ration; die Menge für heute (Rechner) wird mit demselben Prozent neu gerechnet,
+// Wasser wieder um das Mehr an Silage gekürzt. Morgen/„rückgängig“ geht wie bisher auf „vorher“ zurück (= die neue normale Ration).
+function fmWetterNormalSetzen(k, i, wert){
+  const t=fmCfg.tagesZuschlag, l=t && t.datum===fmIso(new Date()) && t.karten ? t.karten[k] : null, items=(data[k]||{}).items;
+  if(!items || !items[i]) return;
+  const x=l ? l.find(e=>fmZuschlagZeile(items, e)===items[i]) : null, v=num(wert);
+  if(!x){ items[i].kg=v; save(); buildCalc(); return; }
+  x.vorher=v;
+  if(!x.w){ items[i].kg=Math.round(v*(1+(num(x.p)||0)/100)*100)/100; x.nachher=items[i].kg; }
+  const mehr=l.filter(e=>!e.w).reduce((s,e)=>s+(e.nachher-e.vorher),0);
+  l.filter(e=>e.w).forEach(e=>{ const it=fmZuschlagZeile(items, e); if(!it) return; it.kg=Math.max(0, Math.round((e.vorher-Math.max(0,mehr))*100)/100); e.nachher=it.kg; });
   fmSpeichern(); save(); buildCalc();
 }
+function fmWetterEinstellungen(){
+  if(typeof fmAn!=="function" || !fmAn()) return;
+  const t=fmCfg.tagesZuschlag; if(!t || t.datum!==fmIso(new Date()) || !t.karten) return;
+  const box=document.getElementById("settings"); if(!box) return;
+  Object.entries(t.karten).forEach(([k,l])=>{
+    const items=(data[k]||{}).items; if(!items || !l || !l.length) return;
+    l.forEach(x=>{
+      const it=fmZuschlagZeile(items, x), i=items.indexOf(it); if(i<0) return;
+      const muster = k==="restRation" ? "data.restRation.items["+i+"].kg=" : "data['"+k+"'].items["+i+"].kg=";
+      [...box.querySelectorAll('input[type="number"]')].filter(f=>(f.getAttribute("oninput")||"").includes(muster)).forEach(f=>{
+        f.value=x.vorher; f.setAttribute("value", x.vorher);
+        f.removeAttribute("oninput"); f.dataset.fmWetter=k+":"+i;
+        if(fmNurAnsehen()) f.disabled=true; else f.addEventListener("input", ()=>fmWetterNormalSetzen(k, i, f.value));
+      });
+    });
+  });
+}
+const _buildSettingsVorWetter=buildSettings;
+buildSettings=function(){ _buildSettingsVorWetter.apply(this, arguments); fmWetterEinstellungen(); };
 function fmWetterKaesten(){
   if(!fmAn() || fmNurAnsehen()) return;
   const v=fmWetterVorschlag(), t=fmCfg.tagesZuschlag, heute=fmIso(new Date());
