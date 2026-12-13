@@ -5,6 +5,13 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Futterrechner</title>
+<!-- App-Look 13.12.2026: „Zum Startbildschirm hinzufügen“ wie eine App (nur Aussehen, kein Service-Worker, Laden bleibt gleich) -->
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#2f3b45">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Futterrechner">
+<link rel="apple-touch-icon" href="icon-192.png">
 
 <script>
 // 🧪 TESTVERSION (Paket Fressmengen): unter taupke-pixel.github.io/futterrechner-test/ – gleiche Internet-Adresse wie die
@@ -291,15 +298,137 @@ header>div{font-size:12px!important;min-width:0;overflow:hidden;text-overflow:el
 }
 #timer-kasten:not(.collapsed) .timer-kopf-zeit{display:none}
 </style>
+<style>
+/* ===== App-Look 13.12.2026 (freigegeben von Fritz) – nur Aussehen, keine Funktion =====
+   Reiter unten mit Symbol, schmale Kopfzeile, runde Knöpfe/Felder, Kippschalter, Zuklapp-Pfeil „›“ rechts, rundere Karten. */
+:root{--app-dunkel:#2f3b45;--app-akzent:#2f80ed;--app-grund:#eef1f4;--app-rand:#d3dae0;--leiste-hoehe:66px}
+body{background:var(--app-grund);padding-bottom:calc(var(--leiste-hoehe) + env(safe-area-inset-bottom,0px))}
+html.app-rand body{padding-bottom:calc(var(--leiste-hoehe) + var(--rand-unten))}
+
+/* Kopfzeile wie App-Titelleiste: Name links, Speicher-Status rechts klein */
+header{justify-content:space-between!important;padding:10px 14px!important;font-size:17px!important;font-weight:bold;
+  letter-spacing:.2px;box-shadow:0 2px 6px rgba(0,0,0,.18);position:relative;z-index:5}
+html.app-rand header{padding-top:calc(10px + var(--rand-oben))!important}
+header>div{font-weight:normal;opacity:.8!important;font-size:11px!important}
+
+/* Reiterleiste fest unten, Symbol über kurzem Wort (der Text im HTML bleibt, wird nur nicht gezeigt).
+   z-index 40: Fragefenster/Unterfenster (#fm-frage 50, Fenster 55/60), Zugangsseiten und Timer-Alarm liegen darüber. */
+.tabs{position:fixed;left:0;right:0;bottom:0;z-index:40;background:#fff;display:flex;
+  border-top:1px solid var(--app-rand);box-shadow:0 -2px 10px rgba(0,0,0,.08);
+  padding:4px 4px calc(4px + env(safe-area-inset-bottom,0px))}
+html.app-rand .tabs{padding-bottom:calc(4px + var(--rand-unten))}
+html.tastatur-offen .tabs{display:none}
+html.tastatur-offen body{padding-bottom:0}
+.tabs .tab{flex:1 1 0;min-width:0;background:transparent;color:#6b7781;font-size:0!important;padding:6px 0 5px!important;
+  display:flex;flex-direction:column;align-items:center;gap:2px;border-radius:14px;margin:0 2px;
+  -webkit-tap-highlight-color:transparent;transition:background .15s}
+.tabs .tab::before{font-size:22px;line-height:28px;width:52px;text-align:center;border-radius:14px;filter:grayscale(.85);opacity:.8}
+.tabs .tab::after{font-size:11px;line-height:13px;white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis}
+.tabs .tab[onclick*="'calc'"]::before{content:"🧮"}       .tabs .tab[onclick*="'calc'"]::after{content:"Rechner"}
+.tabs .tab[onclick*="'settings'"]::before{content:"⚙️"}  .tabs .tab[onclick*="'settings'"]::after{content:"Einstellungen"}
+.tabs .tab[onclick*="'calc2'"]::before{content:"🔢"}      .tabs .tab[onclick*="'calc2'"]::after{content:"Taschenr."}
+.tabs .tab[onclick*="'history'"]::before{content:"📋"}    .tabs .tab[onclick*="'history'"]::after{content:"History"}
+.tabs .tab[onclick*="'fressmenge'"]::before{content:"🐄"} .tabs .tab[onclick*="'fressmenge'"]::after{content:"Fressmenge"}
+.tabs .tab.active{background:transparent;color:var(--app-dunkel);font-weight:bold}
+.tabs .tab.active::before{background:#dde6ee;filter:none;opacity:1}
+/* Warnfarben bleiben erkennbar: rote/orange Schrift + Punkt am Symbol */
+.tabs .tab.tab-red,.tabs .tab.tab-orange{background:transparent!important}
+.tabs .tab.tab-red{color:#d62828!important;--punkt:#d62828}
+.tabs .tab.tab-orange{color:#d98200!important;--punkt:#f59e0b}
+.tabs .tab.tab-red::before,.tabs .tab.tab-orange::before{filter:none;opacity:1;
+  background:radial-gradient(circle at 44px 6px,var(--punkt) 4.5px,transparent 5.5px)}
+.tabs .tab.active.tab-red::before,.tabs .tab.active.tab-orange::before{
+  background:radial-gradient(circle at 44px 6px,var(--punkt) 4.5px,transparent 5.5px),#dde6ee}
+@media (max-width:360px){ .tabs .tab::after{font-size:10px} .tabs .tab::before{width:44px} }
+
+/* Karten: mehr Rundung, weicher Schatten, gleichmäßige Abstände */
+.panel{padding:12px!important}
+.category{border-radius:18px;margin-bottom:14px;box-shadow:0 3px 12px rgba(30,45,60,.13)}
+.cat-header{padding:14px 16px!important}
+.history-box,.lager-card{border-radius:18px;padding:14px 16px;margin-bottom:14px;box-shadow:0 3px 12px rgba(30,45,60,.10)}
+.calc-box{border-radius:18px;box-shadow:0 3px 12px rgba(30,45,60,.13)}
+.total{border-radius:14px}
+th,td{padding-top:8px!important;padding-bottom:8px!important;border-bottom-color:#e8ecef}
+.history-item{border-bottom-color:#e8ecef}
+
+/* Knöpfe: runde Pill-Knöpfe, einheitlich */
+button:not([class]),button[class=""],button.sort-active,.kilo-btn,.save-btn,.sort-btn{
+  -webkit-appearance:none;appearance:none;border:1px solid var(--app-rand);background:#fff;color:var(--app-dunkel);
+  border-radius:999px;padding:8px 16px;font-size:15px;line-height:1.2;cursor:pointer;
+  box-shadow:0 1px 2px rgba(0,0,0,.06)}
+button:not([class]):active,button[class=""]:active,.kilo-btn:active,.save-btn:active{filter:brightness(.93)}
+.kilo-btn.active,.sort-active{background:var(--app-akzent)!important;border-color:var(--app-akzent)!important;color:#fff!important}
+.save-btn{background:#27ae60;border-color:#27ae60;color:#fff}
+.save-btn.saved{background:#9aa5ae;border-color:#9aa5ae}
+.sort-btn{padding:6px 10px}
+.warning-banner{border-radius:14px}
+.warning-banner button{border-radius:999px;padding:7px 14px}
+
+/* Eingabefelder größer, runde Ecken, leichter Rand */
+input:not([type]),input[type=text],input[type=number],input[type=date],input[type=time],input[type=email],input[type=tel],select,textarea{
+  border:1px solid #c5ced6;border-radius:10px;padding:8px 10px;font-size:16px;background:#fff;color:#1f2a33;min-height:38px}
+/* in Tabellen schmaler, damit Zahlen und Namen wie bisher hineinpassen */
+td input:not([type]),td input[type=text],td input[type=number],td select{padding:6px 5px;min-height:34px}
+input:focus,select:focus,textarea:focus{outline:none;border-color:var(--app-akzent);box-shadow:0 0 0 3px rgba(47,128,237,.18)}
+
+/* Haken-Kästchen als Kippschalter (Android-Stil) */
+input[type=checkbox]{-webkit-appearance:none;appearance:none;flex:0 0 auto;width:40px;height:22px;margin:0 8px 0 0;
+  border-radius:11px;background:#c3cbd2 radial-gradient(circle,#fff 7.5px,transparent 8.5px) no-repeat;
+  background-size:22px 22px;background-position:left center;vertical-align:middle;cursor:pointer;
+  transition:background-position .15s,background-color .15s;box-shadow:inset 0 0 0 1px rgba(0,0,0,.05)}
+input[type=checkbox]:checked{background-color:#27ae60;background-position:right center}
+input[type=checkbox]:disabled{opacity:.45}
+
+/* Zuklapp-Pfeil: ▶/▼ bleibt im Text (unsichtbar), gezeigt wird „›“ rechts in der Zeile, gedreht wenn offen (siehe klappPfeil) */
+.klapp-pfeil{font-size:0!important}
+.klapp-pfeil::after{content:"›";font-size:24px;line-height:1;font-weight:normal;color:currentColor;opacity:.55;
+  display:inline-block;margin-left:6px;transition:transform .15s}
+.klapp-pfeil.klapp-auf::after{transform:rotate(90deg)}
+@supports selector(:has(*)){
+  :has(> .klapp-pfeil){position:relative;padding-right:30px!important}
+  .klapp-pfeil::after{position:absolute;right:8px;top:50%;margin:0;transform:translateY(-55%)}
+  .klapp-pfeil.klapp-auf::after{transform:translateY(-50%) rotate(90deg)}
+  /* „Erweitert“-Gruppen: Pfeil ganz rechts in der Zeile, nicht hinter dem Namen */
+  .fm-erw-kopf{position:relative;padding-right:30px!important}
+  .fm-erw-kopf>span:has(> .klapp-pfeil){position:static;padding-right:0!important}
+}
+
+/* Einstellungen: Abschnitte ruhiger, verschachtelte Karten ohne Doppelschatten */
+.panel hr{border:none;height:1px;background:#d8dee3;margin:16px 0}
+.panel h3{margin:18px 0 10px;font-size:17px;color:var(--app-dunkel)}
+.history-box .lager-card,.history-box .history-box{box-shadow:none;border:1px solid #e3e8ee;border-radius:14px}
+.calc-btn{border-radius:14px}
+.calc-display{border-radius:12px}
+</style>
 <script>
 // Ältere App-Version (1.0/1.1) auf Android 15 oder neuer erkennen → Abstand zu Status-/Bedienleiste (siehe CSS app-rand)
 (function(){
   var u=navigator.userAgent, alt=/FutterrechnerApp\/1\.[01](\D|$)/.test(u), v=/Android (\d+)/.exec(u);
   if(alt && v && +v[1]>=15) document.documentElement.classList.add("app-rand");
 })();
+// App-Look 13.12.2026 (nur Aussehen): Reiterleiste unten ausblenden, solange die Bildschirmtastatur offen ist
+// (Eingabefeld hat den Fokus UND der sichtbare Bereich ist deutlich kleiner geworden). Am PC passiert nichts.
+(function(){
+  var vv=window.visualViewport, groesste=0, breite=0;
+  function hoehe(){ return vv ? vv.height : window.innerHeight; }
+  function tippt(){ var e=document.activeElement; if(!e) return false;
+    if(e.isContentEditable || e.tagName==="TEXTAREA") return true;
+    return e.tagName==="INPUT" && !/^(checkbox|radio|button|submit|reset|file|range|color|image|hidden)$/i.test(e.type); }
+  function pruefen(){
+    var w=window.innerWidth, h=hoehe();
+    if(w!==breite){ breite=w; groesste=0; }          // gedreht → neu messen
+    if(!tippt() || h>groesste) groesste=h;           // Höhe ohne Tastatur merken
+    document.documentElement.classList.toggle("tastatur-offen", tippt() && h < groesste-120);
+  }
+  pruefen(); window.addEventListener("load",pruefen);
+  if(vv) vv.addEventListener("resize",pruefen);
+  window.addEventListener("resize",pruefen);
+  document.addEventListener("focusin",function(){ setTimeout(pruefen,50); setTimeout(pruefen,400); });
+  document.addEventListener("focusout",function(){ setTimeout(pruefen,50); });
+})();
 </script>
 </head>
-<body><header>🐄 Futterrechner — Stall Ultra<div style="font-size:12px;opacity:.9"><span id="sync-status"></span></div></header><div class="tabs">
+<body><header>🐄 Futterrechner<div style="font-size:12px;opacity:.9"><span id="sync-status"></span></div></header><div class="tabs">
   <div class="tab active" onclick="showTab('calc')">Rechner</div>
   <div class="tab" onclick="showTab('settings')">Einstellungen</div>
   <div class="tab" onclick="showTab('calc2')">Taschenrechner</div>
@@ -1869,6 +1998,9 @@ function kategorienAusblenden(){
     if(cat && !kategorieAn(cat)) k.style.display="none";
   });
 }
+// App-Look 13.12.2026 (nur Aussehen): Zuklapp-Pfeil einer Überschrift. Das Zeichen ▶/▼ bleibt im Text (unsichtbar),
+// angezeigt wird per CSS ein „›“ rechts – gedreht, wenn offen. zu = true → zugeklappt.
+function klappPfeil(zu){ return `<span class="klapp-pfeil ${zu ? "klapp-zu" : "klapp-auf"}">${zu ? "▶" : "▼"} </span>`; }
 // Neue Einstellungs-Bereiche auf- und zuklappen (nur auf diesem Gerät gemerkt, Standard: zugeklappt)
 let einstellungenZu = (()=>{ try{ return JSON.parse(localStorage.getItem("einstellungenZu")||"{}"); }catch(e){ return {}; } })();
 function einstellungZu(k){ return einstellungenZu[k]!==false; }
@@ -2222,7 +2354,7 @@ Thüringen
   s.innerHTML+=`
   <div id="kategorien-wahl" class="history-box">
     <div class="history-header" style="margin-bottom:0" onclick="einstellungUmklappen('kategorien')">
-    ${einstellungZu('kategorien') ? "▶" : "▼"} Kategorien auf dem Start anzeigen
+    ${klappPfeil(einstellungZu('kategorien'))}Kategorien auf dem Start anzeigen
     </div>
     <div class="klapp-inhalt" style="display:${einstellungZu('kategorien') ? 'none' : 'block'};margin-top:6px">
     ${ALLE_KATEGORIEN.map(c=>`
@@ -2241,7 +2373,7 @@ Thüringen
   </h3>
   <div id="restquellen-wahl" class="history-box" style="margin-top:10px">
     <div class="history-header" style="margin-bottom:0" onclick="einstellungUmklappen('restmischung')">
-    ${einstellungZu('restmischung') ? "▶" : "▼"} Reste für die Restmischung
+    ${klappPfeil(einstellungZu('restmischung'))}Reste für die Restmischung
     </div>
     <div class="klapp-inhalt" style="display:${einstellungZu('restmischung') ? 'none' : 'block'};margin-top:6px">
     Mischung(en) für die Restmischung (eine oder zwei):<br>
@@ -2633,7 +2765,7 @@ function buildHistory(){
 
   buildHistory();">
 
-${historyCollapsed.tageslog ? "▶" : "▼"} Tageslog
+${klappPfeil(historyCollapsed.tageslog)}Tageslog
 
   </div>
 
@@ -2661,7 +2793,7 @@ font-weight:bold;
 cursor:pointer;
 ">
 
-${historyCollapsed.kategorien[cat] ? "▼" : "▶"}
+${klappPfeil(!historyCollapsed.kategorien[cat])}
 ${getKategorieName(cat)}
 
 </div>
@@ -2693,7 +2825,7 @@ cursor:pointer;
 font-weight:bold;
 ">
 
-${historyCollapsed.jahre[cat+"_"+jahr] ? "▼" : "▶"}
+${klappPfeil(!historyCollapsed.jahre[cat+"_"+jahr])}
 ${jahr}
 
 </div>
@@ -2793,7 +2925,7 @@ cursor:pointer;
 font-weight:bold;
 ">
 
-${historyCollapsed.monate[cat+"_"+jahr+"_"+monat] ? "▼" : "▶"}
+${klappPfeil(!historyCollapsed.monate[cat+"_"+jahr+"_"+monat])}
 ${monat}.${jahr}
 
 </div>
@@ -2895,7 +3027,7 @@ cursor:pointer;
 font-weight:bold;
 ">
 
-${historyCollapsed.wochen[cat+"_"+jahr+"_"+monat+"_"+woche] ? "▼" : "▶"}
+${klappPfeil(!historyCollapsed.wochen[cat+"_"+jahr+"_"+monat+"_"+woche])}
 ${woche}
 
 </div>
@@ -3074,6 +3206,7 @@ ${Object.entries(
       el.style.display==='none'
       ?'block'
       :'none';
+      this.querySelector('.klapp-pfeil').classList.toggle('klapp-auf',el.style.display==='block');
       "
 
       style="
@@ -3085,7 +3218,7 @@ ${Object.entries(
       cursor:pointer;
       ">
 
-     ▶
+     <span class="klapp-pfeil klapp-zu">▶ </span>
 ${datum}
 
       </div>
@@ -5940,7 +6073,7 @@ function fmErweitertGruppenHtml(){
   const gruppen=[...FM_ERW_GRUPPEN, ...(weitere.length ? [["Weitere", weitere]] : [])];
   const anders=k=>{ const w=FM_WERTE.find(x=>x[0]===k); return w && Math.abs(fmWert(k)-w[2])>1e-9; };
   const kopf=(name, rechts, farbig)=>`<div class="fm-erw-kopf" data-gruppe="${fmEsc(name)}" onclick="fmErwUmschalten(${JSON.stringify(name).replace(/"/g,"&quot;")})" style="font-weight:bold;padding:10px 0;border-bottom:1px solid #ddd;cursor:pointer;display:flex;justify-content:space-between;gap:8px">
-      <span>${fmErwOffen===name?"▼":"▶"} ${fmEsc(name)}</span><span style="font-weight:normal;font-size:13px;color:${farbig?"#b36b00":"#888"};white-space:nowrap">${rechts}</span></div>`;
+      <span>${klappPfeil(fmErwOffen!==name)}${fmEsc(name)}</span><span style="font-weight:normal;font-size:13px;color:${farbig?"#b36b00":"#888"};white-space:nowrap">${rechts}</span></div>`;
   const zeile=k=>{ const [,t,std,,,e]=FM_WERTE.find(w=>w[0]===k), a=anders(k);
     return `<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 0;border-bottom:1px solid #eee">
         <div style="flex:1">${fmEsc(t.replace("– Gruppe 1", "– "+String(globalCfg.kuehe1Name||globalCfg.kueheName||"Gruppe 1").trim()).replace("– Gruppe 2", "– "+String(globalCfg.kuehe2Name||"Gruppe 2").trim()))}${a ? `<div style="font-size:12px;color:#b36b00">Standard ${fmZahl(std)} ${e}</div>` : ""}</div>
@@ -7899,7 +8032,7 @@ function fmRationenHtml(){
   const letzte=k=>fmNeuester(komp[k]);
   return `
   <div class="history-box" id="fm-rationen" style="margin-top:10px">
-    <div class="history-header fm-futtermittel-kopf" style="margin-bottom:0" onclick="fmZuUmschalten('futtermittel')">${fmFutterZu() ? "▶" : "▼"} Futtermittel</div>
+    <div class="history-header fm-futtermittel-kopf" style="margin-bottom:0" onclick="fmZuUmschalten('futtermittel')">${klappPfeil(fmFutterZu())}Futtermittel</div>
     <div style="display:${fmFutterZu() ? "none" : "block"};margin-top:6px">
     ${schl.length ? `<table class="fm-futtermittel" style="font-size:15px">
       <tr><th style="text-align:left">Futter</th><th>€/t</th><th>TS %</th></tr>
@@ -8681,7 +8814,7 @@ function fmBauen(){
   ${fmAuswertungHtml()}
   ${fmRationenHtml()}
   <div class="history-box" id="fm-einrichtung" style="margin-top:14px">
-    <div class="history-header" style="margin-bottom:0" onclick="fmEinrichtungZu=!fmEinrichtungZu;fmBauen()">${fmEinrichtungZu ? "▶" : "▼"} ⚙ Einrichtung</div>
+    <div class="history-header" style="margin-bottom:0" onclick="fmEinrichtungZu=!fmEinrichtungZu;fmBauen()">${klappPfeil(fmEinrichtungZu)}⚙ Einrichtung</div>
     <div style="display:${fmEinrichtungZu ? 'none' : 'block'};margin-top:6px">
   <div class="history-box">
     <h3 style="margin-top:0">Einstellungen</h3>
@@ -8694,7 +8827,7 @@ function fmBauen(){
   </div>
   ${fmGruppenHtml()}
   <div class="history-box" style="margin-top:10px">
-    <div class="history-header" style="margin-bottom:0" onclick="fmErweitertUmklappen()">${fmErweitertZu ? "▶" : "▼"} Erweitert</div>
+    <div class="history-header" style="margin-bottom:0" onclick="fmErweitertUmklappen()">${klappPfeil(fmErweitertZu)}Erweitert</div>
     <div id="fm-erweitert" style="display:${fmErweitertZu ? 'none' : 'block'};margin-top:6px">
     ${fmErweitertGruppenHtml()}
     <button class="save-btn" style="margin-top:10px" onclick="fmStandard()">Standard wiederherstellen</button>
@@ -9051,7 +9184,7 @@ function fmLieferungenOrdnen(){
     const kopf=document.createElement("div");
     kopf.className="fm-lieferungen-kopf";
     kopf.style.cssText="padding:10px;margin-bottom:8px;background:#eef3f7;border-radius:8px;font-weight:bold;cursor:pointer";
-    kopf.innerHTML=`${zu?"▶":"▼"} ${fmEsc(name)} <span style="font-weight:normal">· ${liste.length} Lieferung${liste.length===1?"":"en"}, zuletzt ${fmEsc(liste[0].l.datum)}</span>`;
+    kopf.innerHTML=`${klappPfeil(zu)}${fmEsc(name)} <span style="font-weight:normal">· ${liste.length} Lieferung${liste.length===1?"":"en"}, zuletzt ${fmEsc(liste[0].l.datum)}</span>`;
     kopf.onclick=()=>{ fmZu["l:"+a]=!zu; try{ localStorage.setItem("fmZu", JSON.stringify(fmZu)); }catch(e){} buildHistory(); };
     box.appendChild(kopf);
     const inhalt=document.createElement("div"); inhalt.style.cssText=`margin-left:12px;display:${zu?"none":"block"}`;
@@ -9069,7 +9202,7 @@ function fmRestEinstellungOrdnen(){
   h.style.display="none";
   box.style.marginTop="10px";
   const kopf=box.querySelector(".history-header");
-  if(kopf) kopf.innerHTML=`${einstellungZu('restmischung') ? "▶" : "▼"} ${fmEsc(globalCfg.restbullenName)}`;
+  if(kopf) kopf.innerHTML=`${klappPfeil(einstellungZu('restmischung'))}${fmEsc(globalCfg.restbullenName)}`;
   const inhalt=box.querySelector(".klapp-inhalt");
   if(!inhalt) return;
   const erster=[...inhalt.childNodes].find(n=>n.nodeType===3 && n.textContent.includes("Mischung(en) für die Restmischung"));
@@ -9363,7 +9496,7 @@ function fmRegenWaageZeilen(){
     const offen=fmZu["regen:"+k]===false;
     const d=document.createElement("div"); d.className="fm-regen-waage"+(offen?"":" regen-zu"); d.style.cssText="font-size:14px;background:#e3f0fb;border-radius:8px;padding:8px 10px;margin:6px 0";
     // zugeklappt nur eine kleine Zeile (Fritz 29.11.)
-    d.innerHTML=`<div style="cursor:pointer" onclick="fmZu['regen:${k}']=${offen};try{localStorage.setItem('fmZu',JSON.stringify(fmZu))}catch(e){};buildCalc()">${offen ? `▼ 💧 Wegen Regen mehr geladen? <span style="font-size:12px;color:#666">${lernt}</span>` : `💧 ${lernt} <span style="color:#999">›</span>`}</div>`
+    d.innerHTML=`<div style="cursor:pointer" onclick="fmZu['regen:${k}']=${offen};try{localStorage.setItem('fmZu',JSON.stringify(fmZu))}catch(e){};buildCalc()">${offen ? `${klappPfeil(false)}💧 Wegen Regen mehr geladen? <span style="font-size:12px;color:#666">${lernt}</span>` : `💧 ${lernt} <span style="color:#999">›</span>`}</div>`
       + (offen ? `<div style="margin-top:6px">Waage zeigt: ${zeilen.map(({it,i})=>{ const w=werte[k+"|"+i], plan=fmGeplantKg(k,i); return `${fmEsc(futterName(it))} <input type="text" inputmode="decimal" class="fm-regen-kg" data-i="${i}" placeholder="${Math.round(plan)}" value="${typeof w==="number"?Math.round(plan*(1+w/100)):""}" style="width:70px${typeof w==="number"?";background:#e8f5e9":""}" oninput="fmRegenWaage(${fmJs(k)},${i},this,true)" onchange="fmRegenWaage(${fmJs(k)},${i},this)"> kg`; }).join(" · ")}</div>` : "");
     const tot=body.querySelector(".total");
     if(tot) tot.insertAdjacentElement("beforebegin", d); else body.appendChild(d);

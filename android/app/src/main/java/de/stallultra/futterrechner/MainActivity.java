@@ -1,6 +1,7 @@
 package de.stallultra.futterrechner;
 
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.content.ActivityNotFoundException;
 import android.content.Context;
 import android.content.Intent;
@@ -10,11 +11,25 @@ import android.net.Uri;
 import android.graphics.Color;
 import android.os.Build;
 import android.os.Bundle;
+import android.text.InputType;
+import android.text.method.DigitsKeyListener;
+import android.util.TypedValue;
+import android.view.KeyEvent;
+import android.view.Window;
+import android.view.WindowManager;
+import android.view.inputmethod.EditorInfo;
+import android.view.inputmethod.InputMethodManager;
+import android.widget.EditText;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.TextView;
 import android.view.WindowInsets;
 import android.widget.FrameLayout;
 import android.util.Base64;
 import android.webkit.CookieManager;
 import android.webkit.JavascriptInterface;
+import android.webkit.JsPromptResult;
+import android.webkit.JsResult;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
@@ -121,6 +136,23 @@ public class MainActivity extends Activity {
                 }
                 return true;
             }
+
+            // Meldungen der Webseite (alert/confirm/prompt) als app-typische Dialoge statt
+            // Browser-Fenster mit „Die Seite unter https://… sagt:“.
+            @Override
+            public boolean onJsAlert(WebView view, String url, String message, JsResult result) {
+                return meldungZeigen(message, result, false);
+            }
+
+            @Override
+            public boolean onJsConfirm(WebView view, String url, String message, JsResult result) {
+                return meldungZeigen(message, result, true);
+            }
+
+            @Override
+            public boolean onJsPrompt(WebView view, String url, String message, String defaultValue, JsPromptResult result) {
+                return eingabeZeigen(message, defaultValue, result);
+            }
         });
 
         if (savedInstanceState != null) {
@@ -128,6 +160,141 @@ public class MainActivity extends Activity {
         } else {
             webView.loadUrl(zielAdresse(getIntent()));
         }
+    }
+
+    /** Dialog-Aussehen passend zur App (hell, Material). */
+    private AlertDialog.Builder dialogBauen() {
+        return new AlertDialog.Builder(this, android.R.style.Theme_Material_Light_Dialog_Alert);
+    }
+
+    /** Lesbarer Nachrichtentext (etwas größer, Zeilenumbrüche aus der Webseite bleiben erhalten). */
+    private TextView nachrichtText(String message) {
+        TextView t = new TextView(this);
+        t.setText(message == null ? "" : message);
+        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 17);
+        t.setTextColor(Color.parseColor("#212121"));
+        t.setLineSpacing(0, 1.15f);
+        t.setTextIsSelectable(false);
+        return t;
+    }
+
+    private int dp(int wert) {
+        return Math.round(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, wert, getResources().getDisplayMetrics()));
+    }
+
+    /** alert (nur OK) bzw. confirm (OK / Abbrechen). Ruft result genau einmal auf. */
+    private boolean meldungZeigen(String message, JsResult result, boolean mitAbbrechen) {
+        if (isFinishing() || (Build.VERSION.SDK_INT >= 17 && isDestroyed())) {
+            result.cancel();
+            return true;
+        }
+        final boolean[] erledigt = {false};
+        ScrollView rolle = new ScrollView(this);
+        TextView text = nachrichtText(message);
+        text.setPadding(dp(24), dp(20), dp(24), dp(8));
+        rolle.addView(text);
+        AlertDialog.Builder b = dialogBauen()
+            .setView(rolle)
+            .setPositiveButton("OK", (d, w) -> {
+                if (!erledigt[0]) { erledigt[0] = true; result.confirm(); }
+            })
+            .setOnCancelListener(d -> {
+                // Zurück-Taste / außerhalb tippen
+                if (!erledigt[0]) { erledigt[0] = true; if (mitAbbrechen) result.cancel(); else result.confirm(); }
+            })
+            .setOnDismissListener(d -> {
+                if (!erledigt[0]) { erledigt[0] = true; result.cancel(); }
+            });
+        if (mitAbbrechen) {
+            b.setNegativeButton("Abbrechen", (d, w) -> {
+                if (!erledigt[0]) { erledigt[0] = true; result.cancel(); }
+            });
+        }
+        try {
+            b.show();
+        } catch (Exception e) {
+            if (!erledigt[0]) { erledigt[0] = true; result.cancel(); }
+        }
+        return true;
+    }
+
+    /** prompt: Text + Eingabefeld mit Vorgabewert (alles markiert, Tastatur geht auf). */
+    private boolean eingabeZeigen(String message, String defaultValue, JsPromptResult result) {
+        if (isFinishing() || (Build.VERSION.SDK_INT >= 17 && isDestroyed())) {
+            result.cancel();
+            return true;
+        }
+        final boolean[] erledigt = {false};
+        String vorgabe = defaultValue == null ? "" : defaultValue;
+
+        LinearLayout inhalt = new LinearLayout(this);
+        inhalt.setOrientation(LinearLayout.VERTICAL);
+        inhalt.setPadding(dp(24), dp(20), dp(24), dp(4));
+        if (message != null && !message.isEmpty()) {
+            TextView text = nachrichtText(message);
+            text.setPadding(0, 0, 0, dp(8));
+            inhalt.addView(text);
+        }
+        EditText feld = new EditText(this);
+        feld.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18);
+        feld.setSingleLine(true);
+        // Zahl als Vorgabe (z. B. „12,5“ oder „-3“) → Zahlentastatur mit Komma; sonst normale Texttastatur
+        if (vorgabe.trim().matches("-?\\d+([.,]\\d+)?")) {
+            feld.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL | InputType.TYPE_NUMBER_FLAG_SIGNED);
+            feld.setKeyListener(DigitsKeyListener.getInstance("0123456789,.-"));
+        } else {
+            feld.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
+        }
+        feld.setImeOptions(EditorInfo.IME_ACTION_DONE);
+        feld.setText(vorgabe);
+        feld.setSelectAllOnFocus(true);
+        feld.selectAll();
+        inhalt.addView(feld, new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+        ScrollView rolle = new ScrollView(this);
+        rolle.addView(inhalt);
+
+        AlertDialog dialog = dialogBauen()
+            .setView(rolle)
+            .setPositiveButton("OK", (d, w) -> {
+                if (!erledigt[0]) { erledigt[0] = true; result.confirm(feld.getText().toString()); }
+            })
+            .setNegativeButton("Abbrechen", (d, w) -> {
+                if (!erledigt[0]) { erledigt[0] = true; result.cancel(); }
+            })
+            .setOnCancelListener(d -> {
+                if (!erledigt[0]) { erledigt[0] = true; result.cancel(); }
+            })
+            .setOnDismissListener(d -> {
+                if (!erledigt[0]) { erledigt[0] = true; result.cancel(); }
+            })
+            .create();
+        // „Fertig“ auf der Tastatur = OK
+        feld.setOnEditorActionListener((v, aktion, ereignis) -> {
+            if (aktion == EditorInfo.IME_ACTION_DONE
+                || (ereignis != null && ereignis.getKeyCode() == KeyEvent.KEYCODE_ENTER && ereignis.getAction() == KeyEvent.ACTION_DOWN)) {
+                if (!erledigt[0]) { erledigt[0] = true; result.confirm(feld.getText().toString()); }
+                dialog.dismiss();
+                return true;
+            }
+            return false;
+        });
+        Window fenster = dialog.getWindow();
+        if (fenster != null) fenster.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE);
+        dialog.setOnShowListener(d -> {
+            feld.requestFocus();
+            feld.selectAll();
+            feld.postDelayed(() -> {
+                InputMethodManager imm = (InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE);
+                if (imm != null) imm.showSoftInput(feld, InputMethodManager.SHOW_IMPLICIT);
+            }, 100);
+        });
+        try {
+            dialog.show();
+        } catch (Exception e) {
+            if (!erledigt[0]) { erledigt[0] = true; result.cancel(); }
+        }
+        return true;
     }
 
     /** Welche Seite laden? Normal die Startseite, bei einer Einladung die Startseite mit ?einladung=… */
@@ -268,8 +435,14 @@ public class MainActivity extends Activity {
 
     @Override
     public void onBackPressed() {
-        if (webView.canGoBack()) webView.goBack();
-        else super.onBackPressed();
+        // Zurück-Taste (Wunsch Fritz 13.12.2026): erst fragt die Seite (zurueckTaste() in index.html: Fenster schließen,
+        // zum Rechner springen, nach oben scrollen). Nur wenn sie nichts mehr zu tun hat: Seite zurück bzw. App in den Hintergrund
+        // (nicht beenden – dann startet sie beim nächsten Öffnen nicht neu).
+        webView.evaluateJavascript("(function(){try{return typeof zurueckTaste==='function'&&zurueckTaste()===true;}catch(e){return false;}})()", wert -> {
+            if ("true".equals(wert)) return;
+            if (webView.canGoBack()) webView.goBack();
+            else moveTaskToBack(true);
+        });
     }
 
     @Override
