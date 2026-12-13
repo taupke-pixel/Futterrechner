@@ -6683,7 +6683,7 @@ function fmBewertung(g, reihe){
   const hitzeKommt = wm && fmThi(wm.tmax, wm.rh)>=68;
   const b={ proKuh, tage:t ? 1 : 0 };
   if(!t){ b.art="warten"; b.text = seit
-    ? `Rest-Zuschlag jetzt ${fmZahl(fmZuschlag(g))} % · sammelt neue Werte (wartet auf den nächsten Rest)`
+    ? `Rest-Zuschlag jetzt ${fmZahl(fmZuschlag(g))} % · sammelt neue Werte`
     : `sammelt noch Werte (noch kein Rest eingetragen)`; return b; }
   b.quote=t.quote; b.datum=t.datum;
   // Weicht die Zeit bis zum Wiegen deutlich von 24 Std. ab, steht sie dabei (Wert ist schon auf 24 Std. umgerechnet)
@@ -6770,10 +6770,10 @@ function fmVerlaufHtml(g, reihe){
     ${fmDreiZahlenHtml(g, reihe)}
     <div style="font-weight:bold;margin-top:4px">Reste, Temperatur, Regen</div>
     <div style="position:relative;height:240px"><canvas id="fm-chart-reste"></canvas></div>
-    <div style="font-weight:bold;margin-top:12px">Gefressen je Tier <span style="font-weight:normal;color:#666;font-size:13px">· ${f.e}${tm?" und kg TM":""} je Tier/Tag (24 Std.)</span></div>
+    <div style="font-weight:bold;margin-top:12px">Gefressen je Tier und Tag</div>
     ${fmZuletztHtml(g, r)}
     <div style="position:relative;height:200px"><canvas id="fm-chart-gefressen"></canvas></div>
-    ${tm ? `<div style="font-size:13px;color:#666;margin-top:6px">Trockenmasse je Tier/Tag (kg TM, TS der Mischung ${fmZahl((fmTsVon(g.karte)*100).toFixed(1))} %)</div>
+    ${tm ? `<div style="font-size:13px;color:#666;margin-top:6px">Trockenmasse (kg TM)</div>
     <div style="position:relative;height:160px"><canvas id="fm-chart-gefressen-tm"></canvas></div>` : ""}
     ${fmLetzte7Html(g, reihe)}`;
 }
@@ -8470,13 +8470,13 @@ function fmOhneVerlaufHtml(g){
   const ts=fmTsVon(g.karte), tsText = rm ? "TS je Tag aus Kuh-Resten und Zugemischtem" : ts ? `TS der Mischung ${fmZahl((ts*100).toFixed(1))} %` : "";
   return `<div class="fm-ohne-verlauf" style="font-size:13px;margin-top:6px">
     <div style="display:flex;gap:6px;flex-wrap:wrap;margin:8px 0"><span style="flex:1"></span>${[7,30,90].map(n=>knopf(fmZeitraum===n,n+" Tage",`fmZeitraumSetzen(${n})`)).join("")}</div>
-    <div style="font-weight:bold;font-size:15px">Gefressen je Tier <span style="font-weight:normal;color:#666;font-size:13px">· kg FM${tm?" und kg TM":""} je Tier/Tag (24 Std.)</span></div>
+    <div style="font-weight:bold;font-size:15px">Gefressen je Tier und Tag</div>
     ${fmZuletztHtml(g, r, { k:"jeTier24", leer:"Noch kein Tag mit Futterzeit – gefressen je Tier kommt, sobald zweimal mit Uhrzeit gespeichert ist." })}
     <div style="position:relative;height:200px"><canvas id="fm-chart-ohne"></canvas></div>
-    ${tm ? `<div style="color:#666;margin-top:6px">Trockenmasse je Tier/Tag (kg TM, ${tsText})</div>
+    ${tm ? `<div style="color:#666;margin-top:6px">Trockenmasse (kg TM)</div>
     <div style="position:relative;height:160px"><canvas id="fm-chart-ohne-tm"></canvas></div>` : ""}
     ${fmOhneTsHinweis(g)}
-    <div style="font-size:12px;color:#666;margin-top:8px">Wie lange das Futter gereicht hat · Stunden (Strich = 24)</div>
+    <div style="font-size:12px;color:#666;margin-top:8px">Futter gereicht (Stunden)</div>
     <div style="position:relative;height:100px"><canvas id="fm-chart-stunden"></canvas></div>
     ${fmOhneLetzte7Html(g, reihe, tm)}
     <button onclick="fmMengeNeuFestlegen(${fmJs(g.id)})" style="margin-top:8px;font-size:13px">Menge neu festlegen</button>
@@ -9487,7 +9487,7 @@ function fmWetterKaesten(){
     if(!body || body.querySelector(".fm-wetter-vorschlag")) return;
     let html="";
     if(t && t.datum===heute && t.karten[k]){
-      html=`${t.art==="regen"?"💧 Regen":"🔥 Hitze"}-Anpassung für heute übernommen – morgen wieder normale Ration <button onclick="fmWetterZurueck(${fmJs(k)})" style="font-size:13px">rückgängig</button>`;
+      html=`${t.art==="regen"?"💧 Regen":"🔥 Hitze"}-Anpassung heute <button onclick="fmWetterZurueck(${fmJs(k)})" style="font-size:13px">rückgängig</button>`;
     } else if(v){
       const anz=num(karteK==="restbullen" ? restRechenTiere() : data[k].anz)||0, teile=data[k].items.filter(v.passt).map(it=>{ const pr=v.prozentFuer ? v.prozentFuer(it) : v.prozent; return `${fmEsc(futterName(it))} ${pr>0?"+":"−"}${fmZahl(Math.abs(pr).toFixed(0))} % (${pr>0?"+":"−"}${Math.round(Math.abs(it.kg*anz*pr/100))} kg)`; });
       if(!teile.length) return;
@@ -9579,7 +9579,7 @@ function fmRestNassWaage(){
   const tab=body && body.querySelector("table"); if(!tab || tab.dataset.fmNass) return;
   tab.dataset.fmNass="1";
   tab.querySelectorAll("tr").forEach(tr=>{ const td=tr.children[4]; if(td && td.tagName==="TD"){ const v=parseFloat(td.textContent); if(!isNaN(v)) td.textContent=(v+w).toFixed(1); } });
-  tab.insertAdjacentHTML("afterend", `<div class="fm-rest-nass-waage" style="font-size:13px;color:#555;margin-top:4px">💧 „Summe“ = was die Waage zeigt, mit ${Math.round(w)} kg Regenwasser im Rest</div>`);
+  tab.insertAdjacentHTML("afterend", `<div class="fm-rest-nass-waage" style="font-size:13px;color:#555;margin-top:4px">💧 Summe inkl. ${Math.round(w)} kg Regenwasser im Rest</div>`);
 }
 function fmRestNassUebernehmen(){
   const q=restQuellen(), r=data.restbullen;
