@@ -1186,7 +1186,7 @@ function restRation(){ restRationSicher(); return data.restRation.items; }
 function restRationSumme(){ return restRation().reduce((s,b)=>s+(b.kg>0?b.kg:0),0); }
 // Echte Tierzahl der Restmischung aus dem Herdenmanager (alle Tiere der Ställe ihrer Futtergruppe), sonst 0 (Fritz 02.12.)
 function restHmTiere(){
-  if(typeof fmAn!=="function" || !fmAn() || !fmStall || fmCfg.tierzahlHM===false) return 0;
+  if(typeof fmAn!=="function" || !fmAn() || !fmStallDa() || fmCfg.tierzahlHM===false) return 0;
   const g=fmGruppeFuerKarte("restbullen");
   return g ? fmTierzahlGruppe(g) : 0;
 }
@@ -5403,7 +5403,7 @@ function zusammenEintraege(p, zeit, nur){
 }
 // Mit Fressmenge + Herdenmanager: Tierzahl je Gruppe und Abladen je Stall (Reihenfolge wie in der Futtergruppe)
 function zusammenHm(){
-  if(typeof fmAn!=="function" || !fmAn() || !fmStall || fmCfg.tierzahlHM===false) return null;
+  if(typeof fmAn!=="function" || !fmAn() || !fmStallDa() || fmCfg.tierzahlHM===false) return null;
   return { g1:fmGruppeFuerKarte("kuehe"), g2:fmGruppeFuerKarte("kuehe2") };
 }
 function zusammenStaelle(g, menge){
@@ -5586,7 +5586,7 @@ const FM_WERTE=[
 // Paare „mindestens“/„höchstens“ der Richtwerte: mindestens muss kleiner sein als höchstens
 const FM_RW_PAARE=[["rwTsMin","rwTsMax","TS"],["rwRnbMin","rwRnbMax","RNB"],["rwCaMin","rwCaMax","Calcium"],["rwPMin","rwPMax","Phosphor"],["rwXpMin","rwXpMax","Rohprotein"]];
 // „Regen/Hitze“: es wird nur ein Vorschlag gezeigt, geändert wird erst nach „übernehmen“ (Namen seit 04.12., Schlüssel unverändert)
-const FM_SCHALTER=[["tierzahlHM","Tierzahl aus Herdenmanager"],["regen","Regen-Vorschlag zeigen"],["hitze","Hitze-Vorschlag zeigen"],["rationsvergleich","Rationsvergleich"]];
+const FM_SCHALTER=[["tierzahlHM","Tierzahl aus den Ställen"],["regen","Regen-Vorschlag zeigen"],["hitze","Hitze-Vorschlag zeigen"],["rationsvergleich","Rationsvergleich"]];
 // Neue Betriebe starten mit AUS; die Testversion (nur Fritz' Betrieb) einmalig AN
 let fmCfg=(()=>{ let c=null; try{ c=JSON.parse(localStorage.getItem("fressmenge")||"null"); }catch(e){}
   return (c && typeof c==="object") ? c : { an:istTestversion, tierzahlHM:true, regen:true, hitze:true, rationsvergleich:true, werte:{} }; })();
@@ -5622,7 +5622,7 @@ const FM_TEIL_NAME=/^[A-Za-z][A-Za-z0-9_]{0,99}$/;
 // wird nicht übernommen – es bleibt der Stand im Gerät. Unbekannte Teile werden nicht geprüft (neuere Fassung).
 const FM_TEIL_ART={ objekt:["komponenten","tagesZuschlag","tsZuordnung","stallHand","erledigt","wechsel","tsZuordnungNein","regenLernen",
     "antworten","standardTm","lern","heuteAus","lernfragen","restNass"],
-  liste:["varianten","nichtFuettern","gruppen","protokoll","korrekturen"],
+  liste:["varianten","nichtFuettern","gruppen","protokoll","korrekturen","eigeneStaelle"],
   text:["kopplung","fvCodes","wetterOrt","draussen","restNullBereinigt","milchpreisMlp"],
   zahl:["milchpreis"], schalter:["an","tierzahlHM","regen","hitze","rationsvergleich"] };
 const fmIstObjekt=v=>!!v && typeof v==="object" && !Array.isArray(v);
@@ -5644,6 +5644,7 @@ function fmTeilOk(u, wert){
       && (g.hmBasis===undefined || (fmEndlich(g.hmBasis) && g.hmBasis>=0)) && (g.prozent===undefined || fmEndlich(g.prozent)));
     if(u==="varianten") return wert.every(x=>fmIstObjekt(x) && fmIdOk(x.id));
     if(u==="nichtFuettern") return wert.every(fmIdOk);
+    if(u==="eigeneStaelle") return wert.every(x=>fmIstObjekt(x) && fmIdOk(x.id) && typeof x.name==="string" && fmEndlich(x.anzahl) && x.anzahl>=0);
     return wert.every(x=>fmIstObjekt(x));
   }
   if(A.text.includes(u)) return typeof wert==="string";
@@ -5954,6 +5955,7 @@ function fmErweitertGruppenHtml(){
       + `<div style="font-size:12px;color:#666;padding:6px 0 0">genau (Grad):</div>` + ks.filter(k=>grad.includes(k)).map(zeile).join("");
   };
   return gruppen.map(([name, ks])=>{ const n=ks.filter(anders).length; return kopf(name, n ? n+" geändert" : ks.length+" Werte", n>0) + teil(name, inhalt(name, ks)); }).join("")
+    + (fmCfg.tierzahlHM===false ? "" : kopf("Herdenmanager", fmCfg.kopplung ? "verbunden" : "", false) + teil("Herdenmanager", fmKopplungHtml()))
     + kopf("Standard-Fressmengen (Gruppen ohne Reste)", "", false) + teil("Standard-Fressmengen (Gruppen ohne Reste)", fmStandardTabelleHtml())
     + kopf("Was die App gelernt hat", "", false) + teil("Was die App gelernt hat", fmLernstandHtml());
 }
@@ -6031,6 +6033,7 @@ function fmRest(v){
 }
 async function fmStallzahlenHolen(erzwingen){
   if(testTabletAnsehen()) return;   // „Tablet ansehen“: Stallzahlen so, wie das Tablet sie hat
+  if(fmAn() && fmCfg.tierzahlHM!==false && !fmCfg.kopplung && fmEigene().length) fmTiereMerken();   // nur eigene Ställe: Tierzahl für heute
   if(!fmAn() || fmCfg.tierzahlHM===false || !fmCfg.kopplung || fmStallLaedt) return;
   if(!erzwingen && Date.now()-fmStallZuletzt<60000) return;
   const [bid, schl]=String(fmCfg.kopplung).split(".");
@@ -6077,7 +6080,7 @@ function fmFressmengeTage(){
       x.fm+=fm; x.n++;
       if(typeof t.jeTierTm==="number" && isFinite(t.jeTierTm)){ x.tm+=t.jeTierTm; x.nTm++; }
     });
-    const plaetze=(g.staelle||[]).map(fmPlatz).filter(p=>p && !p.entfernt);
+    const plaetze=(g.staelle||[]).map(fmPlatz).filter(p=>p && !p.entfernt && !p.eigen);
     Object.entries(jeTag).forEach(([d,x])=>{
       plaetze.forEach(p=>{
         (tage[d]||(tage[d]={}))[p.id]=[Math.round(x.fm/x.n*10)/10, x.nTm ? Math.round(x.tm/x.nTm*10)/10 : null, p.anzahl||0];
@@ -6106,14 +6109,50 @@ function fmKopplungSetzen(){
   const f=document.getElementById("fm-kopplung");
   const c=(f ? f.value : "").trim();
   if(c && !/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(c)){ alert("Der Kopplungscode sieht so aus: zwei Teile mit einem Punkt dazwischen (aus dem Herdenmanager abschreiben oder kopieren)."); return; }
+  if(fmCfg.kopplung && c!==fmCfg.kopplung && !confirm(c ? "Kopplungscode wirklich ändern?" : "Verbindung zum Herdenmanager trennen?")){ fmKopplungEntwurf=null; fmBauen(); return; }
   fmCfg.kopplung=c; fmKopplungEntwurf=null; fmStall=null; fmStallFehler="";
   try{ localStorage.removeItem("fmStallzahlen"); }catch(e){}
   fmSpeichern();
   fmStallzahlenHolen(true);
 }
 // Plätze aus dem Herdenmanager (ohne gelöschte)
-function fmPlaetze(){ return fmStall ? Object.values(fmStall.eintraege||{}).filter(p=>p && !p.entfernt) : []; }
-function fmPlatz(id){ return fmStall && fmStall.eintraege && Object.prototype.hasOwnProperty.call(fmStall.eintraege, id) ? fmStall.eintraege[id] : null; }
+// Eigene Ställe (Wunsch Fritz 13.12.): von Hand angelegt, für Betriebe ohne Herdenmanager oder Ställe, die er nicht kennt.
+// Sie verhalten sich wie Ställe aus dem Herdenmanager (Kennung "eigen_…", Tierzahl von Hand) und gehen nie an den Herdenmanager.
+function fmEigene(){
+  return (Array.isArray(fmCfg.eigeneStaelle) ? fmCfg.eigeneStaelle : []).filter(x=>x && fmIdOk(x.id))
+    .map(x=>({ id:x.id, name:String(x.name||"").slice(0,200), typ:"stall", stall:null, anzahl:fmAnzahlOk(x.anzahl), gruppen:[], eigen:true }));
+}
+function fmStallDa(){ return !!fmStall || fmEigene().length>0; }
+function fmPlaetze(){ return [...(fmStall ? Object.values(fmStall.eintraege||{}).filter(p=>p && !p.entfernt) : []), ...fmEigene()]; }
+function fmPlatz(id){
+  if(fmStall && fmStall.eintraege && Object.prototype.hasOwnProperty.call(fmStall.eintraege, id)) return fmStall.eintraege[id];
+  return fmEigene().find(x=>x.id===id) || null;
+}
+let fmNeuStallOffen=false;
+function fmEigenerStallNeu(){
+  const n=document.getElementById("fm-neu-name"), a=document.getElementById("fm-neu-anz");
+  const name=(n ? n.value : "").trim(), anz=parseFloat(String(a ? a.value : "").replace(",","."));
+  if(!name){ alert("Bitte einen Namen für den Stall eingeben."); return; }
+  if(isNaN(anz) || anz<0 || anz>=1e6){ alert("Bitte die Tierzahl eingeben (z. B. 40)."); return; }
+  if(fmPlaetze().some(p=>p.typ==="stall" && !p.stall && String(p.name).trim().toLowerCase()===name.toLowerCase())){ alert("Einen Stall „"+name+"“ gibt es schon."); return; }
+  fmCfg.eigeneStaelle=[...(Array.isArray(fmCfg.eigeneStaelle) ? fmCfg.eigeneStaelle : []), { id:"eigen_"+Date.now().toString(36), name:name.slice(0,60), anzahl:Math.round(anz) }];
+  fmNeuStallOffen=false; fmTiereMerken(); fmSpeichern(); fmRechnerNeu();
+}
+function fmEigeneAnzahl(id, feld){
+  const v=parseFloat(String(feld.value).replace(",","."));
+  const e=(fmCfg.eigeneStaelle||[]).find(x=>x.id===id); if(!e) return;
+  if(isNaN(v) || v<0 || v>=1e6){ alert("Bitte die Tierzahl eingeben (z. B. 40)."); feld.value=e.anzahl; return; }
+  e.anzahl=Math.round(v); fmTiereMerken(); fmSpeichern(); fmRechnerNeu();
+}
+function fmEigenerStallWeg(id){
+  const e=(fmCfg.eigeneStaelle||[]).find(x=>x.id===id); if(!e) return;
+  if(!confirm("Stall „"+e.name+"“ entfernen?")) return;
+  fmCfg.eigeneStaelle=fmCfg.eigeneStaelle.filter(x=>x.id!==id);
+  fmGruppen().forEach(g=>{ g.staelle=(g.staelle||[]).filter(s=>s!==id); });
+  fmCfg.nichtFuettern=(fmCfg.nichtFuettern||[]).filter(x=>x!==id);
+  if(fmCfg.stallHand) delete fmCfg.stallHand[id];
+  fmTiereMerken(); fmSpeichern(); fmRechnerNeu();
+}
 function fmIstIglu(p){ return p && (p.id==="iglus" || p.stall==="iglus" || String(p.id).indexOf("iglu:")===0); }
 function fmLaktierend(p){ return (p && p.gruppen || []).filter(g=>g.art==="laktierend").reduce((s,g)=>s+(g.anzahl||0),0); }
 // Je Mischung genau eine Futtergruppe. Name = Name der Mischung, Art automatisch: Mischungen, deren Reste in der Restmischung
@@ -6212,27 +6251,25 @@ function fmAnzahlOk(n){ const v=Number(n); return Number.isFinite(v) && v>=0 && 
 function fmPlatzName(p){ const s=p && p.stall ? fmPlatz(p.stall) : null; return fmEsc(s ? s.name+" › "+p.name : (p ? p.name : "?")); }
 // Feld „kg am Tag“ je Stall (nur Gruppen ohne Reste, sobald die Menge der Gruppe geschätzt ist): leer = Schätzung der App (grau im Feld)
 function fmStallKgFeld(g, p, kurz){
-  if(!g || g.art==="rest" || p.entfernt || !fmStall || !fmLern(g)) return "";
+  if(!g || g.art==="rest" || p.entfernt || !fmStallDa() || !fmLern(g)) return "";
   const auto=fmStallKgAuto(g, p), jetzt=fmStallHand(p) ? fmStallKgJetzt(g, p) : null;
   if(auto===null) return "";
   const z=v=>fmZahl(String(Math.round(v*10)/10));
   return `<span class="fm-stall-kg-zeile" style="margin-left:auto;margin-right:8px;white-space:nowrap;font-size:13px;color:#555"><input class="fm-stall-kg" type="text" inputmode="decimal" value="${jetzt!==null ? z(jetzt) : ""}" placeholder="${z(auto)}"
     title="Menge für diesen Stall von Hand – leer = Schätzung der App" ${fmNurAnsehen() ? "disabled" : ""} onchange="fmStallKgSetzen(${fmJs(g.id)},${fmJs(p.id)},this)" style="width:58px;margin:0;text-align:right${jetzt!==null ? ";font-weight:bold" : ""}">${kurz ? "" : " kg am Tag"}</span>`;
 }
-function fmGruppenHtml(){
-  const kopplung = fmCfg.tierzahlHM===false ? "" : `
-  <div class="history-box" style="margin-top:10px">
-    <h3 style="margin-top:0">Herdenmanager</h3>
-    Kopplungscode<br>
+// Kopplung mit dem Herdenmanager: unter „Erweitert“ (Wunsch Fritz 13.12.), damit niemand aus Versehen „Ändern“ antippt
+function fmKopplungHtml(){
+  return `<div style="padding:8px 0">Kopplungscode<br>
     <input id="fm-kopplung" value="${fmEsc(fmKopplungEntwurf!==null ? fmKopplungEntwurf : (fmCfg.kopplung||""))}" oninput="fmKopplungEntwurf=this.value" placeholder="aus dem Herdenmanager" autocomplete="off" style="width:100%;max-width:340px;box-sizing:border-box">
     <button class="save-btn" style="margin-top:6px" onclick="fmKopplungSetzen()">${fmCfg.kopplung ? "Ändern" : "Verbinden"}</button>
     <div id="fm-hm-stand" style="font-size:13px;color:#666;margin-top:6px">${
       fmStallLaedt ? "⏳ hole Stallzahlen…" :
       fmStallFehler ? `<span style="color:#c40000">${fmStallFehler}</span>` :
-      fmStall ? `Stallzahlen vom ${new Date(fmStall.stand||fmStall.geholt).toLocaleString("de-DE",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"})} · ${fmPlaetze().filter(p=>p.typ==="stall").length} Ställe` :
-      fmCfg.kopplung ? "" : "Noch nicht verbunden."}</div>
-  </div>`;
-  const ohneHM = !fmStall ? `<div style="color:#666;font-size:13px;margin-top:6px">Ohne Herdenmanager zählt die Tierzahl aus dem Rechner.</div>` : "";
+      fmStall ? `Stallzahlen vom ${new Date(fmStall.stand||fmStall.geholt).toLocaleString("de-DE",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"})} · ${Object.values(fmStall.eintraege||{}).filter(p=>p && !p.entfernt && p.typ==="stall").length} Ställe` :
+      fmCfg.kopplung ? "" : "Noch nicht verbunden."}</div></div>`;
+}
+function fmGruppenHtml(){
   // Übersicht als Tabelle (Wunsch Fritz 13.12.): je Stall bzw. Bucht eine Zeile mit Tieren, kg am Tag und Mischung zum Auswählen,
   // darunter je Mischung Rest-Zuschlag und „auswerten“. Gespeichert wird wie bisher (g.staelle, fmCfg.nichtFuettern).
   // Wie bisher auch im Spiegel der Testversion änderbar (die alten Auswahlfelder waren nie gesperrt) – nur „kg am Tag“ ist dort gesperrt
@@ -6246,7 +6283,8 @@ function fmGruppenHtml(){
   const wertVon=p=>{ const g=fmGruppeVon(p.id); return g ? "k:"+g.karte : nf.includes(p.id) ? "nf" : ""; };
   const kgFeld=p=>{ const g=fmGruppeVon(p.id); return g ? fmStallKgFeld(g, p, true) : ""; };
   const zeile=(p, wert, einzug, teilbar, zusatz)=>`<tr class="fm-zeile" data-platz="${fmEsc(p.id)}" style="border-bottom:1px solid #eee${wert===""?";color:#b36b00;font-weight:bold":""}">
-      <td style="padding:6px 4px 6px ${einzug?18:4}px">${einzug ? fmEsc(p.name) : fmPlatzName(p)}${zusatz||""}</td><td style="text-align:right">${p.anzahl||0}</td>
+      <td style="padding:6px 4px 6px ${einzug?18:4}px">${p.eigen ? `<button class="fm-eigen-weg"${aus} onclick="fmEigenerStallWeg(${fmJs(p.id)})" title="Stall entfernen" style="border:none;background:#f3c6c6;border-radius:6px;padding:0 6px;margin-right:4px">✕</button>` : ""}${einzug ? fmEsc(p.name) : fmPlatzName(p)}${zusatz||""}</td>
+      <td style="text-align:right">${p.eigen ? `<input class="fm-eigen-anz" data-platz="${fmEsc(p.id)}" type="text" inputmode="numeric" value="${p.anzahl||0}"${aus} onchange="fmEigeneAnzahl(${fmJs(p.id)},this)" style="width:48px;margin:0;text-align:right">` : (p.anzahl||0)}</td>
       <td style="text-align:right">${kgFeld(p)}</td><td style="text-align:right;padding-left:6px">${wahl(p, wert, teilbar)}</td></tr>`;
   const rang=w=>w==="" ? -1 : w==="nf" ? 99 : karten.indexOf(w.slice(2));
   const bloecke=fmPlaetze().filter(p=>p.typ==="stall" && !fmIstIglu(p) && p.id!=="ohne").map(s=>{
@@ -6254,7 +6292,7 @@ function fmGruppenHtml(){
     const w=wertVon(s);
     const geteilt = w==="" && buchten.length>0 && (fmAufteilen.has(s.id) || buchten.some(b=>fmGruppeVon(b.id) || nf.includes(b.id)));
     if(!geteilt){
-      if(w==="" && !(s.anzahl>0)) return null;   // leerer Stall ohne Mischung braucht nichts
+      if(w==="" && !(s.anzahl>0) && !s.eigen) return null;   // leerer Stall ohne Mischung braucht nichts
       return { rang:rang(w), name:s.name, html:zeile(s, w, false, buchten.length>0) };
     }
     const sichtbar=buchten.filter(b=>wertVon(b)!=="" || b.anzahl>0);
@@ -6270,14 +6308,22 @@ function fmGruppenHtml(){
       <td style="text-align:right"><button${aus} onclick="fmStallWeg(${fmJs(g.id)},${fmJs(p.id)})" title="entfernen" style="border:none;background:#f3c6c6;border-radius:6px;padding:2px 10px">✕</button></td></tr>`)).join("");
   const offenZahl=fmOffenePlaetze().length;
   const iglus=fmPlatz("iglus");
-  const tabelle = !fmStall ? "" : `
+  const neu = fmNeuStallOffen ? `<div id="fm-neu-stall" style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:8px">
+      <input id="fm-neu-name" type="text" placeholder="Name" maxlength="60" style="flex:1;min-width:120px">
+      <input id="fm-neu-anz" type="text" inputmode="numeric" placeholder="Tiere" style="width:60px">
+      <button class="save-btn" style="margin:0" onclick="fmEigenerStallNeu()">Hinzufügen</button>
+      <button style="margin:0" onclick="fmNeuStallOffen=false;fmBauen()">Abbrechen</button></div>`
+    : `<button id="fm-stall-neu"${aus} style="margin-top:8px" onclick="fmNeuStallOffen=true;fmBauen();setTimeout(()=>{const f=document.getElementById('fm-neu-name'); if(f) f.focus();},0)">+ Stall hinzufügen</button>`;
+  const hmFehler = fmStallFehler && fmCfg.kopplung ? `<div style="font-size:13px;color:#c40000;margin-bottom:6px">${fmStallFehler}</div>` : "";
+  const tabelle = `
   <div class="history-box" id="fm-staelle" style="margin-top:8px">
     <h3 style="margin-top:0">Ställe</h3>
-    <table style="width:100%;border-collapse:collapse;font-size:15px">
+    ${hmFehler}<table style="width:100%;border-collapse:collapse;font-size:15px">
       <tr style="color:#666;font-size:13px"><th style="text-align:left">Stall</th><th style="text-align:right">Tiere</th><th style="text-align:right">kg am Tag</th><th style="text-align:right">Mischung</th></tr>
       ${geloescht}${bloecke.map(b=>b.html).join("")}</table>
+    ${neu}
     ${iglus && !iglus.entfernt ? `<div style="padding:6px 0 0;color:#666">Iglus · ${fmTiere(iglus.anzahl||0)} – eigene Mischung von Hand</div>` : ""}
-    <div id="fm-nicht-zugeordnet" style="font-size:13px;margin-top:6px;${offenZahl?"color:#b36b00;font-weight:bold":"color:#666"}">${offenZahl ? (offenZahl===1?"1 Stall hat":offenZahl+" Ställe haben")+" noch keine Mischung" : "✓ Alle Tiere sind zugeordnet."}</div>
+    ${fmPlaetze().length ? `<div id="fm-nicht-zugeordnet" style="font-size:13px;margin-top:6px;${offenZahl?"color:#b36b00;font-weight:bold":"color:#666"}">${offenZahl ? (offenZahl===1?"1 Stall hat":offenZahl+" Ställe haben")+" noch keine Mischung" : "✓ Alle Tiere sind zugeordnet."}</div>` : ""}
   </div>`;
   const mischungen=karten.map(karte=>{
     const g=fmGruppen().find(x=>x.karte===karte);
@@ -6288,9 +6334,8 @@ function fmGruppenHtml(){
       <span style="font-size:14px">${g && plaetze.length && fmArtAuto(karte)==="rest" ? `<span class="fm-zuschlag-zeile">Rest-Zuschlag <input class="fm-zuschlag" type="text" inputmode="decimal" value="${fmZahl(fmZuschlag(g))}" style="width:44px;text-align:right"${aus} onchange="fmZuschlagFeld(${fmJs(g.id)},this)"> %</span> · ` : ""}${g && plaetze.length ? `<label class="fm-auswerten"><input type="checkbox" ${g.auswerten===false?"":"checked"}${aus} onchange="fmGruppeAendern(${fmJs(g.id)},'auswerten',this.checked)"> auswerten</label>` : ""}</span>
     </div>`;
   }).join("");
-  return kopplung + `
+  return `
   <h3 style="margin:16px 0 0">Futtergruppen</h3>
-  ${ohneHM}
   ${tabelle}
   <div class="history-box" id="fm-mischungen" style="margin-top:8px">
     <h3 style="margin-top:0">Mischungen</h3>
@@ -6376,7 +6421,7 @@ function fmRestAbonnieren(){
 }
 // Tierzahl je Futtergruppe beim Holen der Stallzahlen für heute merken
 function fmTiereMerken(){
-  if(!fmStall) return;
+  if(!fmStallDa()) return;
   const t={};
   fmGruppen().forEach(g=>{
     const p=(g.staelle||[]).map(fmPlatz).filter(x=>x && !x.entfernt);
@@ -7004,7 +7049,7 @@ function fmZuschlagSetzen(g, neu, art, anzLassen){
   // Tierzahl (Fritz 10.12.) → Tiere = echte Zahl × (1 + Zuschlag); sonst wie bisher nur, wenn sie aus dem Herdenmanager übernommen war
   const n=fmTierzahlGruppe(g);
   if(L && !L.leer) fmAnzAnwenden(g.karte, Math.round(L.hb*(1+neu/100)*10)/10, true);
-  else if(!anzLassen && data[g.karte] && fmStall && n>0 && Math.abs(num(data[g.karte].anz)-Math.round(n*(1+vorher/100)*10)/10)<0.05){ data[g.karte].anz=fmTierzahlMitZuschlag(g, n); fmHmBasisSetzen(g, n); }
+  else if(!anzLassen && data[g.karte] && fmStallDa() && n>0 && Math.abs(num(data[g.karte].anz)-Math.round(n*(1+vorher/100)*10)/10)<0.05){ data[g.karte].anz=fmTierzahlMitZuschlag(g, n); fmHmBasisSetzen(g, n); }
   save(); buildCalc(); fmSpeichern();
 }
 // Rest-Zuschlag von Hand (Futtergruppe aufgeklappt)
@@ -7138,7 +7183,7 @@ function fmRestPro0(){
 }
 // → { g, n (Herdenmanager), hb (echte Tierzahl), a (Tiere, mit denen gerechnet wird), p (%), leer (anz 0) } oder null
 function fmTierzahlLage(k){
-  if(typeof fmAn!=="function" || !fmAn() || !fmStall || fmCfg.tierzahlHM===false || !data[k]) return null;
+  if(typeof fmAn!=="function" || !fmAn() || !fmStallDa() || fmCfg.tierzahlHM===false || !data[k]) return null;
   const g=fmGruppeFuerKarte(k); if(!g) return null;
   const n=fmTierzahlGruppe(g); if(!(n>0)) return null;
   let hb=fmHmBasis(g, n), a, tol=0.051;
@@ -7196,7 +7241,7 @@ document.addEventListener("change", e=>{
 }, true);
 // vorher = anz (Restmischung: Zielgewicht) vor der Eingabe
 function fmTierzahlHand(k, vorher){
-  if(typeof fmAn!=="function" || !fmAn() || !fmStall || fmCfg.tierzahlHM===false || fmNurAnsehen() || !data[k]) return;
+  if(typeof fmAn!=="function" || !fmAn() || !fmStallDa() || fmCfg.tierzahlHM===false || fmNurAnsehen() || !data[k]) return;
   const L=fmTierzahlLage(k); if(!L || L.leer) return;
   const g=L.g, p=L.p;
   if(g.art==="rest"){
@@ -7323,7 +7368,7 @@ function fmRechnerNeu(){
   buildCalc();
 }
 function fmRechnerErgaenzen(){
-  if(!fmAn() || !fmStall || fmCfg.tierzahlHM===false) return;
+  if(!fmAn() || !fmStallDa() || fmCfg.tierzahlHM===false) return;
   ALLE_KATEGORIEN.forEach(k=>{
     if(kuehe2Zusammen() && (k==="kuehe" || k==="kuehe2")) return;
     const g=fmGruppeFuerKarte(k); if(!g) return;
@@ -8311,7 +8356,7 @@ function fmStartwertSetzen(gid, feld){
 }
 // Offene Startwert-Frage: Gruppe ohne Reste mit Ställen, aber noch ohne Lernfaktor
 function fmStartwertFrage(){
-  if(!fmStall || fmCfg.tierzahlHM===false) return null;
+  if(!fmStallDa() || fmCfg.tierzahlHM===false) return null;
   const g=fmGruppen().find(x=>x.art!=="rest" && (x.staelle||[]).length && !fmLern(x) && fmGruppeBedarf(x).tm>0);
   return g ? { art:"startwert", g, titel:`${fmEsc(g.name)}: Wie viel kg lädst du hier heute ungefähr ab?`, text:"Einmal schätzen reicht – danach rechnet die App mit den Tierzahlen aus dem Herdenmanager weiter." } : null;
 }
@@ -8368,7 +8413,7 @@ function fmMengeNeuFestlegen(id){
 }
 function fmOhneHtml(){
   const ohne=fmGruppen().filter(g=>g.art!=="rest" && (g.staelle||[]).length);
-  if(!ohne.length || !fmStall) return "";
+  if(!ohne.length || !fmStallDa()) return "";
   return ohne.map(g=>{
     const m=fmGruppeMenge(g), n=fmTierzahlGruppe(g);
     const gestern=((fmTage[fmTagPlus(fmIso(new Date()),-1)]||{}).menge||{})[g.id], diff = m && typeof gestern==="number" ? Math.round(m.kg-gestern) : 0;
@@ -9854,7 +9899,7 @@ function restKarteWieAndere(body, komp){
   const alt=komp.querySelector(":scope > .fm-hm-zeile"); if(alt) alt.remove();
   if(tiere) komp.insertBefore(tiere, komp.firstChild);
   const hmKnopf = alt && alt.querySelector(".fm-hm-chip") && !/[▲▼]/.test(alt.textContent) ? alt : null;
-  const g=fmGruppeFuerKarte("restbullen"), f=g && fmCfg.tierzahlHM!==false && fmStall ? fmVorschlagOhne(g, true) : null;
+  const g=fmGruppeFuerKarte("restbullen"), f=g && fmCfg.tierzahlHM!==false && fmStallDa() ? fmVorschlagOhne(g, true) : null;
   if(f && tiere){
     const pr=Math.round(Math.abs(f.verh-1)*100);
     if(pr>0){

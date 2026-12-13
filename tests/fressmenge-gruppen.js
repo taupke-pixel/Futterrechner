@@ -49,7 +49,7 @@ async function main() {
   let fehler = 0;
   const pruefe = async (name, fn) => {
     try { await fn(); console.log("✔ " + name); }
-    catch (e) { fehler++; console.log("✘ " + name + "\n   " + e.message.split("\n").slice(0, 5).join("\n   ")); }
+    catch (e) { fehler++; console.log("✘ " + name + "\n   " + e.message.split("\n").slice(0, 20).join("\n   ")); }
   };
   // nachgebildeter Herdenmanager
   let hm = { status: 200, daten: stallzahlen() };
@@ -63,7 +63,7 @@ async function main() {
     });
     const page = await context.newPage();
     page.meldungen = [];
-    page.on("dialog", d => { page.meldungen.push(d.message()); d.accept(d.type() === "prompt" ? page.antwort || "" : undefined); });
+    page.on("dialog", d => { page.meldungen.push(d.message()); if (d.type() === "confirm" && page.dialogAntwort === false) return d.dismiss(); d.accept(d.type() === "prompt" ? page.antwort || "" : undefined); });
     page.on("pageerror", e => page.meldungen.push("SEITENFEHLER: " + e.message + " @ " + String(e.stack).split(String.fromCharCode(10)).slice(1, 4).join(" < ")));
     await zugang.vorbereiten(context, page, "emulator");
     return page;
@@ -95,6 +95,9 @@ async function main() {
       await zugang.warteAufApp(T, "emulator");
       await T.click("#fm-tab");
       await T.evaluate(() => { if (fmEinrichtungZu) { fmEinrichtungZu = false; fmBauen(); } });   // Design Fritz 29.11.: Einrichtung startet eingeklappt
+      // Kopplungscode steht unter „Erweitert“ › „Herdenmanager“ (Wunsch Fritz 13.12.)
+      assert.strictEqual(await T.locator("#fm-kopplung").isVisible(), false, "Kopplungscode darf nicht offen in der Einrichtung stehen");
+      await T.click('#fressmenge >> text=Erweitert'); await T.click('.fm-erw-kopf[data-gruppe="Herdenmanager"]');
       assert((await T.textContent("#fm-hm-stand")).includes("Noch nicht verbunden"));
       assert.strictEqual(anfragen.length, 0);
     });
@@ -290,6 +293,74 @@ async function main() {
       assert.strictEqual(r.sk, "teilen"); assert(String(r.skr).startsWith("k:"), "Bucht Rechts mit Mischung"); assert.strictEqual(r.skl, false, "leere Bucht ohne Mischung steht da"); assert.strictEqual(r.kl, false, "leerer Stall steht noch da");
       assert(r.vs.includes("(2 ohne Bucht)"), r.vs);
       assert.strictEqual(r.klNf, true, "„nicht füttern“ angehakt muss stehen bleiben");
+    });
+
+    await pruefe("Kopplungscode ändern fragt nach; „Abbrechen“ lässt alles, wie es war", async () => {
+      await T.evaluate(() => { if (!fmAn()) fmHauptschalter(true); fmEinrichtungZu = false; fmErweitertZu = false; fmErwOffen = "Herdenmanager"; showTab("fressmenge"); fmBauen(); }); await T.waitForTimeout(1500); await T.evaluate(() => { if (!fmAn()) fmHauptschalter(true); showTab("fressmenge"); fmBauen(); });
+      const vorher = T.meldungen.length;
+      T.dialogAntwort = false;
+      try { await T.evaluate(() => { document.getElementById("fm-kopplung").value = "ANDERS.code"; fmKopplungEntwurf = "ANDERS.code"; fmKopplungSetzen(); }); }
+      finally { T.dialogAntwort = undefined; }
+      assert(T.meldungen.slice(vorher).some(m => m.includes("wirklich ändern")), T.meldungen.slice(vorher).join("|"));
+      assert.strictEqual(await T.evaluate(() => fmCfg.kopplung), CODE);
+      assert.strictEqual(await T.inputValue("#fm-kopplung"), CODE);
+    });
+
+    await pruefe("Eigener Stall (ohne Herdenmanager anlegen): hinzufügen, Mischung wählen, Tierzahl ändern, entfernen; geht nicht an den Herdenmanager", async () => {
+      await T.evaluate(() => { if (!fmAn()) fmHauptschalter(true); fmEinrichtungZu = false; showTab("fressmenge"); fmBauen(); });
+      const tiere = async () => Number((await kopf(T, "kuehe")).match(/(\d+) Tiere/)[1]);
+      const k0 = await tiere();
+      await T.click("#fm-stall-neu");
+      await T.fill("#fm-neu-name", "Weide"); await T.fill("#fm-neu-anz", "12");
+      await T.click("#fm-neu-stall >> text=Hinzufügen");
+      const id = await T.evaluate(() => fmCfg.eigeneStaelle[0].id);
+      assert((await zeile(T, id)).includes("Weide"), await zeile(T, id));
+      assert.strictEqual(await wert(T, id), "");
+      assert.strictEqual(await T.evaluate(i => fmOffenePlaetze().some(p => p.id === i), id), true, "neuer Stall muss offen sein");
+      await waehle(T, id, "k:kuehe");
+      assert.strictEqual(await tiere(), k0 + 12);
+      await T.fill(`input.fm-eigen-anz[data-platz="${id}"]`, "20"); await T.press(`input.fm-eigen-anz[data-platz="${id}"]`, "Tab");
+      await T.waitForFunction(n => /(\d+) Tiere/.test(document.querySelector('#fm-mischungen .fm-gruppe[data-karte="kuehe"]').innerText) && Number(document.querySelector('#fm-mischungen .fm-gruppe[data-karte="kuehe"]').innerText.match(/(\d+) Tiere/)[1]) === n, k0 + 20);
+      // gleicher Name wie ein Herdenmanager-Stall → Hinweis
+      await T.click("#fm-stall-neu"); await T.fill("#fm-neu-name", "stall 1"); await T.fill("#fm-neu-anz", "3");
+      await T.click("#fm-neu-stall >> text=Hinzufügen");
+      assert(T.meldungen.some(m => m.includes("gibt es schon")));
+      await T.click("#fm-neu-stall >> text=Abbrechen");
+      // Herdenmanager neu holen: eigener Stall bleibt, geht nicht an den Herdenmanager
+      await T.evaluate(() => fmStallzahlenHolen(true)); await T.waitForTimeout(500);
+      assert.strictEqual(await da(T, id), 1);
+      const geschickt = await T.evaluate(i => Object.values(fmFressmengeTage()).some(t => i in t), id);
+      assert.strictEqual(geschickt, false, "eigener Stall darf nicht an den Herdenmanager");
+      await T.click(`tr.fm-zeile[data-platz="${id}"] .fm-eigen-weg`);
+      assert.strictEqual(await da(T, id), 0);
+      assert.strictEqual(await tiere(), k0);
+      assert.strictEqual(await T.evaluate(() => fmCfg.eigeneStaelle.length), 0);
+    });
+
+    await pruefe("Ohne Herdenmanager: Ställe von Hand anlegen → Tierzahl im Rechner kommt aus den Ställen", async () => {
+      const N = await neueSeite();
+      await N.goto(`http://localhost:${PORT}/?emulator=1&testversion=1`);
+      await zugang.warteAufApp(N, "emulator");
+      await N.evaluate(() => { fmCfg.an = true; fmEinrichtungZu = false; showTab("fressmenge"); fmBauen(); });
+      assert.strictEqual(await N.evaluate(() => !!fmStall || !!fmCfg.kopplung), false);
+      assert.strictEqual(await N.locator("#fm-staelle").count(), 1, "Kasten Ställe fehlt ohne Herdenmanager");
+      const t0 = await N.textContent("#fm-staelle");
+      assert(!t0.includes("Alle Tiere sind zugeordnet"), t0);
+      for (const [n, a] of [["Kuhstall", "60"], ["Jungvieh", "25"]]) {
+        await N.click("#fm-stall-neu"); await N.fill("#fm-neu-name", n); await N.fill("#fm-neu-anz", a);
+        await N.click("#fm-neu-stall >> text=Hinzufügen");
+      }
+      const [a, b] = await N.evaluate(() => fmCfg.eigeneStaelle.map(x => x.id));
+      await waehle(N, a, "k:kuehe"); await waehle(N, b, "nf");
+      assert((await kopf(N, "kuehe")).includes("60 Tiere"), await kopf(N, "kuehe"));
+      assert((await N.textContent("#fm-nicht-zugeordnet")).includes("Alle Tiere sind zugeordnet"));
+      assert.strictEqual(await N.evaluate(() => fmTierzahlGruppe(fmGruppeFuerKarte("kuehe"))), 60);
+      assert.strictEqual(await N.evaluate(() => !!fmTierzahlLage("kuehe")), true, "Rechner bekommt die Tierzahl aus den Ställen nicht");
+      await N.reload(); await zugang.warteAufApp(N, "emulator", true);
+      await N.evaluate(() => { fmEinrichtungZu = false; showTab("fressmenge"); fmBauen(); });
+      assert((await kopf(N, "kuehe")).includes("60 Tiere"), "nach Neuladen: " + await kopf(N, "kuehe"));
+      const sf = N.meldungen.filter(m => m.startsWith("SEITENFEHLER")); if (sf.length) throw new Error(sf.slice(0, 3).join(" || "));
+      await N.context().close();
     });
 
     await pruefe("Keine Seitenfehler", async () => {
