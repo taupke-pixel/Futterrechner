@@ -8870,6 +8870,18 @@ showTab = function(t){
   if(t==="settings" || t==="fressmenge") fmBauen();
   if(t==="fressmenge"){ fmStallzahlenHolen(); fmWetterHolen(); }
 };
+// Zurück-Taste des Handys (Wunsch Fritz 13.12.2026, nur Bedienung): die Android-App fragt zuerst hier.
+// true = erledigt (Fenster zu / zum Rechner / nach oben); false = nichts mehr zu tun → App geht in den Hintergrund
+function zurueckTaste(){
+  const fenster=[["fm-import", ()=>fmImportSchliessen()], ["fm-hand", ()=>fmFutterHandZu()], ["fm-anders", ()=>fmAndersZu()]];
+  for(const [id, zu] of fenster) if(document.getElementById(id)){ zu(); return true; }
+  const pin=document.getElementById("pinDialog");
+  if(pin && pin.style.display && pin.style.display!=="none"){ const ab=document.getElementById("pinDialog-abbrechen"); if(ab) ab.click(); return true; }
+  const aktiv=document.querySelector(".tab.active");
+  if(aktiv && !/'calc'/.test(aktiv.getAttribute("onclick")||"")){ showTab("calc"); window.scrollTo(0,0); return true; }
+  if(window.scrollY>100){ window.scrollTo({top:0, behavior:"smooth"}); return true; }
+  return false;
+}
 
 // --- Ergänzungen 16.11.2026 (Wünsche Fritz): Zuklappen, Rest-Zuschlag, Zeitstempel, Uhrzeit, Waage gesamt, Futterzeiten, Tastatur ---
 // Zuklappen (Futtermittel, einzelne Futtergruppen) – reine Anzeige, nur im Gerät gemerkt
