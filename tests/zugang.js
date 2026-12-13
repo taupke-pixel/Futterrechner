@@ -20,6 +20,9 @@ async function vorbereiten(context, page, modus) {
   // E-Mails werden im Test nie verschickt
   await context.route(/emailjs-com/, route =>
     route.fulfill({ contentType: "text/javascript", body: "window.__mails=[];window.emailjs={init(){},send(s,t,p){window.__mails.push(p);return Promise.resolve({})}};" }));
+  // Einstellungs-Gruppen (13.12.2026) im Test von Anfang an offen, damit die Tests die Felder wie bisher bedienen können
+  // (gemerkter Zustand im Gerät hat Vorrang; tests/einst-gruppen.js prüft das Auf-/Zuklappen selbst)
+  await context.addInitScript(() => { window.einstGruppenTestOffen = true; });
   // Hinweisleiste des Firebase-Emulators ausblenden (gibt es nur im lokalen Test, verdeckt sonst Knöpfe)
   if (modus === "emulator") await context.addInitScript(() => {
     const s = () => { const st = document.createElement("style"); st.textContent = ".firebase-emulator-warning{display:none!important}"; document.head.appendChild(st); };

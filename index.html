@@ -399,6 +399,27 @@ input[type=checkbox]:disabled{opacity:.45}
 .history-box .lager-card,.history-box .history-box{box-shadow:none;border:1px solid #e3e8ee;border-radius:14px}
 .calc-btn{border-radius:14px}
 .calc-display{border-radius:12px}
+
+/* Einstellungen in antippbaren Gruppen (Wunsch Fritz 13.12.2026, siehe EINSTELLUNGS-GRUPPEN) – nur Anordnung/Aussehen */
+#settings.einst-gegliedert:not(.hidden){display:flex;flex-direction:column;padding-bottom:0!important}
+.einst-kopf{display:flex;align-items:center;gap:12px;background:#fff;border-radius:18px;padding:12px 16px;margin:0 0 10px;
+  box-shadow:0 3px 12px rgba(30,45,60,.10);cursor:pointer;color:var(--app-dunkel);-webkit-tap-highlight-color:transparent}
+.einst-kopf:active{filter:brightness(.96)}
+.einst-kopf.einst-offen{margin-bottom:4px;background:#e8f0fb}
+.einst-symbol{font-size:24px;line-height:1;width:30px;text-align:center;flex:0 0 auto}
+.einst-titel{display:flex;flex-direction:column;min-width:0}
+.einst-titel b{font-size:17px}
+.einst-titel small{font-size:12.5px;color:#6b7781;margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.einst-teil{padding:0 4px}
+.einst-teil.einst-letzt{margin-bottom:14px}
+.einst-teil.einst-letzt[data-gruppe="sonstiges"]{margin-bottom:0}
+.einst-teil.einst-letzt>hr:last-child{display:none}
+.einst-teil>h3:first-child,.einst-betrieb>h3:first-of-type{margin-top:10px}
+.einst-zu{display:none!important}
+#module.einst-aussen,#einst-betrieb-kopf{padding-top:0!important;padding-bottom:0!important}
+#module.einst-aussen #module-box{margin-bottom:14px!important}
+#betrieb.einst-betrieb{padding-top:0!important}
+#betrieb.einst-betrieb>hr:first-child{display:none}
 </style>
 <script>
 // Ältere App-Version (1.0/1.1) auf Android 15 oder neuer erkennen → Abstand zu Status-/Bedienleiste (siehe CSS app-rand)
@@ -529,7 +550,7 @@ function testTabletAnsehen(){ try{ return istTestversion && !!localStorage.getIt
 function testEigeneDaten(){ try{ return istTestversion && (!!localStorage.getItem("eigeneDaten") || testTabletAnsehen()); }catch(e){ return false; } }
 function fmNurAnsehen(){ return istTestversion && (!testEigeneDaten() || testTabletAnsehen()); }
 // Diese Einträge gehören zum Gerät und werden nicht vom Tablet übernommen
-const TABLET_EIGENE=["deviceID","betriebId","eigeneDaten","hiddenWarnings","calcHist","timer","einstellungenZu","fmZu","fmFehler","lagerEigene",
+const TABLET_EIGENE=["deviceID","betriebId","eigeneDaten","hiddenWarnings","calcHist","timer","einstellungenZu","einstGruppenZu","fmZu","fmFehler","lagerEigene",
   "fressmengeZeiten","fressmengeStand","fressmengeVorAbgleich","fressmengeBetrieb","tabletAnsehen","vorTabletAnsehen"];
 let testTabletStand=null, testTabletIntern=false;   // _stand des Tablets (Spiegel: für den Knopf) · true = Übernahme schreibt gerade
 // Einträge der Kopie lesen (alle oder nur die seit „seit“ geänderten) → { schlüssel: Text }; unvollständige Teile → null (dann alles neu)
@@ -10201,6 +10222,104 @@ function designLieferliste(){
 }
 const _buildHistoryVorDesign=buildHistory;
 buildHistory=function(){ _buildHistoryVorDesign(); designLieferliste(); };
+
+/* === EINSTELLUNGS-GRUPPEN (Wunsch Fritz 13.12.2026): nur Anordnung – rechnet nichts, ändert keine Daten ===
+   Oben antippbare Gruppen (Rationen, Dosierer, Sonstiges, Betrieb & Geräte). Nach jedem buildSettings werden die erzeugten
+   Teile nur in Gruppen-Behälter umgehängt: IDs, Felder und onclick/oninput bleiben dieselben, die Reihenfolge im Seitenaufbau
+   auch (die Reihenfolge auf dem Bildschirm macht CSS „order“). Der Schalter „Fressmengen-Auswertung“ (#module) und der
+   Bereich Betrieb (#betrieb) bleiben eigene Bereiche und werden nur mit ihrer Gruppe gezeigt/versteckt.
+   Auf/Zu nur auf diesem Gerät (localStorage „einstGruppenZu“), Standard: zu. */
+const EINST_GRUPPEN=[
+  { id:"rationen",  symbol:"🥣", titel:"Rationen", text:()=>"Futter je Karte, Reihenfolge, "+globalCfg.restbullenName },
+  { id:"dosierer",  symbol:"⚖️", titel:"Dosierer", text:()=>[globalCfg.agfName, globalCfg.mlfName, globalCfg.wasserName].join(", ")+" · Namen und kg/s" },
+  { id:"sonstiges", symbol:"🔧", titel:"Sonstiges", text:()=>"Bundesland, Karten anzeigen, Fressmenge" },
+  { id:"betrieb",   symbol:"👥", titel:"Betrieb & Geräte", text:()=>"Geräte hinzufügen und entfernen, App weitergeben" },
+];
+let einstGruppenZu=(()=>{ try{ return JSON.parse(localStorage.getItem("einstGruppenZu")||"{}")||{}; }catch(e){ return {}; } })();
+// Automatische Tests setzen window.einstGruppenTestOffen → ohne gemerkten Zustand sind dort alle Gruppen offen
+function einstGruppeZu(id){ return typeof einstGruppenZu[id]==="boolean" ? einstGruppenZu[id] : !window.einstGruppenTestOffen; }
+function einstGruppeUmklappen(id){
+  einstGruppenZu[id]=!einstGruppeZu(id);
+  try{ localStorage.setItem("einstGruppenZu", JSON.stringify(einstGruppenZu)); }catch(e){}
+  einstZustandZeigen();
+}
+function einstKopfHtml(g, order){
+  return `<div class="einst-kopf design-neu" data-gruppe="${g.id}"${order ? ` style="order:${order}"` : ""} role="button" tabindex="0" onclick="einstGruppeUmklappen('${g.id}')"
+    onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();einstGruppeUmklappen('${g.id}')}">
+    <span class="einst-symbol">${g.symbol}</span><span class="einst-titel"><b>${fmEsc(g.titel)}</b><small>${fmEsc(g.text())}</small></span>${klappPfeil(einstGruppeZu(g.id))}</div>`;
+}
+// Zu welcher Gruppe gehört dieses Teil von buildSettings? (null = gehört zum vorigen Teil)
+function einstGruppeVon(n){
+  if(n.nodeType!==1) return null;
+  const t=n.textContent.trim();
+  if(n.tagName==="H3" && t==="Bundesland") return "sonstiges";
+  if(n.tagName==="H3" && t==="AGF / MLF") return "dosierer";
+  if(n.id==="kategorien-wahl") return "sonstiges";
+  if(n.id==="edit-restbullen" || n.id==="restquellen-wahl" || n.id==="rest-ration" || (n.tagName==="H3" && n.classList.contains("editable"))) return "rationen";
+  return null;
+}
+function einstGruppieren(){
+  const s=document.getElementById("settings"); if(!s) return;
+  const lose=[...s.childNodes].filter(n=>!(n.nodeType===1 && (n.classList.contains("einst-teil") || n.classList.contains("einst-kopf"))));
+  if(lose.some(n=>n.nodeType===1 || n.textContent.trim())){
+    s.querySelectorAll(":scope > .einst-kopf").forEach(k=>k.remove());
+    const basis={ rationen:10, dosierer:20, sonstiges:30 }, zaehler={ rationen:0, dosierer:0, sonstiges:0 };
+    let gruppe="rationen", teil=null;   // ganz oben steht „Sortierung“ – sie sortiert die Rationen
+    lose.forEach(n=>{
+      const g=einstGruppeVon(n);
+      if(g && g!==gruppe){ gruppe=g; teil=null; }
+      if(!teil){
+        teil=document.createElement("div"); teil.className="einst-teil"; teil.dataset.gruppe=gruppe;
+        teil.style.order=basis[gruppe]+(++zaehler[gruppe]);
+        n.before(teil);
+      }
+      teil.appendChild(n);
+    });
+    s.insertAdjacentHTML("afterbegin", EINST_GRUPPEN.filter(g=>basis[g.id] && s.querySelector(`:scope > .einst-teil[data-gruppe="${g.id}"]`))
+      .map(g=>einstKopfHtml(g, basis[g.id])).join(""));
+    s.classList.add("einst-gegliedert");
+  }
+  // „Fressmengen-Auswertung“ unter „Sonstiges“, Kopfzeile „Betrieb & Geräte“ über dem Bereich Betrieb
+  const modul=document.getElementById("module");
+  if(modul && modul.previousElementSibling!==s){ s.after(modul); }
+  if(modul) modul.classList.add("einst-aussen");
+  const betrieb=document.getElementById("betrieb");
+  let bk=document.getElementById("einst-betrieb-kopf");
+  if(betrieb && !bk){
+    bk=document.createElement("div"); bk.id="einst-betrieb-kopf"; bk.className="panel einst-aussen";
+    bk.classList.toggle("hidden", s.classList.contains("hidden"));
+    betrieb.before(bk);
+  }
+  if(betrieb) betrieb.classList.add("einst-aussen", "einst-betrieb");
+  if(bk) bk.innerHTML=einstKopfHtml(EINST_GRUPPEN.find(g=>g.id==="betrieb"));
+  // letzte Teile je Gruppe: abschließende Trennlinie weg (nur Aussehen)
+  s.querySelectorAll(":scope > .einst-teil").forEach(t=>t.classList.remove("einst-letzt"));
+  ["rationen","dosierer","sonstiges"].forEach(id=>{ const l=[...s.querySelectorAll(`:scope > .einst-teil[data-gruppe="${id}"]`)].pop(); if(l) l.classList.add("einst-letzt"); });
+  einstZustandZeigen();
+}
+function einstZustandZeigen(){
+  const s=document.getElementById("settings"); if(!s) return;
+  EINST_GRUPPEN.forEach(g=>{
+    const zu=einstGruppeZu(g.id);
+    s.querySelectorAll(`:scope > .einst-teil[data-gruppe="${g.id}"]`).forEach(t=>t.classList.toggle("einst-zu", zu));
+    document.querySelectorAll(`.einst-kopf[data-gruppe="${g.id}"]`).forEach(k=>{
+      k.classList.toggle("einst-offen", !zu); k.setAttribute("aria-expanded", String(!zu));
+      const p=k.querySelector(".klapp-pfeil"); if(p) p.outerHTML=klappPfeil(zu);
+    });
+  });
+  const modul=document.getElementById("module"); if(modul) modul.classList.toggle("einst-zu", einstGruppeZu("sonstiges"));
+  const betrieb=document.getElementById("betrieb"); if(betrieb) betrieb.classList.toggle("einst-zu", einstGruppeZu("betrieb"));
+}
+// Für Tests/Bilder: alle Gruppen auf (nur bis zum Neuladen, nichts gespeichert)
+function einstGruppenAlleOffen(){ EINST_GRUPPEN.forEach(g=>{ einstGruppenZu[g.id]=false; }); einstZustandZeigen(); }
+const _buildSettingsVorGruppen=buildSettings;
+buildSettings=function(){ try{ return _buildSettingsVorGruppen.apply(this, arguments); } finally { fmSicher(einstGruppieren); } };
+const _showTabVorGruppen=showTab;
+showTab=function(t){
+  _showTabVorGruppen(t);
+  const bk=document.getElementById("einst-betrieb-kopf"); if(bk) bk.classList.toggle("hidden", t!=="settings");
+};
+fmSicher(einstGruppieren);
 
 // Start: Freigabe-Link (?approve= / ?deny=), Einladung per QR-Code (?einladung=) oder normale App
 (async()=>{
