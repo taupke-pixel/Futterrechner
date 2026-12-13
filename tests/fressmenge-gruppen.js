@@ -234,7 +234,7 @@ async function main() {
       assert(!roh.includes("BETRIEB123") && !roh.includes("Strohstall"));
     });
 
-    await pruefe("Fall Fritz 18.11.: Scheune Kälber (Links 0, Rechts 7 → Restmischung) und leerer Stall Kälber sind nicht mehr „offen“; Stall zeigt „alle in Buchten zugeordnet“", async () => {
+    await pruefe("Fall Fritz 18.11.: Scheune Kälber (Links 0, Rechts 7 → Restmischung) und leerer Stall Kälber sind nicht mehr „offen“ und stehen nicht mehr unter „Nicht zugeordnet“ (Wunsch Fritz 13.12.)", async () => {
       const r = await T.evaluate(() => {
         fmCfg.an = true;
         fmStall.eintraege.sk = { id: "sk", name: "Scheune kälber", typ: "stall", stall: null, anzahl: 7, gruppen: [] };
@@ -247,14 +247,17 @@ async function main() {
         g.staelle = [...(g.staelle || []), "sk:r", "vs:a"];
         fmEinrichtungZu = false; showTab("fressmenge"); fmBauen();
         const offen = fmOffenePlaetze().map(p => p.id);
+        const da = id => !!document.querySelector('.fm-frei[data-platz="' + id + '"]');
         const txt = id => document.querySelector('.fm-frei[data-platz="' + id + '"]').textContent.replace(/s+/g, " ");
-        return { offen, sk: txt("sk"), vs: txt("vs"), skOrange: document.querySelector('.fm-frei[data-platz="sk"]').style.color, klOrange: document.querySelector('.fm-frei[data-platz="kl"]').style.color };
+        // „nicht füttern“ angehakt bleibt stehen (Haken wieder wegnehmen)
+        fmCfg.nichtFuettern = ["kl"]; fmBauen(); const klNf = da("kl"); fmCfg.nichtFuettern = []; fmBauen();
+        return { offen, sk: da("sk"), skl: da("sk:l"), kl: da("kl"), vs: txt("vs"), klNf };
       });
       assert(!r.offen.includes("sk") && !r.offen.includes("kl"), JSON.stringify(r.offen));
       assert(r.offen.includes("vs"), "Stall mit 2 Tieren außerhalb der Bucht bleibt offen");
-      assert(r.sk.includes("Scheune kälber · 7 Tiere (alle in Buchten zugeordnet)"), r.sk);
+      assert.strictEqual(r.sk, false, "Scheune kälber (alle in Buchten) steht noch da"); assert.strictEqual(r.skl, false); assert.strictEqual(r.kl, false, "leerer Stall steht noch da");
       assert(r.vs.includes("(davon 2 noch offen)"), r.vs);
-      assert.strictEqual(r.skOrange, ""); assert.strictEqual(r.klOrange, "");
+      assert.strictEqual(r.klNf, true, "„nicht füttern“ angehakt muss stehen bleiben");
     });
 
     await pruefe("Keine Seitenfehler", async () => {

@@ -6263,14 +6263,16 @@ function fmGruppenHtml(){
   }).join("");
   // Nicht zugeordnet: ganze Ställe (mit ihren Buchten) und Iglus
   const nf=fmCfg.nichtFuettern||[];
-  const staelle=fmPlaetze().filter(p=>p.typ==="stall" && !fmIstIglu(p) && p.id!=="ohne" && !fmGruppeVon(p.id)).sort((a,b)=>String(a.name).localeCompare(String(b.name),"de"));
+  // Nur Ställe mit Tieren ohne Mischung (Wunsch Fritz 13.12.): alle Tiere über Buchten zugeordnet oder leer → nicht mehr aufführen;
+  // „nicht füttern“ angehakt bleibt stehen, damit man den Haken wieder wegnehmen kann
+  const staelle=fmPlaetze().filter(p=>p.typ==="stall" && !fmIstIglu(p) && p.id!=="ohne" && !fmGruppeVon(p.id) && (nf.includes(p.id) || fmOffeneTiere(p)>0)).sort((a,b)=>String(a.name).localeCompare(String(b.name),"de"));
   const zeile=(p,einzug)=>`
     <div class="fm-frei" data-platz="${fmEsc(p.id)}" style="display:flex;justify-content:space-between;align-items:center;padding:4px 0 4px ${einzug?18:0}px;border-bottom:1px solid #eee${!fmVersorgt(p)?";color:#b36b00;font-weight:bold":""}">
       <span>${fmEsc(p.name)} · ${fmTiere(p.anzahl||0)}${!einzug && fmOffeneTiere(p)<(p.anzahl||0) ? ` <span style="font-weight:normal;color:#666;font-size:13px">(${fmOffeneTiere(p) ? "davon "+fmOffeneTiere(p)+" noch offen" : "alle in Buchten zugeordnet"})</span>` : ""}</span>
       <label style="font-size:13px;font-weight:normal;color:#333"><input type="checkbox" ${nf.includes(p.id)?"checked":""} onchange="fmNichtFuettern(${fmJs(p.id)},this.checked)"> nicht füttern</label>
     </div>`;
   const iglus=fmPlatz("iglus");
-  const offen=staelle.map(s=>zeile(s,false)+fmPlaetze().filter(b=>b.stall===s.id && !fmGruppeVon(b.id) && !nf.includes(s.id)).sort((a,b)=>String(a.name).localeCompare(String(b.name),"de")).map(b=>zeile(b,true)).join("")).join("");
+  const offen=staelle.map(s=>zeile(s,false)+fmPlaetze().filter(b=>b.stall===s.id && !fmGruppeVon(b.id) && !nf.includes(s.id) && ((b.anzahl||0)>0 || nf.includes(b.id))).sort((a,b)=>String(a.name).localeCompare(String(b.name),"de")).map(b=>zeile(b,true)).join("")).join("");
   return kopplung + `
   <h3 style="margin:16px 0 0">Futtergruppen</h3>
   <div style="font-size:13px;color:#666">Welche Ställe bekommen welche Mischung?</div>
