@@ -6120,9 +6120,14 @@ function fmKopplungSetzen(){
 // Sie verhalten sich wie Ställe aus dem Herdenmanager (Kennung "eigen_…", Tierzahl von Hand) und gehen nie an den Herdenmanager.
 function fmEigene(){
   return (Array.isArray(fmCfg.eigeneStaelle) ? fmCfg.eigeneStaelle : []).filter(x=>x && fmIdOk(x.id))
-    .map(x=>({ id:x.id, name:String(x.name||"").slice(0,200), typ:"stall", stall:null, anzahl:fmAnzahlOk(x.anzahl), gruppen:[], eigen:true }));
+    .map(x=>{ const anzahl=fmAnzahlOk(x.anzahl), klasse=FM_STANDARD.some(z=>z[0]===x.klasse) ? x.klasse : "laktierend";
+      // Tierart von Hand → eine Gruppe mit fester Klasse der Standard-Fressmengen (für die Schätzung der Menge)
+      return { id:x.id, name:String(x.name||"").slice(0,200), typ:"stall", stall:null, anzahl, klasse,
+        gruppen:[{ art:klasse==="laktierend" ? "laktierend" : "eigen", klasse, anzahl }], eigen:true }; });
 }
 function fmStallDa(){ return !!fmStall || fmEigene().length>0; }
+// Woher die Tierzahl kommt (für Knöpfe im Rechner): mit Herdenmanager wie bisher, sonst „Ställe“
+function fmQuelleName(){ return fmStall ? "Herdenmanager" : "Ställe"; }
 function fmPlaetze(){ return [...(fmStall ? Object.values(fmStall.eintraege||{}).filter(p=>p && !p.entfernt) : []), ...fmEigene()]; }
 function fmPlatz(id){
   if(fmStall && fmStall.eintraege && Object.prototype.hasOwnProperty.call(fmStall.eintraege, id)) return fmStall.eintraege[id];
@@ -6131,11 +6136,11 @@ function fmPlatz(id){
 let fmNeuStallOffen=false;
 function fmEigenerStallNeu(){
   const n=document.getElementById("fm-neu-name"), a=document.getElementById("fm-neu-anz");
-  const name=(n ? n.value : "").trim(), anz=parseFloat(String(a ? a.value : "").replace(",","."));
+  const name=(n ? n.value : "").trim(), anz=parseFloat(String(a ? a.value : "").replace(",",".")), k=document.getElementById("fm-neu-art");
   if(!name){ alert("Bitte einen Namen für den Stall eingeben."); return; }
   if(isNaN(anz) || anz<0 || anz>=1e6){ alert("Bitte die Tierzahl eingeben (z. B. 40)."); return; }
   if(fmPlaetze().some(p=>p.typ==="stall" && !p.stall && String(p.name).trim().toLowerCase()===name.toLowerCase())){ alert("Einen Stall „"+name+"“ gibt es schon."); return; }
-  fmCfg.eigeneStaelle=[...(Array.isArray(fmCfg.eigeneStaelle) ? fmCfg.eigeneStaelle : []), { id:"eigen_"+Date.now().toString(36), name:name.slice(0,60), anzahl:Math.round(anz) }];
+  fmCfg.eigeneStaelle=[...(Array.isArray(fmCfg.eigeneStaelle) ? fmCfg.eigeneStaelle : []), { id:"eigen_"+Date.now().toString(36), name:name.slice(0,60), anzahl:Math.round(anz), klasse:k && k.value ? k.value : "laktierend" }];
   fmNeuStallOffen=false; fmTiereMerken(); fmSpeichern(); fmRechnerNeu();
 }
 function fmEigeneAnzahl(id, feld){
@@ -6143,6 +6148,14 @@ function fmEigeneAnzahl(id, feld){
   const e=(fmCfg.eigeneStaelle||[]).find(x=>x.id===id); if(!e) return;
   if(isNaN(v) || v<0 || v>=1e6){ alert("Bitte die Tierzahl eingeben (z. B. 40)."); feld.value=e.anzahl; return; }
   e.anzahl=Math.round(v); fmTiereMerken(); fmSpeichern(); fmRechnerNeu();
+}
+function fmEigeneArt(id, wert){
+  const e=(fmCfg.eigeneStaelle||[]).find(x=>x.id===id); if(!e || !FM_STANDARD.some(z=>z[0]===wert)) return;
+  e.klasse=wert; fmTiereMerken(); fmSpeichern(); fmRechnerNeu();
+}
+// Auswahl Tierart (Klassen der Standard-Fressmengen)
+function fmArtWahl(id, wert, js){
+  return `<select ${id ? `id="${id}"` : ""} class="fm-eigen-art" ${js||""} style="font-size:13px;max-width:100%">${FM_STANDARD.slice().reverse().map(z=>`<option value="${z[0]}"${z[0]===wert?" selected":""}>${fmEsc(z[1])}</option>`).join("")}</select>`;
 }
 function fmEigenerStallWeg(id){
   const e=(fmCfg.eigeneStaelle||[]).find(x=>x.id===id); if(!e) return;
@@ -6283,7 +6296,7 @@ function fmGruppenHtml(){
   const wertVon=p=>{ const g=fmGruppeVon(p.id); return g ? "k:"+g.karte : nf.includes(p.id) ? "nf" : ""; };
   const kgFeld=p=>{ const g=fmGruppeVon(p.id); return g ? fmStallKgFeld(g, p, true) : ""; };
   const zeile=(p, wert, einzug, teilbar, zusatz)=>`<tr class="fm-zeile" data-platz="${fmEsc(p.id)}" style="border-bottom:1px solid #eee${wert===""?";color:#b36b00;font-weight:bold":""}">
-      <td style="padding:6px 4px 6px ${einzug?18:4}px">${p.eigen ? `<button class="fm-eigen-weg"${aus} onclick="fmEigenerStallWeg(${fmJs(p.id)})" title="Stall entfernen" style="border:none;background:#f3c6c6;border-radius:6px;padding:0 6px;margin-right:4px">✕</button>` : ""}${einzug ? fmEsc(p.name) : fmPlatzName(p)}${zusatz||""}</td>
+      <td style="padding:6px 4px 6px ${einzug?18:4}px">${p.eigen ? `<button class="fm-eigen-weg"${aus} onclick="fmEigenerStallWeg(${fmJs(p.id)})" title="Stall entfernen" style="border:none;background:#f3c6c6;border-radius:6px;padding:0 6px;margin-right:4px">✕</button>` : ""}${einzug ? fmEsc(p.name) : fmPlatzName(p)}${zusatz||""}${p.eigen ? `<br>${fmArtWahl("", p.klasse, `data-platz="${fmEsc(p.id)}" onchange="fmEigeneArt(${fmJs(p.id)},this.value)"`)}` : ""}</td>
       <td style="text-align:right">${p.eigen ? `<input class="fm-eigen-anz" data-platz="${fmEsc(p.id)}" type="text" inputmode="numeric" value="${p.anzahl||0}"${aus} onchange="fmEigeneAnzahl(${fmJs(p.id)},this)" style="width:48px;margin:0;text-align:right">` : (p.anzahl||0)}</td>
       <td style="text-align:right">${kgFeld(p)}</td><td style="text-align:right;padding-left:6px">${wahl(p, wert, teilbar)}</td></tr>`;
   const rang=w=>w==="" ? -1 : w==="nf" ? 99 : karten.indexOf(w.slice(2));
@@ -6311,6 +6324,7 @@ function fmGruppenHtml(){
   const neu = fmNeuStallOffen ? `<div id="fm-neu-stall" style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:8px">
       <input id="fm-neu-name" type="text" placeholder="Name" maxlength="60" style="flex:1;min-width:120px">
       <input id="fm-neu-anz" type="text" inputmode="numeric" placeholder="Tiere" style="width:60px">
+      ${fmArtWahl("fm-neu-art", "laktierend")}
       <button class="save-btn" style="margin:0" onclick="fmEigenerStallNeu()">Hinzufügen</button>
       <button style="margin:0" onclick="fmNeuStallOffen=false;fmBauen()">Abbrechen</button></div>`
     : `<button id="fm-stall-neu"${aus} style="margin-top:8px" onclick="fmNeuStallOffen=true;fmBauen();setTimeout(()=>{const f=document.getElementById('fm-neu-name'); if(f) f.focus();},0)">+ Stall hinzufügen</button>`;
@@ -7128,7 +7142,7 @@ function fmHmBasis(g, n){
 function fmHmBasisSetzen(g, n){ if(g && n>0) g.hmBasis=n; }   // seit 10.12. alle Gruppen (echte Tierzahl im Feld „Tiere“)
 function fmRestChipHtml(g, k, n, klasse){
   const d = n>0 ? Math.round((n-fmHmBasis(g, n))*10)/10 : 0, ad=Math.abs(d), v=fmVorschlagRest(g, k, true);   // Basis zuerst (setzt beim ersten Start ggf. den Zuschlag)
-  const hm = d ? `Herdenmanager: ${fmZahl(ad)} ${ad===1?"Kuh":"Kühe"} ${d>0?"mehr":"weniger"}` : "";
+  const hm = d ? `${fmQuelleName()}: ${fmZahl(ad)} ${ad===1?"Kuh":"Kühe"} ${d>0?"mehr":"weniger"}` : "";
   if(!v) return hm ? fmChipKnopf(klasse, false, hm, `fmHmUebernehmen(${fmJs(g.id)},${fmJs(k)})`) : "";
   const zusatz=fmGrenzZusatz(g, fmReihe(g), v.roh, v.art);
   const text=`${v.art==="mehr"?"▲":"▼"} ${hm ? hm+", " : ""}${fmAenderungText(v.neu-v.vorher)}`;
@@ -7391,7 +7405,7 @@ function fmRechnerErgaenzen(){
         // Seit 10.12. (Fritz) wie bei den Kühen: Herdenmanager-Teil nur, wenn sich die Herdenmanager-Zahl seit dem letzten Abstimmen
         // (g.hmBasis = echte Tierzahl im Feld) geändert hat: „Herdenmanager: 2 Tiere mehr – übernehmen“ (fmHmOhneUebernehmen, % bleibt)
         const L=fmTierzahlLage(k), d = L ? Math.round((n-L.hb)*10)/10 : 0, ad=Math.abs(d);
-        const hm = d ? `Herdenmanager: ${fmZahl(ad)} ${ad===1?"Tier":"Tiere"} ${d>0?"mehr":"weniger"}` : "";
+        const hm = d ? `${fmQuelleName()}: ${fmZahl(ad)} ${ad===1?"Tier":"Tiere"} ${d>0?"mehr":"weniger"}` : "";
         if(pr>0) zeile.innerHTML=fmChipKnopf("fm-hm-chip", true, `${f.verh>1?"▲":"▼"} ${hm ? hm+", " : ""}${fmAenderungText(f.verh>1?pr:-pr)}`, `fmVorschlagOhneUebernehmen(${fmJs(g.id)},${fmJs(k)})`);
         else if(hm) zeile.innerHTML=fmChipKnopf("fm-hm-chip", false, hm, `fmHmOhneUebernehmen(${fmJs(g.id)},${fmJs(k)})`);
       }
@@ -8257,6 +8271,7 @@ function fmStandardWert(schl, fv, alt){
 const fmUnten=t=>{ const m=String(t||"").match(/^(\d+)/); return m ? +m[1] : null; };
 // Klasse eines Eintrags aus dem Herdenmanager (art, Alter in Tagen, tragend, Tage bis Kalbung)
 function fmStandardKlasse(gr){
+  if(gr && gr.klasse && FM_STANDARD.some(x=>x[0]===gr.klasse)) return gr.klasse;   // eigener Stall: Tierart von Hand
   const alter=fmUnten(gr.altersklasse), tbk=fmUnten(gr.tageBisKalbung);
   const nachAlter=(stufen)=>{ for(const [bis,k] of stufen) if(alter===null || alter<bis) return k; return stufen[stufen.length-1][1]; };
   if(gr.art==="laktierend") return "laktierend";
@@ -9913,7 +9928,7 @@ function restKarteWieAndere(body, komp){
   if(ziel) ziel.remove();
   // Zeigt das Feld „Tiere“ die Zahl passend zum Zielgewicht, steht die Zahl aus dem Herdenmanager klein daneben (nur wenn sie abweicht)
   const hm=restHmTiere(), sp=tiere && tiere.querySelector(":scope > span");
-  if(sp && !sp.querySelector(".rest-hm-hinweis") && hm>0 && Math.abs(hm-restTiereAnzeige())>=0.05) sp.insertAdjacentHTML("beforeend", ` <small class="rest-hm-hinweis" style="color:#777;font-size:12px">(Herdenmanager: ${fmZahl(hm)})</small>`);
+  if(sp && !sp.querySelector(".rest-hm-hinweis") && hm>0 && Math.abs(hm-restTiereAnzeige())>=0.05) sp.insertAdjacentHTML("beforeend", ` <small class="rest-hm-hinweis" style="color:#777;font-size:12px">(${fmQuelleName()}: ${fmZahl(hm)})</small>`);
   const total=body.querySelector(".total");
   if(!total || total.querySelector("#total-restbullen")) return;
   const kg=fmRestAbladenGesamt()||0;

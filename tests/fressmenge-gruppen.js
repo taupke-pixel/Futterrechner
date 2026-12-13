@@ -352,6 +352,14 @@ async function main() {
       }
       const [a, b] = await N.evaluate(() => fmCfg.eigeneStaelle.map(x => x.id));
       await waehle(N, a, "k:kuehe"); await waehle(N, b, "nf");
+      // Tierart von Hand: Jungvieh 12–18 Monate in einer Mischung ohne Reste → Menge kann geschätzt werden (Startwert-Frage)
+      await N.locator(`select.fm-eigen-art[data-platz="${b}"]`).selectOption("jr2");
+      await waehle(N, b, "k:faersen");
+      const bed = await N.evaluate(() => [fmGruppeBedarf(fmGruppeFuerKarte("faersen")).tm, 25 * fmStandardWert("jr2", false)]);
+      assert(bed[0] > 0 && Math.abs(bed[0] - bed[1]) < 0.01, "Bedarf " + bed);
+      assert.strictEqual(await N.evaluate(() => (fmStartwertFrage() || {}).g === fmGruppeFuerKarte("faersen")), true, "Startwert-Frage fehlt");
+      assert.strictEqual(await N.evaluate(() => fmQuelleName()), "Ställe");
+      await waehle(N, b, "nf");
       assert((await kopf(N, "kuehe")).includes("60 Tiere"), await kopf(N, "kuehe"));
       assert((await N.textContent("#fm-nicht-zugeordnet")).includes("Alle Tiere sind zugeordnet"));
       assert.strictEqual(await N.evaluate(() => fmTierzahlGruppe(fmGruppeFuerKarte("kuehe"))), 60);
