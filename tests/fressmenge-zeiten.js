@@ -220,7 +220,7 @@ async function main() {
       assert.strictEqual(r.k, "restbullen"); assert.deepStrictEqual(r.reste, { kuehe: 130 }); assert.deepStrictEqual(r.tag, { kuehe: 130 }); assert(r.gleich);
       await page.evaluate(() => { showTab("history"); buildHistory(); });
       const z = await page.evaluate(() => [...document.querySelectorAll("#history .fm-reste")].map(e => e.textContent));
-      assert(z.some(t => t.includes("130 kg") && t.includes("antippen = ändern")), JSON.stringify(z));
+      assert(z.some(t => t.includes("130 kg") && t.includes("✎")), JSON.stringify(z));
       antwort = "140";
       await page.locator("#history .fm-reste").first().evaluate(e => e.click());
       antwort = null;

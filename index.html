@@ -5529,7 +5529,7 @@ function zusammenKarteEinbauen(){
    Gespeichert im Gerät ("fressmenge") und für alle Geräte des Betriebs unter test/{betriebId}/daten/… (siehe unten). */
 // Erweitert: alle Grenzwerte mit Standard, erlaubtem Bereich und Einheit (keine fest eingebauten Grenzwerte im Code)
 const FM_WERTE=[
-  ["restZuschlag","Restzuschlag beim Mischen (Gruppen mit Restauswertung)",4,0,20,"%"],
+  ["restZuschlag","Rest-Zuschlag beim Mischen (Start)",4,0,20,"%"],
   ["restZielVon","Zielbereich Restquote von",3,0,20,"%"],
   ["restZielBis","Zielbereich Restquote bis",5,0,30,"%"],
   ["waageToleranz","Waage-Toleranz (Abladen, Fahren)",50,0,300,"kg"],
@@ -5943,19 +5943,20 @@ function fmErweitertGruppenHtml(){
       <span>${fmErwOffen===name?"▼":"▶"} ${fmEsc(name)}</span><span style="font-weight:normal;font-size:13px;color:${farbig?"#b36b00":"#888"};white-space:nowrap">${rechts}</span></div>`;
   const zeile=k=>{ const [,t,std,,,e]=FM_WERTE.find(w=>w[0]===k), a=anders(k);
     return `<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 0;border-bottom:1px solid #eee">
-        <div style="flex:1">${t}<div style="font-size:12px;color:${a?"#b36b00":"#888"}">Standard ${fmZahl(std)} ${e}${a?" · geändert":""}</div></div>
+        <div style="flex:1">${fmEsc(t.replace("– Gruppe 1", "– "+String(globalCfg.kuehe1Name||globalCfg.kueheName||"Gruppe 1").trim()).replace("– Gruppe 2", "– "+String(globalCfg.kuehe2Name||"Gruppe 2").trim()))}${a ? `<div style="font-size:12px;color:#b36b00">Standard ${fmZahl(std)} ${e}</div>` : ""}</div>
         <div style="white-space:nowrap"><input type="text" inputmode="decimal" id="fm-${k}" value="${fmZahl(fmWert(k))}" style="width:60px" onchange="fmWertSetzen(${fmJs(k)},this)"> <span style="font-size:13px">${e.length>8?"":e}</span></div></div>`; };
   const teil=(name, inhalt)=>`<div class="fm-erw-inhalt" style="display:${fmErwOffen===name?"block":"none"};padding:0 0 6px 14px">${inhalt}</div>`;
   const inhalt=(name, ks)=>{
-    if(name==="Feineinstellungen Rechnung") return `<div style="font-size:12px;color:#666;padding:6px 0">Werte für die Rechnung und das Lernen – nur ändern, wenn du weißt, was sie bewirken.</div>` + ks.map(zeile).join("");
+    if(name==="Feineinstellungen Rechnung") return ks.map(zeile).join("");
     if(!/^Wetter/.test(name)) return ks.map(zeile).join("");
     // Standort: Ort oder PLZ suchen (Open-Meteo, wie das Wetter) – füllt Breite/Länge; die Gradfelder bleiben darunter („genau“)
     const grad=["wetterLat","wetterLon"];
     return ks.filter(k=>!grad.includes(k)).map(zeile).join("") + fmOrtSucheHtml()
-      + `<div style="font-size:12px;color:#666;padding:6px 0 0">genau (Grad):</div>` + ks.filter(k=>grad.includes(k)).map(zeile).join("");
+      + ks.filter(k=>grad.includes(k)).map(zeile).join("");
   };
-  return gruppen.map(([name, ks])=>{ const n=ks.filter(anders).length; return kopf(name, n ? n+" geändert" : ks.length+" Werte", n>0) + teil(name, inhalt(name, ks)); }).join("")
-    + (fmCfg.tierzahlHM===false ? "" : kopf("Herdenmanager", fmCfg.kopplung ? "verbunden" : "", false) + teil("Herdenmanager", fmKopplungHtml()))
+  // ohne Milchkontrolle (Herdenmanager) bleibt der MLP-Check ohne Wirkung → ausblenden
+  return (fmCfg.tierzahlHM===false ? "" : kopf("Herdenmanager", fmCfg.kopplung ? "verbunden" : "", false) + teil("Herdenmanager", fmKopplungHtml()))
+    + gruppen.filter(([name])=>name!=="MLP-Check" || fmMlp).map(([name, ks])=>{ const n=ks.filter(anders).length; return kopf(name, n ? n+" geändert" : "", n>0) + teil(name, inhalt(name, ks)); }).join("")
     + kopf("Standard-Fressmengen (Gruppen ohne Reste)", "", false) + teil("Standard-Fressmengen (Gruppen ohne Reste)", fmStandardTabelleHtml())
     + kopf("Was die App gelernt hat", "", false) + teil("Was die App gelernt hat", fmLernstandHtml());
 }
@@ -6128,6 +6129,8 @@ function fmEigene(){
 function fmStallDa(){ return !!fmStall || fmEigene().length>0; }
 // Woher die Tierzahl kommt (für Knöpfe im Rechner): mit Herdenmanager wie bisher, sonst „Ställe“
 function fmQuelleName(){ return fmStall ? "Herdenmanager" : "Ställe"; }
+// Name der Restmischungs-Karte, wie der Betrieb sie genannt hat (statt fest „Restmischung“)
+function fmRestName(){ return String(globalCfg.restbullenName||"Restmischung").trim() || "Restmischung"; }
 function fmPlaetze(){ return [...(fmStall ? Object.values(fmStall.eintraege||{}).filter(p=>p && !p.entfernt) : []), ...fmEigene()]; }
 function fmPlatz(id){
   if(fmStall && fmStall.eintraege && Object.prototype.hasOwnProperty.call(fmStall.eintraege, id)) return fmStall.eintraege[id];
@@ -6349,7 +6352,6 @@ function fmGruppenHtml(){
     </div>`;
   }).join("");
   return `
-  <h3 style="margin:16px 0 0">Futtergruppen</h3>
   ${tabelle}
   <div class="history-box" id="fm-mischungen" style="margin-top:8px">
     <h3 style="margin-top:0">Mischungen</h3>
@@ -6529,13 +6531,13 @@ function fmOffeneFrage(){
       text:`${fmEsc(g.name)}, ${fmKurz(t.datum)}: Rest ${fmZahl(t.quote.toFixed(1))} % – deutlich anders als an den Tagen davor/danach.`,
       knoepfe:[["Später gefüttert","spaeter"],["Problem (Silage, Mischwagen, Tiere)","problem"],["Alles normal","normal"]] };
     const b=reihe.filter(t=>t.fehlt==="bullen" && !t.antwort && t.datum>=grenze).pop();
-    if(b) return { g, tage:[b.datum], titel:"Normale Bullenration heute – Kühe leergefressen?",
-      text:`${fmEsc(g.name)}: Nach der Mischung vom ${fmKurz(b.datum)} wurde keine Restmischung gespeichert.`,
+    if(b) return { g, tage:[b.datum], titel:`Keine ${fmEsc(fmRestName())} gespeichert – Kühe leergefressen?`,
+      text:`${fmEsc(g.name)}: Nach der Mischung vom ${fmKurz(b.datum)} wurde keine ${fmEsc(fmRestName())} gespeichert.`,
       knoepfe:[["Ja, leergefressen","leer"],["Reste anders verwertet","anders"]] };
     const k=reihe.filter(t=>t.fehlt==="keine").slice(-2);
     if(k.length===2 && k.every(t=>!t.antwort && t.datum>=fmTagPlus(fmIso(new Date()),-4))) return { g, tage:k.map(t=>t.datum),
       titel:"Keine Reste eingetragen – leergefressen oder vergessen?",
-      text:`${fmEsc(g.name)}: Nach den Mischungen vom ${fmKurz(k[0].datum)} und ${fmKurz(k[1].datum)} ist keine Restmischung gespeichert.`,
+      text:`${fmEsc(g.name)}: Nach den Mischungen vom ${fmKurz(k[0].datum)} und ${fmKurz(k[1].datum)} ist keine ${fmEsc(fmRestName())} gespeichert.`,
       knoepfe:[["Leergefressen","leer"],["Vergessen","vergessen"]] };
   }
   return null;
@@ -6782,7 +6784,7 @@ function fmZ1(v){ return fmZahl(v.toFixed(1)); }
 // opt (Gruppen ohne Reste, 03.12.): { k: Feld, leer: Text ohne Werte } – sonst wie bei den Kuhgruppen
 function fmZuletztHtml(g, r, opt){
   const f=opt ? { k:opt.k, e:"kg FM" } : fmFeld(g), mit=r.filter(t=>t[f.k]!=null);
-  if(!mit.length) return `<div style="font-size:13px;color:#666;margin:6px 0">${opt ? opt.leer : "Noch kein Tag mit Rest – gefressen je Tier kommt, sobald eine Restmischung gespeichert ist."}</div>`;
+  if(!mit.length) return `<div style="font-size:13px;color:#666;margin:6px 0">${opt ? opt.leer : `Noch kein Tag mit Rest – kommt, sobald eine ${fmEsc(fmRestName())} gespeichert ist.`}</div>`;
   const o=mit.reduce((s,t)=>s+t[f.k],0)/mit.length;
   // Trockenmasse daneben (gleiche Tage), nur wenn die TS der Mischung bekannt ist
   const mitTm=r.filter(t=>typeof t.jeTierTm==="number"), oTm = mitTm.length ? mitTm.reduce((s,t)=>s+t.jeTierTm,0)/mitTm.length : null;
@@ -6876,9 +6878,9 @@ function fmDreiZahlenHtml(g, reihe){
   const restEuro = restKg>0 && r.total.fm>0 ? restKg*kosten.euro/r.total.fm : null;
   const kachel=(t,w,u)=>`<div style="flex:1;min-width:90px;background:#f4f6f8;border-radius:8px;padding:6px 8px"><div style="font-size:12px;color:#666">${t}</div><div style="font-weight:bold">${w}</div>${u?`<div style="font-size:11px;color:#888">${u}</div>`:""}</div>`;
   return `<div class="fm-drei" style="display:flex;gap:6px;flex-wrap:wrap;margin:6px 0 10px">
-    ${kachel("Milch möglich / MLP", `${milch!==null?fmZahl(milch.toFixed(1)):"–"} / ${m?fmZahl(m.milchJeKuh.toFixed(1)):"–"} kg`, `<div class="fm-nxp">Energie ${milch!==null?fmZahl(milch.toFixed(1)):"–"} · nXP ${milchN!==null?fmZahl(milchN.toFixed(1)):"–"} kg</div>` + (fe.ausMlp ? `Fett ${fmZahl(fe.fett.toFixed(2))} %, Eiweiß ${fmZahl(fe.eiweiss.toFixed(2))} %` : "Fett/Eiweiß: Standard")
+    ${kachel(fmMlp ? "Milch möglich / MLP" : "Milch möglich", fmMlp ? `${milch!==null?fmZahl(milch.toFixed(1)):"–"} / ${m?fmZahl(m.milchJeKuh.toFixed(1)):"–"} kg` : `${milch!==null?fmZahl(milch.toFixed(1)):"–"} kg`, `<div class="fm-nxp">Energie ${milch!==null?fmZahl(milch.toFixed(1)):"–"} · nXP ${milchN!==null?fmZahl(milchN.toFixed(1)):"–"} kg</div>` + (fe.ausMlp ? `Fett ${fmZahl(fe.fett.toFixed(2))} %, Eiweiß ${fmZahl(fe.eiweiss.toFixed(2))} %` : "Fett/Eiweiß: Standard")
       + (m && fe.ausMlp && typeof m.ecmJeKuh==="number" ? `<div class="fm-ecm">ECM: ${milch!==null?fmZahl(fmEcm(milch, fe.fett, fe.eiweiss).toFixed(1)):"–"} / ${fmZahl(m.ecmJeKuh.toFixed(1))} kg</div>` : ""))}
-    ${kachel("Milchgeld − Futter je Kuh", geld!==null ? fmZahl(geld.toFixed(2))+" €/Tag" : "–", typeof preis==="number" ? `Futter ${fmZahl(kosten.euro.toFixed(2))} €, Milch ${fmZahl(preis)} ct` : "Milchpreis fehlt")}
+    ${!fmMlp ? "" : kachel("Milchgeld − Futter je Kuh", geld!==null ? fmZahl(geld.toFixed(2))+" €/Tag" : "–", typeof preis==="number" ? `Futter ${fmZahl(kosten.euro.toFixed(2))} €, Milch ${fmZahl(preis)} ct` : "Milchpreis fehlt")}
     ${kachel("Reste verwertet", restEuro!==null ? fmZahl(restEuro.toFixed(0))+" €" : "–", restKg>0 ? monatName+" · "+fmZahl(restKg.toFixed(0))+" kg" : monatName)}
   </div>`;
 }
@@ -7016,9 +7018,27 @@ function fmAuswertungHtml(){
   ${fmWechselHtml()}
   ${fmKorrekturZeilen()}
   ${fmOhneHtml()}
-  ${zeilen || `<div class="history-box" style="color:#666">Noch keine Kuhgruppe „mit Restauswertung“ – unten unter „Einrichtung“ anlegen.</div>`}
-  ${offen ? `<div class="history-box" style="margin-top:8px;color:#b36b00;font-weight:bold" onclick="fmEinrichtungZu=false;fmBauen()">${offen===1?"1 Stall ist":offen+" Ställe sind"} noch keiner Futtergruppe zugeordnet</div>` : ""}`;
+  ${zeilen}
+  ${offen && fmEinrichtungZu ? `<div class="history-box" style="margin-top:8px;color:#b36b00;font-weight:bold;cursor:pointer" onclick="fmEinrichtungZu=false;fmBauen()">${offen===1?"1 Stall hat":offen+" Ställe haben"} noch keine Mischung ›</div>` : ""}`;
 }
+// Neuer Betrieb (Wunsch Fritz 13.12.: intuitiv): solange etwas fehlt, oben drei Schritte mit ✓ – antippen öffnet die passende Stelle
+function fmErsteSchritte(){
+  const staelle=fmPlaetze().some(p=>p.typ==="stall");
+  const zugeordnet=fmGruppen().some(g=>(g.staelle||[]).length);
+  const futter=Object.keys(fmCfg.komponenten||{}).length>0;
+  return (staelle && zugeordnet && futter) ? null : { staelle, zugeordnet, futter };
+}
+function fmErsteSchritteHtml(){
+  const s=fmErsteSchritte(); if(!s || fmDemo) return "";
+  const schritt=(ok, text, klick)=>`<div class="fm-schritt" style="padding:8px 0;border-bottom:1px solid #eee;cursor:pointer;${ok?"color:#2e7d32":"font-weight:bold"}" onclick="${klick}">${ok?"✓":"○"} ${text}</div>`;
+  return `<div class="history-box" id="fm-erste-schritte" style="margin-bottom:10px;border:2px solid #d97a00">
+    <h3 style="margin-top:0">Einrichten</h3>
+    ${schritt(s.staelle, "Ställe anlegen", "fmEinrichtungZu=false;fmNeuStallOffen=!fmPlaetze().length;fmBauen();fmHinScrollen('fm-staelle')")}
+    ${schritt(s.zugeordnet, "Mischung je Stall wählen", "fmEinrichtungZu=false;fmBauen();fmHinScrollen('fm-staelle')")}
+    ${schritt(s.futter, "Futter eintragen (Berater-PDF oder von Hand)", "fmZu.futtermittel=false;fmBauen();fmHinScrollen('fm-rationen')")}
+  </div>`;
+}
+function fmHinScrollen(id){ setTimeout(()=>{ const e=document.getElementById(id); if(e) e.scrollIntoView({ behavior:"smooth", block:"start" }); },0); }
 // Futter ohne Nährwerte in einer eingeschalteten Ration – deutlich oben im Reiter (Freigabe Fritz 03.12.). Wasser/Salz wie bisher
 // ausgenommen (fmNaehrstoffe). Namen nur für die Anzeige ohne Leerzeichen am Ende; die Suche der Werte bleibt unverändert.
 function fmOhneWerteHtml(){
@@ -7879,14 +7899,14 @@ function fmRationenHtml(){
   const letzte=k=>fmNeuester(komp[k]);
   return `
   <div class="history-box" id="fm-rationen" style="margin-top:10px">
-    <div class="history-header fm-futtermittel-kopf" style="margin-bottom:0" onclick="fmZuUmschalten('futtermittel')">${fmZu.futtermittel ? "▶" : "▼"} Futtermittel</div>
-    <div style="display:${fmZu.futtermittel ? "none" : "block"};margin-top:6px">
+    <div class="history-header fm-futtermittel-kopf" style="margin-bottom:0" onclick="fmZuUmschalten('futtermittel')">${fmFutterZu() ? "▶" : "▼"} Futtermittel</div>
+    <div style="display:${fmFutterZu() ? "none" : "block"};margin-top:6px">
     ${schl.length ? `<table class="fm-futtermittel" style="font-size:15px">
       <tr><th style="text-align:left">Futter</th><th>€/t</th><th>TS %</th></tr>
       ${schl.map(k=>{ const x=letzte(k); return `<tr data-futter="${fmEsc(k)}" onclick="fmFutterAendern(${fmJs(k)})" style="cursor:pointer"><td style="text-align:left">${fmEsc(name(k))}</td><td>${typeof x.preis==="number"?fmZahl(x.preis.toFixed(2)):"–"}</td><td>${fmZahl(x.ts.toFixed(1))}${x.ungenau||x.geschaetzt?' <span style="color:#d97a00">≈</span>':""}</td></tr>`; }).join("")}
     </table>
 `
-    : `<div style="font-size:13px;color:#666">Noch keine Werte. Einmal die Berater-Ration (PDF) hochladen oder Futter von Hand eintragen – dann rechnet die App mit Preis, TS, Energie und Eiweiß.</div>`}
+    : ""}
     <button class="save-btn" style="margin-top:8px" onclick="fmPdfFeld().click()">📄 Neues PDF</button>
     <button class="save-btn" id="fm-hand-knopf" style="margin-top:8px" onclick="fmFutterHandOeffnen()">✍️ Futter von Hand</button>
     </div>
@@ -7960,7 +7980,7 @@ function fmFutterHandOeffnen(){
     <label style="display:block;font-size:13px;color:#555">Name
       <input id="fm-hand-name" list="fm-hand-namen" autocomplete="off" maxlength="40" oninput="fmFutterHandVorschau()" style="width:100%;box-sizing:border-box;font-size:16px"></label>
     <datalist id="fm-hand-namen">${namen.map(n=>`<option value="${fmEsc(n)}">`).join("")}</datalist>
-    <div style="font-size:12px;color:#888;margin:2px 0 8px">Name so, wie die Zeile in der Mischung heißt.</div>
+
     <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px 8px">
       ${FM_HAND_FELDER.map(([k,l])=>feld(k,l)).join("")}
     </div>
@@ -8121,7 +8141,7 @@ function fmVergleichHtml(karte){
       ${zeile("Milchgeld − Futter", w=>zahl(w.geld,2," €"))}
       <tr><td style="text-align:left">Auffällig</td>${spalten.map(s=>`<td>${fmRationHinweise({ komplett:s.komplett }, g).length||"✓"}</td>`).join("")}</tr>
     </table>
-    ${typeof fmCfg.milchpreis!=="number" ? `<div style="font-size:12px;color:#666">Für „Milchgeld − Futter“ den Milchpreis unter Einrichtung eintragen.</div>` : ""}
+
     ${v.map(x=>`<div class="history-box fm-variante" data-variante="${fmEsc(x.id)}" style="margin-top:8px">
       <b>${fmEsc(x.name)}</b>
       ${x.komplett.map((z,i)=>`<div style="display:flex;justify-content:space-between;align-items:center;font-size:14px;padding:2px 0"><span>${fmEsc(z.name)}</span>
@@ -8373,7 +8393,7 @@ function fmStartwertSetzen(gid, feld){
 function fmStartwertFrage(){
   if(!fmStallDa() || fmCfg.tierzahlHM===false) return null;
   const g=fmGruppen().find(x=>x.art!=="rest" && (x.staelle||[]).length && !fmLern(x) && fmGruppeBedarf(x).tm>0);
-  return g ? { art:"startwert", g, titel:`${fmEsc(g.name)}: Wie viel kg lädst du hier heute ungefähr ab?`, text:"Einmal schätzen reicht – danach rechnet die App mit den Tierzahlen aus dem Herdenmanager weiter." } : null;
+  return g ? { art:"startwert", g, titel:`${fmEsc(g.name)}: Wie viel kg lädst du hier heute ungefähr ab?`, text:"" } : null;
 }
 // Korrektur an der Abladen-Zeile: [Nur heute] merkt sich die Abweichung, [Ab jetzt so] setzt den Lernfaktor neu
 const FM_KG_GRENZE=100000;   // höchstens 100 t – größere Eingaben sind Tippfehler (Sicherheitscheck S8)
@@ -8468,7 +8488,7 @@ function fmOhneTsHinweis(g){
   const fehlt=[...new Set(karten.flatMap(k=>{ const r=fmRationVon(k); return r ? r.fehlt : []; }))];
   if(!fehlt.length) return "";
   return `<div class="fm-ohne-ts" style="color:#b36b00;margin-top:6px">Trockenmasse unbekannt – ohne Werte: ${fehlt.map(fmEsc).join(", ")}.
-    <span style="color:#666">Unter „Futtermittel“ das passende Futter antippen und genauso nennen.</span></div>`;
+    </div>`;
 }
 // Tabelle „Letzte 7 Tage“ (heute oben) für Gruppen ohne Reste; Restmischung mit Spalte „davon Kuh-Reste“
 function fmOhneLetzte7Html(g, reihe, tm){
@@ -8498,17 +8518,16 @@ function fmMitFleckvieh(){
 }
 function fmStandardTabelleHtml(){
   const lern=fmGruppen().filter(g=>g.art!=="rest" && fmLern(g)), fv=fmMitFleckvieh();
-  return `<div style="margin-top:14px"><b>Standard-Fressmengen</b> <span style="font-size:12px;color:#666">kg TM je Tier und Tag · ${FM_STANDARD_QUELLE}</span>
+  return `<div style="margin-top:14px"><b>Standard-Fressmengen</b> <span style="font-size:12px;color:#666">kg TM je Tier und Tag</span>
     <div class="fm-standard-tabelle" style="font-size:13px;display:grid;grid-template-columns:1fr auto${fv?" auto":""};gap:4px 8px;align-items:center;margin-top:6px">
       <span></span><span style="color:#666">Holstein</span>${fv?`<span style="color:#666">Fleckvieh</span>`:""}
       ${FM_STANDARD.map(([k,t])=>`<span>${t}</span>
         <input type="text" inputmode="decimal" value="${fmZahl(fmStandardWert(k,false))}" style="width:52px" onchange="fmStandardSetzen(${fmJs(k)},this)">
         ${fv?`<input type="text" inputmode="decimal" value="${fmZahl(fmStandardWert(k,true))}" style="width:52px" onchange="fmStandardSetzen(${fmJs(k+"_fv")},this)">`:""}`).join("")}
     </div>
-    ${fv ? `<div style="margin-top:6px;font-size:13px">Rassecodes Fleckvieh (aus dem Herdenmanager, mit Komma):
+    ${fv && fmStall ? `<div style="margin-top:6px;font-size:13px">Rassecodes Fleckvieh (aus dem Herdenmanager, mit Komma):
       <input value="${fmEsc(fmCfg.fvCodes||"")}" style="width:90px" onchange="fmCfg.fvCodes=this.value.trim();fmSpeichern()"></div>`
-      : `<div style="margin-top:6px;font-size:13px"><a href="#" class="fm-fv-zeigen" onclick="fmFvZeigen=true;fmBauen();return false">Fleckvieh zeigen</a></div>`}
-    ${lern.length ? `<div style="margin-top:8px;font-size:13px"><b>Stand des Lernens</b>${lern.map(g=>`<div>${fmEsc(g.name)}: Faktor ${fmZahl(fmLern(g).faktor.toFixed(2))} (seit ${fmKurz(fmLern(g).seit)})</div>`).join("")}</div>` : ""}
+      : fv ? "" : `<div style="margin-top:6px;font-size:13px"><a href="#" class="fm-fv-zeigen" onclick="fmFvZeigen=true;fmBauen();return false">Fleckvieh zeigen</a></div>`}
   </div>`;
 }
 // Lernfrage: wiederholte „Nur heute“-Korrekturen in dieselbe Richtung → „Du lädst in [Stall] meist 6 % mehr. Annahme anpassen?“
@@ -8618,7 +8637,10 @@ function fmKorrekturZeilen(){
   return z.join("");
 }
 function fmLernstandHtml(){
-  return `<div style="margin-top:10px;font-size:13px"><b>Lernen Regen/Hitze</b>
+  // „Gelerntes“ an einer Stelle (Wunsch Fritz 13.12.): Faktor der Mischungen ohne Reste (früher bei den Standard-Fressmengen)
+  const lern=fmGruppen().filter(g=>g.art!=="rest" && fmLern(g));
+  return (lern.length ? `<div style="margin-top:10px;font-size:13px"><b>Mischungen ohne Reste</b>${lern.map(g=>`<div>${fmEsc(g.name)}: Faktor ${fmZahl(fmLern(g).faktor.toFixed(2))} (seit ${fmKurz(fmLern(g).seit)})</div>`).join("")}</div>` : "")
+    + `<div style="margin-top:10px;font-size:13px"><b>Lernen Regen/Hitze</b>
     <div class="fm-lernstand fm-lernstand-regen">${fmRegenLernText()}</div><div class="fm-lernstand">${fmLernText(fmLernErgebnis("hitze"))}</div>
     <div style="margin-top:6px">Draußen vorgelagert (für den Regenzuschlag):
       <input value="${fmEsc(fmCfg.draussen||"Grassilage, Maissilage")}" style="width:180px" onchange="fmCfg.draussen=this.value.trim();fmSpeichern()"></div><div class="fm-ts-zuordnung">${fmTsZuordnungHtml()}</div></div>`;
@@ -8650,14 +8672,12 @@ function fmBauen(){
       <input type="checkbox" id="fm-haupt" ${fmAn()?"checked":""} onchange="fmHauptschalter(this.checked)">
       Fressmengen-Auswertung
     </label>
-    <div style="font-size:13px;color:#666;margin-top:4px">${fmAn()
-      ? "An: Oben gibt es den Reiter „Fressmenge“."
-      : "Aus: Der Futterrechner arbeitet genau wie bisher. Gespeicherte Daten bleiben erhalten."}</div>
   </div>`;
   // Reiter „Fressmenge“: Unterschalter und Erweitert
   if(!fp) return;
-  if(fmEinrichtungZu===null) fmEinrichtungZu = true;   // startet immer eingeklappt; aufgeklappt bleibt alles wie bisher (Fritz 29.11.)
+  if(fmEinrichtungZu===null) fmEinrichtungZu = true;   // startet immer eingeklappt (Fritz 29.11.); neuer Betrieb: Kasten „Einrichten“ oben öffnet sie
   fp.innerHTML = !fmAn() ? "" : `
+  ${fmErsteSchritteHtml()}
   ${fmAuswertungHtml()}
   ${fmRationenHtml()}
   <div class="history-box" id="fm-einrichtung" style="margin-top:14px">
@@ -8721,7 +8741,9 @@ showTab = function(t){
 // --- Ergänzungen 16.11.2026 (Wünsche Fritz): Zuklappen, Rest-Zuschlag, Zeitstempel, Uhrzeit, Waage gesamt, Futterzeiten, Tastatur ---
 // Zuklappen (Futtermittel, einzelne Futtergruppen) – reine Anzeige, nur im Gerät gemerkt
 let fmZu=(()=>{ try{ return JSON.parse(localStorage.getItem("fmZu")||"{}")||{}; }catch(e){ return {}; } })();
-function fmZuUmschalten(k){ const zu = /^[kl]:/.test(k) ? fmZu[k]!==false : !!fmZu[k]; fmZu[k]=!zu; try{ localStorage.setItem("fmZu", JSON.stringify(fmZu)); }catch(e){} fmBauen(); }
+// „Futtermittel“ (Wunsch Fritz 13.12.): zugeklappt, sobald Futter da ist – außer man hat es selbst aufgeklappt
+function fmFutterZu(){ return typeof fmZu.futtermittel==="boolean" ? fmZu.futtermittel : Object.keys(fmCfg.komponenten||{}).length>0; }
+function fmZuUmschalten(k){ const zu = /^[kl]:/.test(k) ? fmZu[k]!==false : k==="futtermittel" ? fmFutterZu() : !!fmZu[k]; fmZu[k]=!zu; try{ localStorage.setItem("fmZu", JSON.stringify(fmZu)); }catch(e){} fmBauen(); }
 // PDF-Auswahl: Dateifeld liegt außerhalb des Reiters, damit die Tastatur-Taste „Weiter“ nie die Dateiauswahl (Downloads) öffnet
 function fmPdfFeld(){
   let f=document.getElementById("fm-pdf-datei");
@@ -8817,14 +8839,14 @@ buildHistory=function(){
     const z=document.createElement("div");
     z.className="fm-zeit";
     z.style.cssText="font-weight:normal;margin:0 0 10px;cursor:pointer;color:#1b5e20";
-    z.innerHTML = e.zeit ? `🕒 gefüttert um ${fmUhr(e.zeit)} Uhr <span style="color:#666;font-size:13px">(antippen = ändern)</span>` : `🕒 <span style="color:#666">Uhrzeit nachtragen</span>`;
+    z.innerHTML = e.zeit ? `🕒 gefüttert um ${fmUhr(e.zeit)} Uhr <span style="color:#666">✎</span>` : `🕒 <span style="color:#666">Uhrzeit nachtragen</span>`;
     z.onclick=()=>fmZeitAendern(id);
     b.insertAdjacentElement("beforebegin", z);
     if(e.kategorie==="restbullen"){
       const r=document.createElement("div");
       r.className="fm-reste";
       r.style.cssText="font-weight:normal;margin:-6px 0 10px;cursor:pointer;color:#1b5e20";
-      r.innerHTML = e.reste ? `🧺 Reste: ${restQuellen().map(k=>fmEsc(fmRestQuelleName(k))+" "+(typeof e.reste[k]==="number"?fmZahl(e.reste[k]):"–")+" kg").join(" · ")} <span style="color:#666;font-size:13px">(antippen = ändern)</span>` : `🧺 <span style="color:#666">Reste nachtragen</span>`;
+      r.innerHTML = e.reste ? `🧺 Reste: ${restQuellen().map(k=>fmEsc(fmRestQuelleName(k))+" "+(typeof e.reste[k]==="number"?fmZahl(e.reste[k]):"–")+" kg").join(" · ")} <span style="color:#666">✎</span>` : `🧺 <span style="color:#666">Reste nachtragen</span>`;
       r.onclick=()=>fmResteAendern(id);
       b.insertAdjacentElement("beforebegin", r);
     }
@@ -9189,7 +9211,7 @@ function fmLieferPreisFeld(){
   if(!z){ z=document.createElement("div"); z.id="fm-liefer-preis-zeile"; z.style.cssText="margin:6px 0"; m.insertAdjacentElement("afterend", z); sel.addEventListener("change", fmLieferPreisFeld); }
   const p=sel.value, alt=fmLetzterPreis(p);
   if(p==="wasser"){ z.innerHTML=""; return; }
-  if(!alt || typeof alt.preis!=="number"){ z.innerHTML=`<span style="font-size:13px;color:#666">Preis: kommt mit der Berater-Ration oder „Futter von Hand“ (Reiter „Fressmenge“)</span>`; return; }
+  if(!alt || typeof alt.preis!=="number"){ z.innerHTML=""; return; }
   z.innerHTML=`Preis <input id="fm-liefer-preis" type="text" inputmode="decimal" value="${fmZahl(alt.preis.toFixed(2))}" style="width:90px"> € je t <span style="font-size:12px;color:#666">zuletzt ${fmZahl(alt.preis.toFixed(2))} €${alt.ab ? " ("+fmKurz(alt.ab)+")" : ""}</span>`;
 }
 const _addLieferungVorPreis=addLieferung;

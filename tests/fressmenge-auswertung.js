@@ -159,7 +159,7 @@ async function main() {
     await pruefe("Normale Bullenration statt Restmischung → EINMAL „Kühe leergefressen?“; „Ja, leergefressen“ = Rest 0", async () => {
       await historyFrei([[6, "rest"], [5, "rest"], [4, "rest"], [3, "rest"], [2, "rest"], [1, "bullen"]]);
       await page.evaluate(() => fmBauen());
-      assert((await page.textContent("#fm-frage")).includes("Normale Bullenration heute – Kühe leergefressen?"));
+      assert((await page.textContent("#fm-frage")).includes("gespeichert – Kühe leergefressen?"));
       assert.strictEqual(await page.evaluate(() => document.getElementById("fm-tab").classList.contains("tab-orange")), true, "Reiter nicht eingefärbt");
       await page.click("#fm-frage >> text=Ja, leergefressen");
       assert.strictEqual(await page.locator("#fm-frage").count(), 0);
