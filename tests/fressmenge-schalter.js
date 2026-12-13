@@ -84,7 +84,7 @@ async function main() {
       assert.strictEqual(await A.inputValue("#fm-wetterLat"), "52,6");
       assert.strictEqual(await A.inputValue("#fm-erhaltungNel"), "37,3");
       // Gruppen: alle zu, Antippen öffnet eine (nur eine offen), geänderte Werte werden am Kopf gezählt
-      assert.strictEqual(await A.locator(".fm-erw-kopf").count(), 11);   // + „Richtwerte Ration“ (02.12.), + „Herdenmanager“ (13.12.)
+      assert.strictEqual(await A.locator(".fm-erw-kopf").count(), 10);   // + „Richtwerte Ration“ (02.12.), + „Herdenmanager“ (13.12.), − „MLP-Check“ ohne Milchkontrolle (13.12.)
       assert(!(await A.locator("#fm-restZuschlag").isVisible()));
       await mitte(A, ".fm-erw-kopf >> text=Reste und Mischen"); await A.click(".fm-erw-kopf >> text=Reste und Mischen");
       assert(await A.locator("#fm-restZuschlag").isVisible());

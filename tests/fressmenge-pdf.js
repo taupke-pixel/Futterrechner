@@ -161,6 +161,7 @@ async function main() {
       assert.deepStrictEqual(r.schl, ["Maissilage neu", "Grassilage", "Stroh", "agf", "mlf"]);
       nah(r.mais.ts, 35, 1e-9, "TS Mais"); nah(r.mais.nel, 70 / 30, 1e-9, "NEL je kg"); assert.strictEqual(r.mais.preis, 45);
       nah(r.agf.preis, 371.5, 0, "Preis AGF"); nah(r.mlf.ts, 90, 1e-9, "TS MLF");
+      await page.evaluate(() => { fmZu.futtermittel = false; fmBauen(); });   // seit 13.12. zugeklappt, sobald Futter da ist
       const t = await page.locator("#fm-rationen .fm-futtermittel").innerText();
       assert(t.includes("Maissilage neu\t45,00\t35,0") && t.includes("Stroh\t36,00\t80,0 ≈"), t);
     });

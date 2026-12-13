@@ -83,7 +83,7 @@ async function main() {
       await fertig(A.page);
       await warteBis(B.page, () => !!(fmCfg.tagesZuschlag && fmCfg.tagesZuschlag.karten.kuehe) && data.kuehe.items[0].kg === 22);
       const b = await B.page.evaluate(() => { buildCalc(); const e = document.querySelector("#calc .fm-wetter-vorschlag"); return { text: e ? e.textContent : "", faktor: !!fmRegenFaktoren("kuehe") }; });
-      assert(/übernommen.*rückgängig/.test(b.text), "Kasten auf B fehlt: " + b.text);
+      assert(/Regen-Anpassung heute.*rückgängig/.test(b.text), "Kasten auf B fehlt: " + b.text);
       assert(b.faktor, "B kennt den Regen-Zuschlag nicht (Spalte „Summe“/Waage)");
     });
 

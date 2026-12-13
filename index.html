@@ -7017,8 +7017,8 @@ function fmAuswertungHtml(){
   ${fmOhneWerteHtml()}
   ${fmWechselHtml()}
   ${fmKorrekturZeilen()}
-  ${fmOhneHtml()}
   ${zeilen}
+  ${fmOhneHtml()}
   ${offen && fmEinrichtungZu ? `<div class="history-box" style="margin-top:8px;color:#b36b00;font-weight:bold;cursor:pointer" onclick="fmEinrichtungZu=false;fmBauen()">${offen===1?"1 Stall hat":offen+" Ställe haben"} noch keine Mischung ›</div>` : ""}`;
 }
 // Neuer Betrieb (Wunsch Fritz 13.12.: intuitiv): solange etwas fehlt, oben drei Schritte mit ✓ – antippen öffnet die passende Stelle
