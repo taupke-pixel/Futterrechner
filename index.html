@@ -6211,13 +6211,13 @@ function fmIdOk(id){ return typeof id==="string" && /^[\p{L}\p{N}_:. \-]{1,120}$
 function fmAnzahlOk(n){ const v=Number(n); return Number.isFinite(v) && v>=0 && v<1e6 ? v : 0; }
 function fmPlatzName(p){ const s=p && p.stall ? fmPlatz(p.stall) : null; return fmEsc(s ? s.name+" › "+p.name : (p ? p.name : "?")); }
 // Feld „kg am Tag“ je Stall (nur Gruppen ohne Reste, sobald die Menge der Gruppe geschätzt ist): leer = Schätzung der App (grau im Feld)
-function fmStallKgFeld(g, p){
+function fmStallKgFeld(g, p, kurz){
   if(!g || g.art==="rest" || p.entfernt || !fmStall || !fmLern(g)) return "";
   const auto=fmStallKgAuto(g, p), jetzt=fmStallHand(p) ? fmStallKgJetzt(g, p) : null;
   if(auto===null) return "";
   const z=v=>fmZahl(String(Math.round(v*10)/10));
   return `<span class="fm-stall-kg-zeile" style="margin-left:auto;margin-right:8px;white-space:nowrap;font-size:13px;color:#555"><input class="fm-stall-kg" type="text" inputmode="decimal" value="${jetzt!==null ? z(jetzt) : ""}" placeholder="${z(auto)}"
-    title="Menge für diesen Stall von Hand – leer = Schätzung der App" ${fmNurAnsehen() ? "disabled" : ""} onchange="fmStallKgSetzen(${fmJs(g.id)},${fmJs(p.id)},this)" style="width:58px;margin:0;text-align:right${jetzt!==null ? ";font-weight:bold" : ""}"> kg am Tag</span>`;
+    title="Menge für diesen Stall von Hand – leer = Schätzung der App" ${fmNurAnsehen() ? "disabled" : ""} onchange="fmStallKgSetzen(${fmJs(g.id)},${fmJs(p.id)},this)" style="width:58px;margin:0;text-align:right${jetzt!==null ? ";font-weight:bold" : ""}">${kurz ? "" : " kg am Tag"}</span>`;
 }
 function fmGruppenHtml(){
   const kopplung = fmCfg.tierzahlHM===false ? "" : `
@@ -6233,57 +6233,89 @@ function fmGruppenHtml(){
       fmCfg.kopplung ? "" : "Noch nicht verbunden."}</div>
   </div>`;
   const ohneHM = !fmStall ? `<div style="color:#666;font-size:13px;margin-top:6px">Ohne Herdenmanager zählt die Tierzahl aus dem Rechner.</div>` : "";
-  const frei=fmFreiePlaetze();
-  const gruppen=ALLE_KATEGORIEN.filter(kategorieAn).map(karte=>{
+  // Übersicht als Tabelle (Wunsch Fritz 13.12.): je Stall bzw. Bucht eine Zeile mit Tieren, kg am Tag und Mischung zum Auswählen,
+  // darunter je Mischung Rest-Zuschlag und „auswerten“. Gespeichert wird wie bisher (g.staelle, fmCfg.nichtFuettern).
+  // Wie bisher auch im Spiegel der Testversion änderbar (die alten Auswahlfelder waren nie gesperrt) – nur „kg am Tag“ ist dort gesperrt
+  const nf=fmCfg.nichtFuettern||[], aus="";
+  const karten=ALLE_KATEGORIEN.filter(kategorieAn);
+  const wahl=(p, wert, teilbar)=>`<select class="fm-zuordnung" data-platz="${fmEsc(p.id)}"${aus} onchange="fmZuordnen(${fmJs(p.id)},this.value)" style="max-width:150px;font-size:14px${wert===""?";border:2px solid #d97a00":""}">
+      <option value=""${wert===""?" selected":""}>– wählen –</option>
+      ${karten.map(k=>`<option value="k:${k}"${wert==="k:"+k?" selected":""}>${fmEsc(String(globalCfg[k+"Name"]||k).trim())}</option>`).join("")}
+      ${teilbar ? `<option value="teilen"${wert==="teilen"?" selected":""}>je Bucht einzeln</option>` : ""}
+      <option value="nf"${wert==="nf"?" selected":""}>nicht füttern</option></select>`;
+  const wertVon=p=>{ const g=fmGruppeVon(p.id); return g ? "k:"+g.karte : nf.includes(p.id) ? "nf" : ""; };
+  const kgFeld=p=>{ const g=fmGruppeVon(p.id); return g ? fmStallKgFeld(g, p, true) : ""; };
+  const zeile=(p, wert, einzug, teilbar, zusatz)=>`<tr class="fm-zeile" data-platz="${fmEsc(p.id)}" style="border-bottom:1px solid #eee${wert===""?";color:#b36b00;font-weight:bold":""}">
+      <td style="padding:6px 4px 6px ${einzug?18:4}px">${einzug ? fmEsc(p.name) : fmPlatzName(p)}${zusatz||""}</td><td style="text-align:right">${p.anzahl||0}</td>
+      <td style="text-align:right">${kgFeld(p)}</td><td style="text-align:right;padding-left:6px">${wahl(p, wert, teilbar)}</td></tr>`;
+  const rang=w=>w==="" ? -1 : w==="nf" ? 99 : karten.indexOf(w.slice(2));
+  const bloecke=fmPlaetze().filter(p=>p.typ==="stall" && !fmIstIglu(p) && p.id!=="ohne").map(s=>{
+    const buchten=fmPlaetze().filter(b=>b.stall===s.id && !fmIstIglu(b)).sort((a,b)=>String(a.name).localeCompare(String(b.name),"de"));
+    const w=wertVon(s);
+    const geteilt = w==="" && buchten.length>0 && (fmAufteilen.has(s.id) || buchten.some(b=>fmGruppeVon(b.id) || nf.includes(b.id)));
+    if(!geteilt){
+      if(w==="" && !(s.anzahl>0)) return null;   // leerer Stall ohne Mischung braucht nichts
+      return { rang:rang(w), name:s.name, html:zeile(s, w, false, buchten.length>0) };
+    }
+    const sichtbar=buchten.filter(b=>wertVon(b)!=="" || b.anzahl>0);
+    const offen=fmOffeneTiere(s), ohneBucht=Math.max(0, (s.anzahl||0)-buchten.reduce((x,b)=>x+(b.anzahl||0),0));
+    const zusatz = offen>0 && ohneBucht>0 ? ` <span style="font-weight:normal;color:#b36b00;font-size:13px">(${ohneBucht} ohne Bucht)</span>` : "";
+    const r=sichtbar.map(b=>rang(wertVon(b)));
+    return { rang:Math.min(...(r.length ? r : [98]), offen>0 ? -1 : 98), name:s.name,
+      html:zeile(s, "teilen", false, true, zusatz).replace(";color:#b36b00;font-weight:bold","")+sichtbar.map(b=>zeile(b, wertVon(b), true, false)).join("") };
+  }).filter(Boolean).sort((a,b)=>a.rang-b.rang || String(a.name).localeCompare(String(b.name),"de"));
+  // Im Herdenmanager gelöschte Ställe, die noch einer Mischung gehören: zum Entfernen
+  const geloescht=fmGruppen().flatMap(g=>(g.staelle||[]).map(fmPlatz).filter(p=>p && p.entfernt).map(p=>`<tr class="fm-zeile fm-geloescht" data-platz="${fmEsc(p.id)}" style="border-bottom:1px solid #eee;color:#999">
+      <td style="padding:6px 4px">${fmPlatzName(p)}</td><td colspan="2" style="text-align:right;font-size:13px">im Herdenmanager gelöscht</td>
+      <td style="text-align:right"><button${aus} onclick="fmStallWeg(${fmJs(g.id)},${fmJs(p.id)})" title="entfernen" style="border:none;background:#f3c6c6;border-radius:6px;padding:2px 10px">✕</button></td></tr>`)).join("");
+  const offenZahl=fmOffenePlaetze().length;
+  const iglus=fmPlatz("iglus");
+  const tabelle = !fmStall ? "" : `
+  <div class="history-box" id="fm-staelle" style="margin-top:8px">
+    <h3 style="margin-top:0">Ställe</h3>
+    <table style="width:100%;border-collapse:collapse;font-size:15px">
+      <tr style="color:#666;font-size:13px"><th style="text-align:left">Stall</th><th style="text-align:right">Tiere</th><th style="text-align:right">kg am Tag</th><th style="text-align:right">Mischung</th></tr>
+      ${geloescht}${bloecke.map(b=>b.html).join("")}</table>
+    ${iglus && !iglus.entfernt ? `<div style="padding:6px 0 0;color:#666">Iglus · ${fmTiere(iglus.anzahl||0)} – eigene Mischung von Hand</div>` : ""}
+    <div id="fm-nicht-zugeordnet" style="font-size:13px;margin-top:6px;${offenZahl?"color:#b36b00;font-weight:bold":"color:#666"}">${offenZahl ? (offenZahl===1?"1 Stall hat":offenZahl+" Ställe haben")+" noch keine Mischung" : "✓ Alle Tiere sind zugeordnet."}</div>
+  </div>`;
+  const mischungen=karten.map(karte=>{
     const g=fmGruppen().find(x=>x.karte===karte);
     const plaetze=g ? (g.staelle||[]).map(fmPlatz).filter(Boolean) : [];
     const summe=plaetze.reduce((s,p)=>s+(p.entfernt?0:(p.anzahl||0)),0);
-    const zu = fmZu["k:"+karte]!==false;
-    const kurz = plaetze.length ? plaetze.map(p=>fmPlatzName(p)).join(", ")+" · "+fmTiere(summe) : "kein Stall";
-    return `
-    <div class="history-box fm-gruppe${zu?" fm-gruppe-zu":""}" data-karte="${karte}" data-gruppe="${g?fmEsc(g.id):""}" style="margin-top:8px;padding-top:10px;padding-bottom:10px">
-      <div class="fm-gruppe-kopf" onclick="fmZuUmschalten('k:${karte}')" style="cursor:pointer;display:flex;justify-content:space-between;gap:8px">
-        <span><b>${fmEsc(globalCfg[karte+"Name"])}</b> <span style="color:${plaetze.length?"#333":"#999"}">· ${kurz}</span></span><span>${zu?"▶":"▼"}</span></div>
-      ${zu ? "" : `<div style="margin-top:6px">
-        ${plaetze.map(p=>`
-        <div class="fm-stall" style="display:flex;justify-content:space-between;align-items:center;padding:4px 0;border-bottom:1px solid #eee">
-          <span>${fmPlatzName(p)} · ${p.entfernt ? "im Herdenmanager gelöscht" : fmTiere(p.anzahl||0)}</span>
-          ${fmStallKgFeld(g, p)}
-          <button onclick="fmStallWeg(${fmJs(g.id)},${fmJs(p.id)})" title="entfernen" style="border:none;background:#f3c6c6;border-radius:6px;padding:2px 10px">✕</button>
-        </div>`).join("")}
-        ${frei.length ? `<select class="fm-dazu" onchange="fmStallZuMischung(${fmJs(karte)},this)" style="margin-top:8px;max-width:100%">
-          <option value="">+ Stall hinzufügen …</option>
-          ${frei.map(p=>`<option value="${fmEsc(p.id)}">${fmPlatzName(p)} (${fmTiere(p.anzahl||0)})</option>`).join("")}
-        </select>` : ""}
-        ${g && plaetze.length && fmArtAuto(karte)==="rest" ? `<div class="fm-zuschlag-zeile" style="margin-top:6px">Rest-Zuschlag beim Mischen <input class="fm-zuschlag" type="text" inputmode="decimal" value="${fmZahl(fmZuschlag(g))}" style="width:60px" onchange="fmZuschlagFeld(${fmJs(g.id)},this)"> %</div>` : ""}
-        ${g && plaetze.length ? `<label class="fm-auswerten" style="display:block;margin-top:6px"><input type="checkbox" ${g.auswerten===false?"":"checked"} onchange="fmGruppeAendern(${fmJs(g.id)},'auswerten',this.checked)"> auswerten</label>` : ""}
-        <div style="font-size:12px;color:#666;margin-top:4px">${fmArtAuto(karte)==="rest" ? "mit Restauswertung (Reste stehen in der Restmischung)" : "ohne Reste – ausgewertet über Uhrzeit und Menge"}</div>
-      </div>`}
+    return `<div class="fm-gruppe" data-karte="${karte}" data-gruppe="${g?fmEsc(g.id):""}" style="display:flex;justify-content:space-between;align-items:center;padding:6px 0;border-bottom:1px solid #eee;flex-wrap:wrap;gap:4px">
+      <span><b>${fmEsc(String(globalCfg[karte+"Name"]||karte).trim())}</b> <span style="color:${plaetze.length?"#333":"#999"}">· ${plaetze.length ? fmTiere(summe) : "kein Stall"}</span></span>
+      <span style="font-size:14px">${g && plaetze.length && fmArtAuto(karte)==="rest" ? `<span class="fm-zuschlag-zeile">Rest-Zuschlag <input class="fm-zuschlag" type="text" inputmode="decimal" value="${fmZahl(fmZuschlag(g))}" style="width:44px;text-align:right"${aus} onchange="fmZuschlagFeld(${fmJs(g.id)},this)"> %</span> · ` : ""}${g && plaetze.length ? `<label class="fm-auswerten"><input type="checkbox" ${g.auswerten===false?"":"checked"}${aus} onchange="fmGruppeAendern(${fmJs(g.id)},'auswerten',this.checked)"> auswerten</label>` : ""}</span>
     </div>`;
   }).join("");
-  // Nicht zugeordnet: ganze Ställe (mit ihren Buchten) und Iglus
-  const nf=fmCfg.nichtFuettern||[];
-  // Nur Ställe mit Tieren ohne Mischung (Wunsch Fritz 13.12.): alle Tiere über Buchten zugeordnet oder leer → nicht mehr aufführen;
-  // „nicht füttern“ angehakt bleibt stehen, damit man den Haken wieder wegnehmen kann
-  const staelle=fmPlaetze().filter(p=>p.typ==="stall" && !fmIstIglu(p) && p.id!=="ohne" && !fmGruppeVon(p.id) && (nf.includes(p.id) || fmOffeneTiere(p)>0)).sort((a,b)=>String(a.name).localeCompare(String(b.name),"de"));
-  const zeile=(p,einzug)=>`
-    <div class="fm-frei" data-platz="${fmEsc(p.id)}" style="display:flex;justify-content:space-between;align-items:center;padding:4px 0 4px ${einzug?18:0}px;border-bottom:1px solid #eee${!fmVersorgt(p)?";color:#b36b00;font-weight:bold":""}">
-      <span>${fmEsc(p.name)} · ${fmTiere(p.anzahl||0)}${!einzug && fmOffeneTiere(p)<(p.anzahl||0) ? ` <span style="font-weight:normal;color:#666;font-size:13px">(${fmOffeneTiere(p) ? "davon "+fmOffeneTiere(p)+" noch offen" : "alle in Buchten zugeordnet"})</span>` : ""}</span>
-      <label style="font-size:13px;font-weight:normal;color:#333"><input type="checkbox" ${nf.includes(p.id)?"checked":""} onchange="fmNichtFuettern(${fmJs(p.id)},this.checked)"> nicht füttern</label>
-    </div>`;
-  const iglus=fmPlatz("iglus");
-  const offen=staelle.map(s=>zeile(s,false)+fmPlaetze().filter(b=>b.stall===s.id && !fmGruppeVon(b.id) && !nf.includes(s.id) && ((b.anzahl||0)>0 || nf.includes(b.id))).sort((a,b)=>String(a.name).localeCompare(String(b.name),"de")).map(b=>zeile(b,true)).join("")).join("");
   return kopplung + `
   <h3 style="margin:16px 0 0">Futtergruppen</h3>
-  <div style="font-size:13px;color:#666">Welche Ställe bekommen welche Mischung?</div>
   ${ohneHM}
-  ${gruppen}
-  ${fmStall ? `
-  <div class="history-box" id="fm-nicht-zugeordnet" style="margin-top:10px">
-    <h3 style="margin-top:0">Nicht zugeordnet</h3>
-    ${offen || `<div style="color:#666;font-size:13px">Alle Ställe sind zugeordnet.</div>`}
-    ${iglus && !iglus.entfernt ? `<div style="padding:6px 0;color:#666">Iglus · ${fmTiere(iglus.anzahl||0)} – eigene Mischung von Hand</div>` : ""}
-  </div>` : ""}`;
+  ${tabelle}
+  <div class="history-box" id="fm-mischungen" style="margin-top:8px">
+    <h3 style="margin-top:0">Mischungen</h3>
+    ${mischungen}
+  </div>`;
+}
+// Mischung eines Stalls/einer Bucht aus der Tabelle setzen: "" = keine, "k:karte", "nf" = nicht füttern, "teilen" = je Bucht einzeln.
+// Nutzt dieselben Daten wie bisher (fmStallDazu/fmStallWeg/fmNichtFuettern).
+var fmAufteilen=new Set();
+function fmZuordnen(id, wert){
+  const p=fmPlatz(id); if(!p) return;
+  const vorher=fmGruppeVon(id), neu = wert.indexOf("k:")===0 ? wert.slice(2) : null;
+  if(vorher && neu===vorher.karte) return;
+  if(vorher){ vorher.staelle=(vorher.staelle||[]).filter(s=>s!==id); if(fmCfg.stallHand) delete fmCfg.stallHand[id]; }
+  fmCfg.nichtFuettern=(fmCfg.nichtFuettern||[]).filter(x=>x!==id);
+  if(wert==="teilen") fmAufteilen.add(id); else fmAufteilen.delete(id);
+  if(wert==="nf") fmCfg.nichtFuettern.push(id);
+  if(neu){
+    const g=fmGruppeZuKarte(neu);
+    // ganzer Stall ersetzt seine einzeln zugeordneten Buchten
+    fmGruppen().forEach(x=>{ x.staelle=(x.staelle||[]).filter(s=>{ const q=fmPlatz(s); return !(q && q.stall===id); }); });
+    fmCfg.nichtFuettern=fmCfg.nichtFuettern.filter(x=>{ const q=fmPlatz(x); return !(q && q.stall===id); });
+    g.staelle=[...(g.staelle||[]), id];
+  }
+  fmSpeichern();
 }
 
 // --- Tageswerte, Wetter, Reste-Auswertung (Paket Punkte 11, 12, 13, 16) ---

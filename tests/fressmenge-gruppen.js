@@ -69,9 +69,13 @@ async function main() {
     return page;
   };
   const tab = p => p.evaluate(() => { const t = document.getElementById("fm-tab"); return { sichtbar: t.style.display !== "none", orange: t.classList.contains("tab-orange") }; });
-  const block = (p, k) => p.locator(`.fm-gruppe[data-karte="${k}"]`);
-  const kopf = (p, k) => block(p, k).locator(".fm-gruppe-kopf").innerText();
-  const oeffnen = async (p, k) => { if (await block(p, k).evaluate(e => e.classList.contains("fm-gruppe-zu"))) await block(p, k).locator(".fm-gruppe-kopf").click(); };
+  // Einrichtung als Tabelle (Wunsch Fritz 13.12.): je Stall/Bucht eine Zeile mit Auswahl der Mischung, darunter je Mischung eine Zeile
+  const block = (p, k) => p.locator(`#fm-mischungen .fm-gruppe[data-karte="${k}"]`);
+  const kopf = async (p, k) => (await block(p, k).innerText()).replace(/\s+/g, " ");
+  const waehle = (p, id, wert) => p.locator(`select.fm-zuordnung[data-platz="${id}"]`).selectOption(wert);
+  const zeile = async (p, id) => (await p.locator(`tr.fm-zeile[data-platz="${id}"]`).innerText()).replace(/\s+/g, " ");
+  const da = (p, id) => p.locator(`tr.fm-zeile[data-platz="${id}"]`).count();
+  const wert = (p, id) => p.locator(`select.fm-zuordnung[data-platz="${id}"]`).inputValue();
 
   try {
     await pruefe("Normale App (Schalter AUS): kein Lesen aus dem Herdenmanager, kein Reiter", async () => {
@@ -109,65 +113,92 @@ async function main() {
       assert.strictEqual(await T.evaluate(() => JSON.parse(localStorage.getItem("fressmenge")).kopplung), CODE);
     });
 
-    await pruefe("Nicht zugeordnet: alle Ställe mit Tierzahl, Buchten eingerückt, Iglus extra, gelöschte Ställe fehlen; Reiter orange", async () => {
-      const t = await T.textContent("#fm-nicht-zugeordnet");
-      for (const s of ["Stall 1 · 37 Tiere", "Stall 2 · 47 Tiere", "Strohstall · 7 Tiere", "Diele · 10 Tiere", "Scheune · 16 Tiere", "Links · 9 Tiere", "Rechts · 7 Tiere", "Iglus · 3 Tiere – eigene Mischung von Hand"]) assert(t.includes(s), s + " fehlt: " + t);
-      assert(!t.includes("Alter Stall"));
+    await pruefe("Tabelle Ställe: alle Ställe mit Tierzahl und „– wählen –“, Buchten erst bei „je Bucht einzeln“, Iglus extra, gelöschte Ställe fehlen; Reiter orange", async () => {
+      for (const [id, t] of [["s1", "Stall 1 37"], ["s2", "Stall 2 47"], ["stroh", "Strohstall 7"], ["diele", "Diele 10"], ["scheune", "Scheune 16"]]) {
+        assert((await zeile(T, id)).startsWith(t), id + ": " + await zeile(T, id)); assert.strictEqual(await wert(T, id), "");
+      }
+      assert.strictEqual(await da(T, "b-links"), 0); assert.strictEqual(await da(T, "alt"), 0); assert.strictEqual(await da(T, "iglus"), 0);
+      const opt = await T.locator('select.fm-zuordnung[data-platz="scheune"] option').allTextContents();
+      assert(opt.includes("je Bucht einzeln") && opt.includes("nicht füttern") && opt.includes("Kühe"), opt.join("|"));
+      assert(!(await T.locator('select.fm-zuordnung[data-platz="diele"] option').allTextContents()).includes("je Bucht einzeln"), "Diele hat keine Buchten");
+      const t = await T.textContent("#fm-staelle");
+      assert(t.includes("Iglus · 3 Tiere – eigene Mischung von Hand") && !t.includes("Alter Stall"), t);
+      assert((await T.textContent("#fm-nicht-zugeordnet")).includes("5 Ställe haben noch keine Mischung"));
       assert.strictEqual((await tab(T)).orange, true);
     });
 
     await pruefe("Futtergruppen = je Mischung eine Zeile; Kühe: Stall 1 + Strohstall → 44 Tiere, mit Restauswertung (automatisch)", async () => {
-      await oeffnen(T, "kuehe");
-      await block(T, "kuehe").locator("select.fm-dazu").selectOption("s1");
-      await block(T, "kuehe").locator("select.fm-dazu").selectOption("stroh");
+      await waehle(T, "s1", "k:kuehe");
+      await waehle(T, "stroh", "k:kuehe");
       const t = await kopf(T, "kuehe");
-      assert(t.includes("Kühe") && t.includes("Stall 1, Strohstall · 44 Tiere"), t);
-      assert((await block(T, "kuehe").textContent()).includes("mit Restauswertung"));
+      assert(t.includes("Kühe · 44 Tiere") && t.includes("Rest-Zuschlag"), t);
+      assert.strictEqual(await wert(T, "s1"), "k:kuehe"); assert.strictEqual(await wert(T, "stroh"), "k:kuehe");
       assert.deepStrictEqual(await T.evaluate(() => fmCfg.gruppen.map(g => [g.karte, g.art, g.name])), [["kuehe", "rest", "Kühe"]]);
-      assert(!(await T.textContent("#fm-nicht-zugeordnet")).includes("Stall 1 ·"));
+      assert((await T.textContent("#fm-nicht-zugeordnet")).includes("3 Ställe haben noch keine Mischung"));
       assert.strictEqual(await T.locator("text=+ Neue Futtergruppe").count(), 0, "kein Anlegen von Hand mehr nötig");
     });
 
     await pruefe("Jeder Stall höchstens einmal; ganzer Stall ersetzt seine Buchten; Färsen = ohne Reste (automatisch)", async () => {
-      await oeffnen(T, "faersen");
-      const optionen = await block(T, "faersen").locator("select.fm-dazu option").allTextContents();
-      assert(!optionen.some(o => o.startsWith("Stall 1") || o.startsWith("Strohstall")), optionen.join("|"));
-      await block(T, "faersen").locator("select.fm-dazu").selectOption("b-links");
-      await block(T, "faersen").locator("select.fm-dazu").selectOption("scheune");
+      // Stall umhängen: gehört danach nur noch zur neuen Mischung
+      await waehle(T, "s1", "k:faersen");
+      assert.deepStrictEqual(await T.evaluate(() => fmCfg.gruppen.map(g => [g.karte, g.staelle.join(",")])), [["kuehe", "stroh"], ["faersen", "s1"]]);
+      await waehle(T, "s1", "k:kuehe");
+      // je Bucht einzeln: Buchten erscheinen, eine Bucht zu Färsen
+      await waehle(T, "scheune", "teilen");
+      assert.strictEqual(await da(T, "b-links"), 1); assert.strictEqual(await da(T, "b-rechts"), 1);
+      await waehle(T, "b-links", "k:faersen");
+      assert.deepStrictEqual(await T.evaluate(() => fmCfg.gruppen.find(g => g.karte === "faersen").staelle), ["b-links"]);
+      assert.strictEqual(await wert(T, "scheune"), "teilen");
+      assert((await zeile(T, "b-rechts")).startsWith("Rechts 7"));
+      // ganzer Stall ersetzt seine Buchten
+      await waehle(T, "scheune", "k:faersen");
       assert.deepStrictEqual(await T.evaluate(() => fmCfg.gruppen.find(g => g.karte === "faersen").staelle), ["scheune"]);
+      assert.strictEqual(await da(T, "b-links"), 0);
       assert.strictEqual(await T.evaluate(() => fmCfg.gruppen.find(g => g.karte === "faersen").art), "ohne");
-      assert((await block(T, "faersen").textContent()).includes("ohne Reste"));
-      assert((await kopf(T, "faersen")).includes("Scheune · 16 Tiere"));
+      const f = await kopf(T, "faersen");
+      assert(f.includes("Färsen · 16 Tiere") && !f.includes("Rest-Zuschlag"), f);
     });
 
-    await pruefe("✕ entfernt einen Stall wieder (zurück zu „Nicht zugeordnet“); zuklappen zeigt nur Mischung, Ställe, Tiere", async () => {
-      await block(T, "kuehe").locator(".fm-stall", { hasText: "Strohstall" }).locator("button[title=entfernen]").click();
-      assert((await T.textContent("#fm-nicht-zugeordnet")).includes("Strohstall · 7 Tiere"));
-      assert((await kopf(T, "kuehe")).includes("Stall 1 · 37 Tiere"));
-      await block(T, "kuehe").locator(".fm-gruppe-kopf").click();
-      assert.strictEqual(await block(T, "kuehe").locator("select").count(), 0);
-      const zu = (await block(T, "kuehe").innerText()).replace(/\s+/g, " ");
-      assert(zu.includes("Kühe · Stall 1 · 37 Tiere") && zu.includes("▶"), zu);
+    await pruefe("„– wählen –“ nimmt einen Stall wieder heraus; im Herdenmanager gelöschter Stall steht mit ✕ da", async () => {
+      await waehle(T, "stroh", "");
+      assert.strictEqual(await wert(T, "stroh"), "");
+      assert((await kopf(T, "kuehe")).includes("Kühe · 37 Tiere"));
+      await T.evaluate(() => { fmCfg.gruppen.find(g => g.karte === "kuehe").staelle.push("alt"); fmSpeichern(); });
+      assert((await zeile(T, "alt")).includes("im Herdenmanager gelöscht"));
+      await T.locator('tr.fm-geloescht[data-platz="alt"] button[title=entfernen]').click();
+      assert.strictEqual(await da(T, "alt"), 0);
+      assert.deepStrictEqual(await T.evaluate(() => fmCfg.gruppen.find(g => g.karte === "kuehe").staelle), ["s1"]);
     });
 
     await pruefe("Rest „nicht füttern“ / zugeordnet → Reiter nicht mehr orange", async () => {
-      for (const id of ["s2", "stroh", "diele"]) await T.locator(`.fm-frei[data-platz="${id}"] input`).check();
+      for (const id of ["s2", "stroh", "diele"]) await waehle(T, id, "nf");
+      assert((await T.textContent("#fm-nicht-zugeordnet")).includes("Alle Tiere sind zugeordnet"));
+      assert.deepStrictEqual(await T.evaluate(() => fmCfg.nichtFuettern), ["s2", "stroh", "diele"]);
       // Färsen (ohne Reste) haben ihre Startwert-Frage schon beantwortet – sonst färbt die offene Frage den Reiter
       await T.evaluate(() => { (fmCfg.lern = fmCfg.lern || {})[fmCfg.gruppen.find(g => g.karte === "faersen").id] = { faktor: 2.5, seit: fmIso(new Date()) }; fmSpeichern(); });
       assert.strictEqual((await tab(T)).orange, false, await T.textContent("#fm-nicht-zugeordnet"));
     });
 
     await pruefe("Neuer Stall im Herdenmanager → erscheint unter „Nicht zugeordnet“, Reiter wieder orange; Kuh umgestallt → Summe ändert sich", async () => {
-      hm.daten = stallzahlen(e => { e.neu = platz("neu", "Neuer Stall", "stall", 4); e.s1.anzahl = 38; e.s1.gruppen[0].anzahl = 36; });
+      // dazu: neue Bucht in der (ganz zugeordneten) Scheune → gehört automatisch mit dazu, keine eigene Zeile
+      hm.daten = stallzahlen(e => { e.neu = platz("neu", "Neuer Stall", "stall", 4); e.s1.anzahl = 38; e.s1.gruppen[0].anzahl = 36;
+        e["b-neu"] = platz("b-neu", "Neu", "bucht", 2, "scheune"); e.scheune.anzahl = 18; });
       await T.evaluate(() => fmStallzahlenHolen(true));
-      await T.waitForFunction(() => document.getElementById("fm-nicht-zugeordnet").textContent.includes("Neuer Stall"));
+      await T.waitForFunction(() => document.querySelector('tr.fm-zeile[data-platz="neu"]'));
+      assert((await zeile(T, "neu")).startsWith("Neuer Stall 4")); assert.strictEqual(await wert(T, "neu"), "");
+      assert((await T.textContent("#fm-nicht-zugeordnet")).includes("1 Stall hat noch keine Mischung"));
+      assert.strictEqual(await da(T, "b-neu"), 0);
+      assert((await kopf(T, "faersen")).includes("Färsen · 18 Tiere"));
       assert.strictEqual((await tab(T)).orange, true);
-      assert((await kopf(T, "kuehe")).includes("Stall 1 · 38 Tiere"));
+      assert((await kopf(T, "kuehe")).includes("Kühe · 38 Tiere"));
+      // neuen Stall zuordnen → Reiter wieder ruhig
+      await waehle(T, "neu", "nf");
+      assert.strictEqual((await tab(T)).orange, false);
+      await waehle(T, "neu", "");
     });
 
     await pruefe("Rechner: Tierzahl aus dem Herdenmanager (+ Rest-Zuschlag), grüne Abladen-Zeilen; antippen → Reihenfolge ändern", async () => {
-      await oeffnen(T, "kuehe");
-      await block(T, "kuehe").locator("select.fm-dazu").selectOption("s2");
+      await waehle(T, "s2", "k:kuehe");
       await T.evaluate(() => { data.kuehe.anz = 80; fmGruppeFuerKarte("kuehe").hmBasis = 80; data.kuehe.items.forEach((it, i) => it.kg = i === 0 ? 40 : 0); data.kuehe.collapsed = false; showTab("calc"); buildCalc(); });
       const karte = T.locator("#calc .category", { has: T.locator(".cat-header.cat-kuehe") });
       const zeile = await karte.locator(".fm-hm-zeile").textContent();
@@ -215,7 +246,7 @@ async function main() {
       await T.reload(); await zugang.warteAufApp(T, "emulator", true);
       await T.click("#fm-tab");
       await T.evaluate(() => { if (fmEinrichtungZu) { fmEinrichtungZu = false; fmBauen(); } });   // Design Fritz 29.11.: Einrichtung startet eingeklappt
-      await T.waitForFunction(() => document.querySelector('.fm-gruppe[data-karte="kuehe"]'));
+      await T.waitForFunction(() => document.querySelector('#fm-mischungen .fm-gruppe[data-karte="kuehe"]'));
       assert((await kopf(T, "kuehe")).includes("85 Tiere"));
     });
 
@@ -234,7 +265,7 @@ async function main() {
       assert(!roh.includes("BETRIEB123") && !roh.includes("Strohstall"));
     });
 
-    await pruefe("Fall Fritz 18.11.: Scheune Kälber (Links 0, Rechts 7 → Restmischung) und leerer Stall Kälber sind nicht mehr „offen“ und stehen nicht mehr unter „Nicht zugeordnet“ (Wunsch Fritz 13.12.)", async () => {
+    await pruefe("Fall Fritz 18.11.: Scheune Kälber (Links 0, Rechts 7 → Restmischung) und leerer Stall Kälber sind nicht mehr „offen“ und stehen nicht in der Tabelle; aufgeteilter Stall zeigt Tiere ohne Bucht (Wunsch Fritz 13.12.)", async () => {
       const r = await T.evaluate(() => {
         fmCfg.an = true;
         fmStall.eintraege.sk = { id: "sk", name: "Scheune kälber", typ: "stall", stall: null, anzahl: 7, gruppen: [] };
@@ -247,16 +278,17 @@ async function main() {
         g.staelle = [...(g.staelle || []), "sk:r", "vs:a"];
         fmEinrichtungZu = false; showTab("fressmenge"); fmBauen();
         const offen = fmOffenePlaetze().map(p => p.id);
-        const da = id => !!document.querySelector('.fm-frei[data-platz="' + id + '"]');
-        const txt = id => document.querySelector('.fm-frei[data-platz="' + id + '"]').textContent.replace(/s+/g, " ");
+        const da = id => !!document.querySelector('tr.fm-zeile[data-platz="' + id + '"]');
+        const txt = id => document.querySelector('tr.fm-zeile[data-platz="' + id + '"]').textContent.replace(/\s+/g, " ");
         // „nicht füttern“ angehakt bleibt stehen (Haken wieder wegnehmen)
         fmCfg.nichtFuettern = ["kl"]; fmBauen(); const klNf = da("kl"); fmCfg.nichtFuettern = []; fmBauen();
-        return { offen, sk: da("sk"), skl: da("sk:l"), kl: da("kl"), vs: txt("vs"), klNf };
+        const w = id => document.querySelector('select.fm-zuordnung[data-platz="' + id + '"]').value;
+        return { offen, sk: w("sk"), skr: da("sk:r") && w("sk:r"), skl: da("sk:l"), kl: da("kl"), vs: txt("vs"), klNf };
       });
       assert(!r.offen.includes("sk") && !r.offen.includes("kl"), JSON.stringify(r.offen));
       assert(r.offen.includes("vs"), "Stall mit 2 Tieren außerhalb der Bucht bleibt offen");
-      assert.strictEqual(r.sk, false, "Scheune kälber (alle in Buchten) steht noch da"); assert.strictEqual(r.skl, false); assert.strictEqual(r.kl, false, "leerer Stall steht noch da");
-      assert(r.vs.includes("(davon 2 noch offen)"), r.vs);
+      assert.strictEqual(r.sk, "teilen"); assert(String(r.skr).startsWith("k:"), "Bucht Rechts mit Mischung"); assert.strictEqual(r.skl, false, "leere Bucht ohne Mischung steht da"); assert.strictEqual(r.kl, false, "leerer Stall steht noch da");
+      assert(r.vs.includes("(2 ohne Bucht)"), r.vs);
       assert.strictEqual(r.klNf, true, "„nicht füttern“ angehakt muss stehen bleiben");
     });
 

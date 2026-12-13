@@ -149,13 +149,12 @@ async function main() {
       assert.strictEqual(await page.getAttribute("#fm-milchpreis", "enterkeyhint"), "done");
     });
 
-    await pruefe("Zuklappen: Futtermittel und einzelne Futtergruppe (nur Name + Tierzahl)", async () => {
-      await page.evaluate(() => { fmZu = { "k:faersen": false }; fmZuUmschalten("futtermittel"); fmZuUmschalten("k:faersen"); });
-      const r = await page.evaluate(() => ({ kopf: document.querySelector(".fm-futtermittel-kopf").textContent.trim(), zu: document.querySelector('.fm-gruppe[data-karte="faersen"]').textContent.replace(/\s+/g, " ").trim(), select: document.querySelectorAll('.fm-gruppe[data-karte="faersen"] select').length }));
+    await pruefe("Zuklappen: Futtermittel; Mischungen-Zeile zeigt Name + Tierzahl (Tabelle seit 13.12.)", async () => {
+      await page.evaluate(() => { fmZu = {}; fmZuUmschalten("futtermittel"); });
+      const r = await page.evaluate(() => ({ kopf: document.querySelector(".fm-futtermittel-kopf").textContent.trim(), zeile: document.querySelector('#fm-mischungen .fm-gruppe[data-karte="faersen"]').textContent.replace(/\s+/g, " ").trim() }));
       assert(r.kopf.startsWith("▶"), r.kopf);
-      assert(r.zu.includes("Färsen · Diele · 10 Tiere") && r.zu.includes("▶"), r.zu); assert.strictEqual(r.select, 0);
-      await page.evaluate(() => { fmZuUmschalten("futtermittel"); fmZuUmschalten("k:faersen"); });
-      assert.strictEqual(await page.evaluate(() => document.querySelectorAll('.fm-gruppe[data-karte="faersen"] .fm-stall').length) > 0, true);
+      assert(r.zeile.includes("Färsen · 10 Tiere"), r.zeile);
+      await page.evaluate(() => { fmZuUmschalten("futtermittel"); });
     });
 
     await pruefe("Rechner › Restmischung kompakt: „Rest Stall 1“ + Feld je Zeile, Waage-Feld bleibt, Eingaben wirken wie vorher", async () => {

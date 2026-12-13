@@ -166,15 +166,15 @@ async function main() {
 
     const F = 3.2 * 223 / 254;
     const einrichtung = () => A.evaluate(() => { showTab("fressmenge"); fmEinrichtungZu = false; fmZu["k:restbullen"] = false; fmZu["k:kuehe"] = false; fmBauen(); });
-    const feld = id => A.locator(`#fressmenge .fm-gruppe[data-karte="restbullen"] .fm-stall`, { hasText: id }).locator(".fm-stall-kg");
+    const feld = id => A.locator(`#fm-staelle tr.fm-zeile`, { hasText: id }).locator(".fm-stall-kg");
 
     await pruefe("Einrichtung: je Stall der Gruppe ohne Reste ein Feld „kg am Tag“ (leer, grau die Schätzung der App); Kuhgruppe ohne Feld", async () => {
       await einrichtung();
       assert.strictEqual(await feld("Scheune").inputValue(), ""); assert.strictEqual(await feld("Schweinestall").inputValue(), "");
       assert.strictEqual(await feld("Scheune").getAttribute("placeholder"), String(Math.round(143 * F * 10) / 10).replace(".", ","));
       assert.strictEqual(await feld("Schweinestall").getAttribute("placeholder"), String(Math.round(111 * F * 10) / 10).replace(".", ","));
-      assert.strictEqual(await A.locator('#fressmenge .fm-gruppe[data-karte="kuehe"] .fm-stall-kg').count(), 0);
-      assert((await A.locator('#fressmenge .fm-gruppe[data-karte="restbullen"]').innerText()).includes("kg am Tag"));
+      assert.strictEqual(await A.evaluate(() => [...document.querySelectorAll("#fm-staelle tr.fm-zeile")].filter(z => { const w = z.querySelector("select.fm-zuordnung"); return w && w.value === "k:kuehe"; }).reduce((n, z) => n + z.querySelectorAll(".fm-stall-kg").length, 0)), 0, "Kuhställe ohne Feld");
+      assert((await A.locator('#fm-staelle').innerText()).includes("kg am Tag"));
     });
 
     await pruefe("200 kg für den Schweinestall: genau 200 kg, Scheune behält ihre Schätzung, Gruppensumme = Scheune + 200; gespeichert und im Abgleich", async () => {
@@ -216,7 +216,7 @@ async function main() {
 
     await pruefe("Spiegel / „Tablet ansehen“: Feld gesperrt, Eingabe ändert nichts", async () => {
       const r = await A.evaluate(() => { const alt = window.fmNurAnsehen; window.fmNurAnsehen = () => true;
-        try { fmBauen(); const f = document.querySelector('#fressmenge .fm-gruppe[data-karte="restbullen"] .fm-stall-kg'); const vor = JSON.stringify(fmCfg.stallHand);
+        try { fmBauen(); const f = document.querySelector('#fm-staelle .fm-stall-kg'); const vor = JSON.stringify(fmCfg.stallHand);
           fmStallKgSetzen("gb", "schwein", { value: "50" }); return { aus: f.disabled, gleich: JSON.stringify(fmCfg.stallHand) === vor }; }
         finally { window.fmNurAnsehen = alt; fmBauen(); } });
       assert.deepStrictEqual(r, { aus: true, gleich: true });
