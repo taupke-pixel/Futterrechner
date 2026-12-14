@@ -36,6 +36,18 @@ async function main() {
       assert.deepStrictEqual(r, { z: true, da: false });
       assert.match(await aktiv(), /'history'/);
     });
+    await pruefe("Taschenrechner-Fenster offen (ANSICHT 14.12.) → Zurück schließt erst nur das Fenster, Reiter bleibt", async () => {
+      const r = await page.evaluate(() => { tsFensterAuf(); const vorher = tsFensterOffen(); const z = zurueckTaste();
+        return { vorher, z, offen: tsFensterOffen(), sichtbar: getComputedStyle(document.getElementById("ts-fenster")).display !== "none" }; });
+      assert.deepStrictEqual(r, { vorher: true, z: true, offen: false, sichtbar: false });
+      assert.match(await aktiv(), /'history'/);
+      // Unterfenster über dem offenen Taschenrechner → zuerst das Unterfenster, dann der Taschenrechner
+      const r2 = await page.evaluate(() => { tsFensterAuf(); const d = document.createElement("div"); d.id = "fm-hand"; document.body.appendChild(d);
+        const z1 = zurueckTaste(), nachEins = { hand: !!document.getElementById("fm-hand"), ts: tsFensterOffen() }; const z2 = zurueckTaste();
+        return { z1, nachEins, z2, ts: tsFensterOffen() }; });
+      assert.deepStrictEqual(r2, { z1: true, nachEins: { hand: false, ts: true }, z2: true, ts: false });
+      assert.match(await aktiv(), /'history'/);
+    });
     await pruefe("Anderer Reiter → Zurück springt zum Rechner (oben)", async () => {
       assert.strictEqual(await page.evaluate(() => zurueckTaste()), true);
       assert.match(await aktiv(), /'calc'/);

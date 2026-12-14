@@ -50,6 +50,15 @@ if (istTestversion) {
   });
 }
 </script>
+<script>
+// ANSICHT (Wunsch Fritz 14.12.2026, nur Aussehen, nur dieses Gerät): große Schrift / dunkle Ansicht schon jetzt anwenden,
+// damit beim Laden nichts hell aufblitzt. Schalter und alles Weitere im Abschnitt „ANSICHT“ unten.
+(function(){ try{
+  var h=document.documentElement;
+  if(localStorage.getItem("ansichtGross")==="1") h.classList.add("gross");
+  if(localStorage.getItem("ansichtDunkel")==="1") h.classList.add("dunkel");
+}catch(e){} })();
+</script>
 
 <!-- 🔥 HIER die Scripts -->
 <script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-app.js"></script>
@@ -421,6 +430,215 @@ input[type=checkbox]:disabled{opacity:.45}
 #betrieb.einst-betrieb{padding-top:0!important}
 #betrieb.einst-betrieb>hr:first-child{display:none}
 </style>
+<style>
+/* ===== ANSICHT (Schrift/Dunkel/Taschenrechner-Knopf) – Wunsch Fritz 14.12.2026, nur Aussehen und Bedienung =====
+   Klassen am <html>: „gross“ (große Schrift + große Abladen-Zeilen), „dunkel“ (dunkle Ansicht), „ts-offen“ (Taschenrechner-Fenster).
+   Zustand nur auf diesem Gerät (localStorage „ansichtGross“/„ansichtDunkel“), gesetzt im <head> und im Abschnitt ANSICHT. */
+
+/* --- Kopfzeile: zwei runde Knöpfe vor dem Speicherstatus --- */
+#ansicht-knoepfe{display:flex;gap:6px;margin-left:auto;flex:0 0 auto}
+.ansicht-knopf{-webkit-appearance:none;appearance:none;box-sizing:border-box;width:36px;height:36px;min-width:36px;border-radius:50%;padding:0;margin:0;
+  border:1px solid rgba(255,255,255,.35);background:rgba(255,255,255,.10);color:#fff;font:bold 15px/1 Arial,sans-serif;cursor:pointer;
+  display:inline-flex;align-items:center;justify-content:center;-webkit-tap-highlight-color:transparent}
+.ansicht-knopf.an{background:#fff;color:#2f3b45;border-color:#fff;box-shadow:0 0 0 2px rgba(255,255,255,.35)}
+#knopf-dunkel{font-size:17px}
+@media (max-width:360px){ header{gap:6px!important;padding-left:10px!important;padding-right:10px!important;font-size:16px!important} #ansicht-knoepfe{gap:5px} }
+
+/* --- Schalter in Einstellungen › Sonstiges (eigener Bereich unter „Fressmengen-Auswertung“) --- */
+#ansicht-einst{padding-top:0!important;padding-bottom:0!important}
+#module.einst-aussen #module-box{margin-bottom:10px!important}
+#ansicht-box{margin-bottom:14px}
+.ansicht-schalter{display:flex;align-items:center;gap:4px;padding:6px 0;cursor:pointer}
+.ansicht-schalter+.ansicht-schalter{border-top:1px solid #e3e8ee;margin-top:4px;padding-top:10px}
+.ansicht-schalter b{display:block}
+.ansicht-schalter small{display:block;font-size:12.5px;color:#6b7781;margin-top:2px}
+
+/* --- Taschenrechner: runder Knopf unten rechts, Fenster von unten (Reiter bleibt im Seitenaufbau, nur ausgeblendet) --- */
+.tabs .tab[onclick*="'calc2'"]{display:none!important}
+#ts-knopf{position:fixed;right:14px;bottom:calc(var(--leiste-hoehe) + 14px + env(safe-area-inset-bottom,0px));z-index:41;
+  width:58px;height:58px;border-radius:50%;border:none;padding:0;margin:0;background:var(--app-akzent);color:#fff;
+  display:flex;align-items:center;justify-content:center;font-size:28px;line-height:1;cursor:pointer;
+  box-shadow:0 4px 14px rgba(0,0,0,.35);-webkit-tap-highlight-color:transparent}
+#ts-knopf:active{filter:brightness(.9)}
+html.app-rand #ts-knopf{bottom:calc(var(--leiste-hoehe) + 14px + var(--rand-unten))}
+/* nicht über Tastatur, offenem Fenster, Fragefenster oder Unterfenstern */
+html.tastatur-offen #ts-knopf,html.ts-offen #ts-knopf,
+body:has(#fressmenge:not(.hidden) #fm-frage) #ts-knopf,body:has(#fm-hand,#fm-anders,#fm-import) #ts-knopf{display:none}
+/* unten Platz lassen, damit der Knopf nichts verdeckt (z. B. Spalte „Zeit“ ganz unten) */
+html:not(.tastatur-offen) body{padding-bottom:calc(var(--leiste-hoehe) + 84px + env(safe-area-inset-bottom,0px))}
+html.app-rand:not(.tastatur-offen) body{padding-bottom:calc(var(--leiste-hoehe) + 84px + var(--rand-unten))}
+#ts-grund{display:none;position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:44}
+#ts-fenster{display:none;position:fixed;left:0;right:0;bottom:0;height:75vh;max-height:calc(100% - 30px);z-index:45;
+  background:var(--app-grund);border-radius:20px 20px 0 0;box-shadow:0 -6px 24px rgba(0,0,0,.3);flex-direction:column;
+  padding-bottom:env(safe-area-inset-bottom,0px)}
+html.app-rand #ts-fenster{padding-bottom:var(--rand-unten)}
+html.ts-offen #ts-grund{display:block}
+html.ts-offen #ts-fenster{display:flex}
+html.ts-offen body{overflow:hidden}
+.ts-griff{flex:0 0 auto;width:44px;height:5px;border-radius:3px;background:#b8c1c9;margin:8px auto 2px}
+.ts-kopf{flex:0 0 auto;display:flex;align-items:center;justify-content:space-between;padding:2px 12px 6px 18px;font-weight:bold;font-size:18px;color:var(--app-dunkel)}
+.ts-zu{-webkit-appearance:none;appearance:none;width:40px;height:40px;border-radius:50%;border:none;padding:0;margin:0;background:#dde3e8;
+  color:var(--app-dunkel);font-size:18px;line-height:1;cursor:pointer;display:flex;align-items:center;justify-content:center}
+.ts-inhalt{flex:1 1 auto;overflow:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
+#ts-fenster #calc2{display:block!important;padding:4px 14px 14px!important}
+
+/* --- Große Schrift: alles ca. 22 % größer (wie Vorschau 16). Kopfzeile, Reiterleiste, Knopf und Fenster-Rahmen behalten ihre Größe,
+   damit nichts abgeschnitten wird; der Inhalt im Taschenrechner-Fenster wird wieder groß. --- */
+html.gross body{zoom:1.22}
+html.gross header,html.gross .tabs,html.gross #ts-knopf,html.gross #ts-fenster{zoom:.8197}
+html.gross #ts-fenster .ts-inhalt{zoom:1.22}
+html.gross #timer-alarm-mitte{zoom:.8197}   /* Alarm-Fenster ist schon groß und muss ganz auf den Bildschirm passen */
+/* vh wächst mit der Vergrößerung mit → Unterfenster von unten auf dieselbe sichtbare Höhe wie sonst (85/80 % ÷ 1,22) */
+html.gross #fm-hand{max-height:69.6vh!important}
+html.gross #fm-anders{max-height:65.5vh!important}
+/* Abladen groß (Vorschau 12) – nur bei großer Schrift. Größen ÷ 1,22, weil die Seite schon vergrößert ist. */
+html.gross .zusammen-stall,html.gross .fm-abladen-zeile{font-size:16px!important;line-height:1.25;padding:8px 10px!important;margin-top:7px!important;
+  background:#d7f0db!important;color:#0f3d17!important;border:3px solid #2e7d32!important;border-radius:12px!important}
+html.gross .ansicht-zahl{display:block;font-size:25px;font-weight:900;letter-spacing:.3px;font-variant-numeric:tabular-nums;color:#0b3012}
+html.gross .zusammen-stall .ablade-klein,html.gross .fm-abladen-zeile .ablade-klein{font-size:12.5px!important;color:#3d6b45!important}
+html.gross #calc .total{font-size:19px!important;padding:10px 12px!important;flex-wrap:wrap;gap:8px;row-gap:8px}
+html.gross #calc .total span[id^=total-]{font-size:21px;font-weight:900;font-variant-numeric:tabular-nums}
+html.gross #calc .total .save-btn{margin-left:0}
+html.gross #calc .cat-body > table td:nth-child(3){font-size:17px;font-weight:bold;color:#0d2a4a;background:#eef4fb}
+html.gross #calc .cat-body > table th:nth-child(3){color:#0d2a4a;background:#eef4fb}
+/* schmale Handys: Tabellen etwas enger, damit nichts über den Rand geht */
+@media (max-width:420px){
+  html.gross .panel{padding:8px!important}
+  html.gross th,html.gross td{padding-left:3px!important;padding-right:3px!important}
+  html.gross .cat-body{padding:8px}
+  html.gross .sort-row{grid-template-columns:50px minmax(0,1fr)}
+}
+@media (max-width:360px){
+  html.gross #calc .total span[id^=total-]{font-size:17px;white-space:nowrap}
+}
+
+/* ===== Dunkle Ansicht (Vorschau 17, verbessert) ===== */
+html.dunkel{--app-grund:#121417;--app-dunkel:#e6eaee;--app-rand:#3a434b;color-scheme:dark}
+html.dunkel,html.dunkel body{background:#121417!important;color:#e6eaee}
+html.dunkel header{background:#1a1e22!important;color:#e6eaee!important;box-shadow:0 1px 0 #2c333a!important}
+html.dunkel.app-rand body::before{background:#1a1e22}
+/* Karten */
+html.dunkel .cat-body,html.dunkel .history-box,html.dunkel .lager-card,html.dunkel .calc-box,html.dunkel .einst-kopf{background:#1e2328!important;color:#e6eaee}
+html.dunkel .category,html.dunkel .history-box,html.dunkel .lager-card,html.dunkel .calc-box,html.dunkel .einst-kopf{box-shadow:0 2px 8px rgba(0,0,0,.5)!important}
+html.dunkel .history-box .lager-card,html.dunkel .history-box .history-box{border-color:#2f363d!important;box-shadow:none!important}
+html.dunkel .einst-kopf.einst-offen{background:#1f2d3d!important}
+html.dunkel .einst-titel small,html.dunkel .ansicht-schalter small{color:#99a4ad}
+html.dunkel .ansicht-schalter+.ansicht-schalter{border-top-color:#2f363d}
+html.dunkel .cat-kuehe{background:#2a5d9c!important}
+html.dunkel .cat-kuehe2{background:#244c80!important}
+html.dunkel .cat-restbullen{background:#1f7466!important}
+html.dunkel .cat-bullen{background:#2b7a4b!important}
+html.dunkel .cat-trocken{background:#9c7613!important}
+html.dunkel .cat-kaelber{background:#6d4a80!important}
+html.dunkel .cat-faersen{background:#4f6688!important}
+html.dunkel .cat-timer{background:#2c333a!important}
+html.dunkel .cat-header{color:#f2f4f6!important}
+html.dunkel .app-update{background:#244c80}
+/* Tabellen, Linien */
+html.dunkel table{color:#e6eaee}
+html.dunkel th,html.dunkel td{border-bottom-color:#2f363d!important}
+html.dunkel th{color:#aab4bd}
+html.dunkel .history-item{border-bottom-color:#2f363d!important}
+html.dunkel .fm-tab7 th{border-bottom-color:#5a6670!important;color:#aab4bd}
+html.dunkel .fm-tab7 td{border-bottom-color:#2a3036!important}
+html.dunkel .panel hr{background:#2c333a!important}
+html.dunkel hr{border-color:#2c333a}
+html.dunkel .editable{border-bottom-color:#8a959e}
+html.dunkel .editable span.stift{color:#aab4bd}
+/* Gesamt-Leiste */
+html.dunkel .total{background:#2c333a!important;color:#fff!important}
+/* Eingabefelder, Auswahl, Knöpfe */
+html.dunkel input:not([type=checkbox]):not([type=radio]),html.dunkel select,html.dunkel textarea{background:#14181b!important;color:#e6eaee!important;border-color:#3a434b!important}
+html.dunkel input:disabled,html.dunkel input.name-fest,html.dunkel #settings input.name-fest{background:#22272c!important;color:#8a959e!important}
+html.dunkel input[type=checkbox]{background-color:#4a545d}
+html.dunkel input[type=checkbox]:checked{background-color:#2e9b57}
+html.dunkel button:not([class]),html.dunkel button[class=""],html.dunkel .sort-btn,html.dunkel .futter-plus,html.dunkel .link-knopf{color:#e6eaee}
+html.dunkel button:not([class]),html.dunkel button[class=""],html.dunkel .sort-btn,html.dunkel .futter-plus{background:#2c333a!important;border-color:#4a545d!important}
+html.dunkel .futter-plus small,html.dunkel .link-knopf{color:#99a4ad}
+html.dunkel .kilo-btn{background:#3a434b!important;color:#e6eaee!important;border-color:#4a545d!important}
+html.dunkel .kilo-btn.active,html.dunkel .sort-active{background:#2f80ed!important;border-color:#2f80ed!important;color:#fff!important}
+html.dunkel .save-btn{background:#2e9b57;border-color:#2e9b57}
+html.dunkel .save-btn.saved{background:#4a535b!important;border-color:#4a535b!important;color:#c9d0d6}
+html.dunkel .calc-display{background:#14181b!important;color:#e6eaee}
+html.dunkel .calc-btn:not(.op):not(.eq):not(.clear){background:#2c333a;color:#e6eaee}
+html.dunkel .calc-history{background:#14181b!important;color:#c9d0d6}
+html.dunkel .timer-modus button,html.dunkel .timer-knoepfe button:not(.start):not(.pause),html.dunkel .timer-schnell button{background:#2c333a;color:#e6eaee}
+html.dunkel .timer-modus button.aktiv{background:#4a5560}
+html.dunkel .timer-hinweis{color:#99a4ad}
+/* Warnungen bleiben kräftig rot, Text weiß */
+html.dunkel .warning-banner,html.dunkel .warning,html.dunkel .warn-box{background:#b71c1c!important;color:#fff!important}
+html.dunkel .warning-banner button,html.dunkel .warning button,html.dunkel .warn-box button{background:#fff!important;color:#a81818!important;border-color:#fff!important}
+html.dunkel .warn-red,html.dunkel .minus{color:#ff6b6b!important}
+html.dunkel .warn-orange{color:#ffb347!important}
+html.dunkel .warn-green,html.dunkel .plus{color:#6fdc8c!important}
+html.dunkel .agf{color:#ff7a7a!important}
+html.dunkel .mlf{color:#8fb4ff!important}
+html.dunkel .wasser{color:#5fd3dd!important}
+html.dunkel a{color:#7fb2ff}
+/* Reiterleiste */
+html.dunkel .tabs{background:#1a1e22!important;border-top-color:#2c333a!important;box-shadow:0 -2px 10px rgba(0,0,0,.5)!important}
+html.dunkel .tabs .tab{color:#8f9aa3!important}
+html.dunkel .tabs .tab.active{color:#fff!important}
+html.dunkel .tabs .tab.active::before{background-color:#2f3d4b!important}
+html.dunkel .tabs .tab.tab-red{color:#ff6b6b!important}
+html.dunkel .tabs .tab.tab-orange{color:#ffb347!important}
+html.dunkel .tabs .tab.active.tab-red::before,html.dunkel .tabs .tab.active.tab-orange::before{
+  background:radial-gradient(circle at 44px 6px,var(--punkt) 4.5px,transparent 5.5px),#2f3d4b!important}
+/* Taschenrechner-Fenster */
+html.dunkel #ts-fenster{box-shadow:0 -6px 24px rgba(0,0,0,.7)}
+html.dunkel .ts-griff{background:#4a545d}
+html.dunkel .ts-zu{background:#2c333a;color:#e6eaee}
+html.dunkel #ts-grund{background:rgba(0,0,0,.6)}
+/* Kopfzeilen-Knöpfe im Dunkeln */
+html.dunkel .ansicht-knopf{border-color:#4a545d;background:#262c32}
+html.dunkel .ansicht-knopf.an{background:#e6eaee;color:#1a1e22;border-color:#e6eaee}
+
+/* Per HTML/JS gesetzte Inline-Hintergründe (stehen als „background:#…“ oder „background: rgb(…)“ im style-Attribut).
+   Erst alle hellen Flächen dunkelgrau, danach die farbigen Hinweise (gelb, grün, blau, rot) passend dunkel. */
+html.dunkel [style*="background:#fff"],html.dunkel [style*="background:white"],html.dunkel [style*="background: white"],
+html.dunkel [style*="background: rgb(255, 255, 255)"],html.dunkel [style*="background:#f8fafc"],html.dunkel [style*="background:#eef1f4"],
+html.dunkel [style*="background:#f4f6f8"],html.dunkel [style*="background:#eef3f7"],html.dunkel [style*="background:#f5f7fa"],
+html.dunkel [style*="background:#eee"],html.dunkel [style*="background:#e6e6e6"],html.dunkel [style*="background:#e0e0e0"],
+html.dunkel [style*="background:#d5dbe0"],html.dunkel [style*="background:#dde6ee"],html.dunkel [style*="background:#d8dee3"],
+html.dunkel [style*="background: rgb(238, 241, 244)"],html.dunkel [style*="background: rgb(244, 246, 248)"]{background:#1e2328!important;color:#e6eaee}
+html.dunkel [style*="background:#e3f0fb"],html.dunkel [style*="background:#e8f0fb"],html.dunkel [style*="background:#dfeaf3"],
+html.dunkel [style*="background: rgb(227, 240, 251)"],html.dunkel .fm-regen-waage{background:#1b2a3a!important;color:#cfe3f7!important}
+html.dunkel [style*="background:#e8f5e9"],html.dunkel [style*="background:#eef6ee"],html.dunkel [style*="background: rgb(232, 245, 233)"],
+html.dunkel .zusammen-stall,html.dunkel .fm-abladen-zeile{background:#17351f!important;color:#9be3a8!important}
+html.dunkel .ablade-klein{color:#7fae88!important}
+html.dunkel [style*="background:#fff3cd"],html.dunkel [style*="background:#fff8e1"],html.dunkel [style*="background:#fff3e0"],
+html.dunkel [style*="background: rgb(255, 243, 205)"],html.dunkel [style*="background: rgb(255, 248, 225)"],
+html.dunkel .fm-vorschlag,html.dunkel .fm-wetter-vorschlag{background:#3a3012!important;color:#f3d98a!important}
+html.dunkel [style*="background:#f3c6c6"],html.dunkel [style*="background:#f3c4c4"]{background:#4a2020!important;color:#ffc2c2!important}
+html.dunkel .fm-regen-waage.regen-zu{background:none!important;color:#9bbbd9!important}
+html.dunkel .fm-rest-chip,html.dunkel .zusammen-hm,html.dunkel button.fm-rest-chip:disabled{background:#3a434b!important;color:#e6eaee!important;border-color:#4a545d!important}
+html.dunkel .fm-prozent{background:#3a434b!important;color:#d7dde2!important}
+/* Zugangsseiten, Einladung, Freigabe, PIN-Fenster */
+html.dunkel #accessBlock,html.dunkel #einladungBlock,html.dunkel #freigabeBlock{background:#121417!important;color:#e6eaee}
+html.dunkel #accessBlock>div,html.dunkel #einladungBlock>div,html.dunkel #freigabeBlock>div,html.dunkel #pinDialog>div{background:#1e2328!important;color:#e6eaee}
+html.dunkel #zugang-kennung{color:#8a959e!important}
+/* Texte mit festen dunklen Farben aufhellen (inline) */
+html.dunkel [style*="color:#666"],html.dunkel [style*="color:#555"],html.dunkel [style*="color:#333"],html.dunkel [style*="color:#444"],
+html.dunkel [style*="color:#777"],html.dunkel [style*="color:#888"],html.dunkel [style*="color:#999"],html.dunkel [style*="color:#6b7781"],
+html.dunkel [style*="color: rgb(102, 102, 102)"],html.dunkel [style*="color: rgb(85, 85, 85)"]{color:#a7b1ba!important}
+html.dunkel [style*="color:#2f3b45"],html.dunkel [style*="color:#2f3a45"],html.dunkel [style*="color:#1f2a33"],
+html.dunkel [style*="color:#000"]:not([style*="#ffd54f"]){color:#e6eaee!important}
+html.dunkel [style*="color:#b36b00"],html.dunkel [style*="color:#d97a00"],html.dunkel [style*="color:#d98200"]{color:#ffb347!important}
+html.dunkel [style*="color:#1b5e20"],html.dunkel [style*="color:#2e7d32"],html.dunkel [style*="color:#2e7d4f"],html.dunkel [style*="color:#008000"],
+html.dunkel [style*="color:#27ae60"]{color:#6fdc8c!important}
+html.dunkel [style*="color:#c40000"],html.dunkel [style*="color:#b30000"],html.dunkel [style*="color:#d62828"],html.dunkel [style*="color:#b00020"]{color:#ff6b6b!important}
+html.dunkel [style*="color:#003399"]{color:#8fb4ff!important}
+html.dunkel [style*="color:#00838f"]{color:#5fd3dd!important}
+html.dunkel [style*="color:#6b4e00"]{color:#f3d98a!important}
+html.dunkel [style*="color:#5a7a99"]{color:#9bbbd9!important}
+html.dunkel .fm-hinweis-rechner,html.dunkel .rest-ziel-hinweis{color:#99a4ad}
+
+/* Große Schrift + dunkel: Abladen-Kasten und Spalte „Summe“ dunkel */
+html.gross.dunkel .zusammen-stall,html.gross.dunkel .fm-abladen-zeile{background:#17351f!important;color:#9be3a8!important;border-color:#3fa45a!important}
+html.gross.dunkel .ansicht-zahl{color:#c8f5d0}
+html.gross.dunkel .zusammen-stall .ablade-klein,html.gross.dunkel .fm-abladen-zeile .ablade-klein{color:#8fc49a!important}
+html.gross.dunkel #calc .cat-body > table td:nth-child(3),html.gross.dunkel #calc .cat-body > table th:nth-child(3){color:#e3efff;background:#1b2633}
+</style>
 <script>
 // Ältere App-Version (1.0/1.1) auf Android 15 oder neuer erkennen → Abstand zu Status-/Bedienleiste (siehe CSS app-rand)
 (function(){
@@ -449,7 +667,7 @@ input[type=checkbox]:disabled{opacity:.45}
 })();
 </script>
 </head>
-<body><header>🐄 Futterrechner<div style="font-size:12px;opacity:.9"><span id="sync-status"></span></div></header><div class="tabs">
+<body><header>🐄 Futterrechner<span id="ansicht-knoepfe"><button type="button" id="knopf-gross" class="ansicht-knopf" title="Große Schrift an/aus" aria-label="Große Schrift" aria-pressed="false" onclick="ansichtGrossSetzen()">Aa</button><button type="button" id="knopf-dunkel" class="ansicht-knopf" title="Dunkle Ansicht an/aus" aria-label="Dunkle Ansicht" aria-pressed="false" onclick="ansichtDunkelSetzen()">🌙</button></span><div style="font-size:12px;opacity:.9"><span id="sync-status"></span></div></header><div class="tabs">
   <div class="tab active" onclick="showTab('calc')">Rechner</div>
   <div class="tab" onclick="showTab('settings')">Einstellungen</div>
   <div class="tab" onclick="showTab('calc2')">Taschenrechner</div>
@@ -551,7 +769,7 @@ function testEigeneDaten(){ try{ return istTestversion && (!!localStorage.getIte
 function fmNurAnsehen(){ return istTestversion && (!testEigeneDaten() || testTabletAnsehen()); }
 // Diese Einträge gehören zum Gerät und werden nicht vom Tablet übernommen
 const TABLET_EIGENE=["deviceID","betriebId","eigeneDaten","hiddenWarnings","calcHist","timer","einstellungenZu","einstGruppenZu","fmZu","fmFehler","lagerEigene",
-  "fressmengeZeiten","fressmengeStand","fressmengeVorAbgleich","fressmengeBetrieb","tabletAnsehen","vorTabletAnsehen"];
+  "fressmengeZeiten","fressmengeStand","fressmengeVorAbgleich","fressmengeBetrieb","tabletAnsehen","vorTabletAnsehen","ansichtGross","ansichtDunkel"];
 let testTabletStand=null, testTabletIntern=false;   // _stand des Tablets (Spiegel: für den Knopf) · true = Übernahme schreibt gerade
 // Einträge der Kopie lesen (alle oder nur die seit „seit“ geänderten) → { schlüssel: Text }; unvollständige Teile → null (dann alles neu)
 async function testTabletLesen(seit){
@@ -8898,6 +9116,7 @@ function zurueckTaste(){
   for(const [id, zu] of fenster) if(document.getElementById(id)){ zu(); return true; }
   const pin=document.getElementById("pinDialog");
   if(pin && pin.style.display && pin.style.display!=="none"){ const ab=document.getElementById("pinDialog-abbrechen"); if(ab) ab.click(); return true; }
+  if(typeof tsFensterOffen==="function" && tsFensterOffen()){ tsFensterZu(); return true; }   // Taschenrechner-Fenster (ANSICHT 14.12.)
   const aktiv=document.querySelector(".tab.active");
   if(aktiv && !/'calc'/.test(aktiv.getAttribute("onclick")||"")){ showTab("calc"); window.scrollTo(0,0); return true; }
   if(window.scrollY>100){ window.scrollTo({top:0, behavior:"smooth"}); return true; }
@@ -10320,6 +10539,133 @@ showTab=function(t){
   const bk=document.getElementById("einst-betrieb-kopf"); if(bk) bk.classList.toggle("hidden", t!=="settings");
 };
 fmSicher(einstGruppieren);
+
+/* === ANSICHT (Schrift/Dunkel/Taschenrechner-Knopf) – Wunsch Fritz 14.12.2026: nur Aussehen und Bedienung ===
+   Rechnet nichts, ändert keine Daten. Zustand nur auf diesem Gerät (localStorage „ansichtGross“/„ansichtDunkel“, wie hiddenWarnings;
+   steht in TABLET_EIGENE). Angewendet über Klassen am <html> (schon im <head>, damit nichts aufblitzt):
+   - „gross“: alles ca. 22 % größer, Abladen-Zeilen als kräftiger Kasten mit großer Zahl (nur bei großer Schrift)
+   - „dunkel“: dunkle Ansicht; Diagramme bekommen helle Achsen/Gitter über Chart.defaults und werden neu gezeichnet
+   - Taschenrechner: runder Knopf unten rechts öffnet #calc2 (unverändert: press, Verlauf calcHist) in einem Fenster von unten.
+     Der Reiter „Taschenrechner“ bleibt im Seitenaufbau (nur ausgeblendet); showTab('calc2') öffnet das Fenster. */
+function ansichtAn(k){ return document.documentElement.classList.contains(k); }
+function ansichtSetzen(klasse, schluessel, an){
+  if(typeof an!=="boolean") an=!ansichtAn(klasse);
+  document.documentElement.classList.toggle(klasse, an);
+  try{ localStorage.setItem(schluessel, an ? "1" : "0"); }catch(e){}
+  ansichtZeigen();
+  return an;
+}
+function ansichtGrossSetzen(an){ ansichtSetzen("gross", "ansichtGross", an); ansichtAbladenZahlen(); }
+function ansichtDunkelSetzen(an){ ansichtSetzen("dunkel", "ansichtDunkel", an); ansichtDiagrammFarben(true); }
+// Knöpfe oben, Schalter in Einstellungen › Sonstiges und Farbe der Statusleiste auf den aktuellen Stand bringen
+function ansichtZeigen(){
+  const g=ansichtAn("gross"), d=ansichtAn("dunkel");
+  const kg=document.getElementById("knopf-gross"), kd=document.getElementById("knopf-dunkel");
+  if(kg){ kg.classList.toggle("an", g); kg.setAttribute("aria-pressed", String(g)); }
+  if(kd){ kd.classList.toggle("an", d); kd.setAttribute("aria-pressed", String(d)); kd.textContent = d ? "☀️" : "🌙"; }
+  const sg=document.getElementById("ansicht-gross-schalter"), sd=document.getElementById("ansicht-dunkel-schalter");
+  if(sg) sg.checked=g;
+  if(sd) sd.checked=d;
+  const meta=document.querySelector('meta[name="theme-color"]'); if(meta) meta.setAttribute("content", d ? "#1a1e22" : "#2f3b45");
+}
+// Große Schrift: die kg-Zahl der Abladen-Zeilen in ein eigenes Feld (nur Darstellung, der Text bleibt Zeichen für Zeichen gleich)
+function ansichtAbladenZahlen(){
+  if(!ansichtAn("gross")) return;
+  document.querySelectorAll(".zusammen-stall, .fm-abladen-zeile").forEach(el=>{
+    if(el.querySelector(".ansicht-zahl")) return;
+    const t=[...el.childNodes].find(n=>n.nodeType===3 && /\S/.test(n.nodeValue)); if(!t) return;
+    const m=/(-?\d+ kg)(\s*)$/.exec(t.nodeValue); if(!m) return;
+    const rest=t.splitText(m.index);
+    rest.nodeValue=m[2];
+    const z=document.createElement("span"); z.className="ansicht-zahl"; z.textContent=m[1];
+    rest.before(z);
+  });
+}
+// Neu gebaute Abladen-Zeilen (Rechner, Fressmenge) gleich mit großer Zahl zeigen
+new MutationObserver(()=>{ if(ansichtAn("gross")) ansichtAbladenZahlen(); }).observe(document.body, { childList:true, subtree:true });
+// Diagramme: Schrift/Gitter passend zur Ansicht (Chart.js malt auf Canvas, das geht nicht per CSS)
+function ansichtDiagrammFarben(neuZeichnen){
+  if(!window.Chart || !Chart.defaults) return;
+  const d=ansichtAn("dunkel");
+  Chart.defaults.color = d ? "#c3ccd4" : "#666";
+  Chart.defaults.borderColor = d ? "#343c44" : "rgba(0,0,0,0.1)";
+  const fp=document.getElementById("fressmenge");
+  if(neuZeichnen && fp && !fp.classList.contains("hidden")) fmBauen();
+}
+const _fmChartJsVorAnsicht=fmChartJs;
+fmChartJs=function(){ return _fmChartJsVorAnsicht.apply(this, arguments).then(r=>{ ansichtDiagrammFarben(false); return r; }); };
+
+// Taschenrechner-Knopf und -Fenster
+function tsFensterOffen(){ return ansichtAn("ts-offen"); }
+function tsFensterAuf(){
+  tsEinbauen();
+  const c=document.getElementById("calc2");
+  if(c && !c.innerHTML.trim()) buildCalc2();
+  const a=document.activeElement; if(a && a.blur && a!==document.body) a.blur();
+  document.documentElement.classList.add("ts-offen");
+}
+// Alter Weg showTab('calc2'): Reiter wechselt wie bisher (gleiche Anzeige wie früher), beim Schließen zurück zum vorigen Reiter
+let tsVorigerReiter=null;
+function tsFensterZu(){
+  document.documentElement.classList.remove("ts-offen");
+  const v=tsVorigerReiter; tsVorigerReiter=null;
+  if(v) showTab(v);
+}
+function tsEinbauen(){
+  if(document.getElementById("ts-fenster")) return;
+  document.body.insertAdjacentHTML("beforeend", `
+<button type="button" id="ts-knopf" class="ts-knopf" aria-label="Taschenrechner öffnen" title="Taschenrechner" onclick="tsFensterAuf()">🔢</button>
+<div id="ts-grund" onclick="tsFensterZu()"></div>
+<div id="ts-fenster" role="dialog" aria-label="Taschenrechner">
+  <div class="ts-griff"></div>
+  <div class="ts-kopf"><span>🔢 Taschenrechner</span><button type="button" class="ts-zu" aria-label="Schließen" onclick="tsFensterZu()">✕</button></div>
+  <div class="ts-inhalt"></div>
+</div>`);
+  const c=document.getElementById("calc2");
+  if(c) document.querySelector("#ts-fenster .ts-inhalt").appendChild(c);
+  // Fenster am Griff nach unten ziehen → zu
+  const f=document.getElementById("ts-fenster"); let y0=null;
+  f.addEventListener("touchstart", e=>{ if(!e.target.closest(".ts-inhalt") && e.touches.length===1) y0=e.touches[0].clientY; }, { passive:true });
+  f.addEventListener("touchend", e=>{ if(y0!==null && e.changedTouches[0].clientY-y0>60) tsFensterZu(); y0=null; });
+}
+// Einstellungen › Sonstiges: Schalter „Große Schrift“ und „Dunkle Ansicht“ (eigener Bereich unter „Fressmengen-Auswertung“,
+// gezeigt wie #module nur im Reiter Einstellungen bei offener Gruppe „Sonstiges“)
+function ansichtEinstEinbauen(){
+  const modul=document.getElementById("module"), s=document.getElementById("settings");
+  if(!modul || !s) return;
+  let a=document.getElementById("ansicht-einst");
+  if(!a){
+    a=document.createElement("div"); a.id="ansicht-einst"; a.className="panel einst-aussen";
+    a.innerHTML=`<div id="ansicht-box" class="history-box">
+    <label class="ansicht-schalter"><input type="checkbox" id="ansicht-gross-schalter" onchange="ansichtGrossSetzen(this.checked)">
+      <span><b>Große Schrift</b><small>Alles etwas größer, Abladen-Zahlen groß (auch oben mit „Aa“)</small></span></label>
+    <label class="ansicht-schalter"><input type="checkbox" id="ansicht-dunkel-schalter" onchange="ansichtDunkelSetzen(this.checked)">
+      <span><b>Dunkle Ansicht</b><small>Dunkler Hintergrund, blendet abends nicht (auch oben mit 🌙)</small></span></label>
+  </div>`;
+  }
+  if(modul.nextElementSibling!==a) modul.after(a);
+  a.classList.toggle("hidden", s.classList.contains("hidden"));
+  a.classList.toggle("einst-zu", einstGruppeZu("sonstiges"));
+  ansichtZeigen();
+}
+const _einstZustandVorAnsicht=einstZustandZeigen;
+einstZustandZeigen=function(){ const r=_einstZustandVorAnsicht.apply(this, arguments); fmSicher(ansichtEinstEinbauen); return r; };
+const _showTabVorAnsicht=showTab;
+showTab=function(t){
+  if(t==="calc2"){   // alter Weg zum Taschenrechner (Tests, alte Aufrufe): wie früher Reiter „Taschenrechner“, dazu das Fenster
+    const a=document.querySelector(".tab.active"), v=a && (/'(\w+)'/.exec(a.getAttribute("onclick")||"")||[])[1];
+    if(v && v!=="calc2" && !tsVorigerReiter) tsVorigerReiter=v;
+    _showTabVorAnsicht(t);
+    const e=document.getElementById("ansicht-einst"); if(e) e.classList.add("hidden");
+    tsFensterAuf(); return;
+  }
+  tsVorigerReiter=null; tsFensterZu();
+  _showTabVorAnsicht(t);
+  const a=document.getElementById("ansicht-einst"); if(a) a.classList.toggle("hidden", t!=="settings");
+};
+fmSicher(tsEinbauen);
+fmSicher(ansichtEinstEinbauen);
+ansichtZeigen();
 
 // Start: Freigabe-Link (?approve= / ?deny=), Einladung per QR-Code (?einladung=) oder normale App
 (async()=>{
