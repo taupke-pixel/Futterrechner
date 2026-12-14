@@ -94,6 +94,24 @@ async function main() {
       await warteBis(A.page, () => data.kuehe.items[0].kg === 20 && !(fmCfg.tagesZuschlag && fmCfg.tagesZuschlag.karten.kuehe));
     });
 
+    // Wunsch Fritz 14.12.: ein Tippen auf „übernehmen“ gilt für alle Karten mit Vorschlag
+    await pruefe("Regen auf A einmal übernommen → Kühe UND Trockensteher angepasst, B sieht beide Karten mit „rückgängig“", async () => {
+      await A.page.evaluate(() => {
+        globalCfg.kategorienAus = []; Object.assign(data.trocken.items[0], { name: "Grassilage", kg: 8 }); data.trocken.anz = 10; save();
+        window.fmWetterVorschlag = () => ({ art: "regen", prozent: 10, passt: it => it === data.kuehe.items[0] || it === data.trocken.items[0], text: "💧 Test-Regen" });
+        fmWetterUebernehmen("kuehe");
+      });
+      assert.deepStrictEqual(await A.page.evaluate(() => [data.kuehe.items[0].kg, data.trocken.items[0].kg]), [22, 8.8]);
+      await fertig(A.page);
+      await warteBis(B.page, () => !!(fmCfg.tagesZuschlag && fmCfg.tagesZuschlag.karten.kuehe && fmCfg.tagesZuschlag.karten.trocken) && data.kuehe.items[0].kg === 22 && data.trocken.items[0].kg === 8.8);
+      const b = await B.page.evaluate(() => { buildCalc(); return ["kuehe", "trocken"].map(k => { const e = document.querySelector(`#calc .cat-header.cat-${k}`).closest(".category").querySelector(".fm-wetter-vorschlag"); return e ? e.textContent : ""; }); });
+      b.forEach(t => assert(/Regen-Anpassung heute.*rückgängig/.test(t), "Kasten auf B fehlt: " + t));
+      // aufräumen für die nächsten Prüfungen: beide Karten auf B zurück, Trockensteher wieder ohne Tiere
+      await B.page.evaluate(() => { fmWetterZurueck("kuehe"); fmWetterZurueck("trocken"); data.trocken.anz = 0; save(); });
+      await fertig(B.page);
+      await warteBis(A.page, () => data.kuehe.items[0].kg === 20 && data.trocken.items[0].kg === 8 && !(fmCfg.tagesZuschlag && (fmCfg.tagesZuschlag.karten.kuehe || fmCfg.tagesZuschlag.karten.trocken)));
+    });
+
     await pruefe("B räumt offline einen alten Zuschlag weg, während A den von heute übernimmt → der von heute bleibt überall", async () => {
       await B.context.setOffline(true);
       assert.strictEqual(await regenUebernehmen(A.page), 22);

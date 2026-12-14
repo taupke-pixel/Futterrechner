@@ -14,7 +14,8 @@ function saveHistoryStorage(){} function buildHistory(){} function fmCfgMerken()
 var istTestversion=true, betriebId=null, fmSync={};
 function futterName(it){ return it.type==="wasser" ? "Wasser" : it.type ? it.type : it.name; }
 function fmWetterVorschlag(){ return VORSCHLAG; }
-` + ["fmZuschlagZeile", "fmWetterUebernehmen", "fmWetterZurueck", "fmRegenEchteMengen"].map(hol).join("\n");
+function fmWetterKarten(){ return ["kuehe"]; } function kategorieAn(){ return true; } function num(x){ return Number(x)||0; } function restRechenTiere(){ return 0; }
+` + ["fmZuschlagZeile", "fmWetterAlleKarten", "fmWetterKarteHatVorschlag", "fmWetterUebernehmen", "fmWetterKarteUebernehmen", "fmWetterZurueck", "fmRegenEchteMengen"].map(hol).join("\n");
 let fehler = 0;
 const pruefe = (n, ok, info) => { console.log((ok ? "✔ " : "✘ ") + n + (ok ? "" : "  → " + info)); if (!ok) fehler++; };
 function neu(wasser, art) {

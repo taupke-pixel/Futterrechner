@@ -9822,11 +9822,32 @@ function fmTagesZuschlagAufraeumen(){
   if(geaendert) save();
 }
 function fmWetterKarten(){ return ALLE_KATEGORIEN.filter(k=>k!=="restbullen" && data[k] && kategorieAn(k) && !(kuehe2Zusammen() && k==="kuehe2")); }
+// Karten mit Regen-/Hitze-Kasten (Restmischung als „restbullen“) und ob eine Karte heute einen Vorschlag hat – dieselben Bedingungen
+// für die Anzeige (fmWetterKaesten) und für „übernehmen“ auf allen Karten (Wunsch Fritz 14.12.)
+function fmWetterAlleKarten(){ return [...fmWetterKarten(), ...(kategorieAn("restbullen") && data.restRation ? ["restbullen"] : [])]; }
+function fmWetterKarteHatVorschlag(karteK, v){
+  const k = karteK==="restbullen" ? "restRation" : karteK;
+  if(!v || !data[k]) return false;
+  const anz=num(karteK==="restbullen" ? restRechenTiere() : data[k].anz)||0, betroffen=data[k].items.filter(v.passt);
+  // Fehler D4 (Fritz 29.11.): keine Tiere bzw. 0 kg betroffen → kein Vorschlag („+0 kg … übernehmen“)
+  // (bei „zusammen mischen“ zählen die Tiere von Gruppe 2 mit – der Zuschlag gilt auch für sie)
+  const anzMit = anz + (k==="kuehe" && kuehe2Zusammen() ? (num(data.kuehe2.anz)||0) : 0);
+  return betroffen.length>0 && anzMit>0 && betroffen.some(it=>it.kg>0);
+}
+// Ein Tippen auf „übernehmen“ gilt für alle Karten mit Vorschlag (Wunsch Fritz 14.12.); jede Karte wird wie bisher einzeln
+// angepasst (fmWetterKarteUebernehmen) und bleibt einzeln „rückgängig“. Schon übernommene Karten bleiben, wie sie sind.
 function fmWetterUebernehmen(k){
-  const v=fmWetterVorschlag(); if(!v || !data[k]) return;
+  const v=fmWetterVorschlag(); if(!v) return;
+  const karten=[k, ...fmWetterAlleKarten().filter(kk=>fmWetterKarteHatVorschlag(kk, v)).map(kk=>kk==="restbullen" ? "restRation" : kk)];
+  let geaendert=false;
+  karten.filter((kk,i)=>karten.indexOf(kk)===i).forEach(kk=>{ if(fmWetterKarteUebernehmen(kk, v)) geaendert=true; });
+  if(geaendert){ fmSpeichern(); save(); buildCalc(); buildSettings(); }
+}
+function fmWetterKarteUebernehmen(k, v){
+  if(!v || !data[k]) return false;
   const heute=fmIso(new Date());
   if(!fmCfg.tagesZuschlag || fmCfg.tagesZuschlag.datum!==heute) fmCfg.tagesZuschlag={ datum:heute, art:v.art, prozent:v.prozent, karten:{} };
-  if(fmCfg.tagesZuschlag.karten[k]) return;
+  if(fmCfg.tagesZuschlag.karten[k]) return false;
   const l=[];
   data[k].items.forEach((it,i)=>{ if(v.passt(it)){ const vorher=it.kg, pr=v.prozentFuer ? v.prozentFuer(it) : v.prozent; it.kg=Math.round(vorher*(1+pr/100)*100)/100; l.push({ i, typ:it.type||null, name:it.type ? null : it.name, vorher, nachher:it.kg, p:pr }); } });
   // Regenwasser in der Silage ersetzt Wasser aus der Ration (Wunsch Fritz 09.12.): Wasser je Tier um das Mehr an Silage
@@ -9836,7 +9857,7 @@ function fmWetterUebernehmen(k){
     data[k].items.forEach((it,i)=>{ if(it.type==="wasser" && it.kg>0 && mehr>0){ const vorher=it.kg; it.kg=Math.max(0, Math.round((vorher-mehr)*100)/100); if(it.kg!==vorher) l.push({ i, typ:"wasser", name:null, vorher, nachher:it.kg, p:0, w:1 }); } });
   }
   fmCfg.tagesZuschlag.karten[k]=l;
-  fmSpeichern(); save(); buildCalc(); buildSettings();
+  return true;
 }
 function fmWetterZurueck(k){
   const t=fmCfg.tagesZuschlag, l=t && t.karten[k]; if(!l) return;
@@ -9880,7 +9901,7 @@ buildSettings=function(){ _buildSettingsVorWetter.apply(this, arguments); fmWett
 function fmWetterKaesten(){
   if(!fmAn() || fmNurAnsehen()) return;
   const v=fmWetterVorschlag(), t=fmCfg.tagesZuschlag, heute=fmIso(new Date());
-  [...fmWetterKarten(), ...(kategorieAn("restbullen") && data.restRation ? ["restbullen"] : [])].forEach(karteK=>{
+  fmWetterAlleKarten().forEach(karteK=>{
     const k = karteK==="restbullen" ? "restRation" : karteK;
     const kopf=document.querySelector(`#calc .cat-header.cat-${karteK}`), karte=kopf && kopf.closest(".category"), body=karte && karte.querySelector(".cat-body");
     if(!body || body.querySelector(".fm-wetter-vorschlag")) return;
@@ -9894,10 +9915,7 @@ function fmWetterKaesten(){
         const mehr=data[k].items.filter(v.passt).reduce((s,it)=>s+it.kg*(v.prozentFuer ? v.prozentFuer(it) : v.prozent)/100,0), w=data[k].items.find(it=>it.type==="wasser" && it.kg>0);
         if(w && mehr>0) teile.push(`${fmEsc(futterName(w))} −${Math.round(Math.min(w.kg, mehr)*anz)} kg`);
       }
-      // Fehler D4 (Fritz 29.11.): keine Tiere bzw. 0 kg betroffen → kein Vorschlag („+0 kg … übernehmen“)
-      // (bei „zusammen mischen“ zählen die Tiere von Gruppe 2 mit – der Zuschlag gilt auch für sie)
-      const anzMit = anz + (k==="kuehe" && kuehe2Zusammen() ? (num(data.kuehe2.anz)||0) : 0);
-      if(!(anzMit>0) || !data[k].items.filter(v.passt).some(it=>it.kg>0)) return;
+      if(!fmWetterKarteHatVorschlag(karteK, v)) return;   // Fehler D4: keine Tiere bzw. 0 kg betroffen → kein Vorschlag
       html=`${v.text} · ${v.art==="hitze" ? "Mischung "+(v.prozent>0?"+":"−")+fmZahl(Math.abs(v.prozent).toFixed(0))+" %" : teile.join(", ")} <button onclick="fmWetterUebernehmen(${fmJs(k)})" style="font-size:13px">übernehmen</button>`;
     }
     if(!html) return;
