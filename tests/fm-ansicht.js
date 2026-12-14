@@ -199,10 +199,14 @@ async function main() {
       await page.evaluate(() => showTab("calc"));
     });
 
-    await pruefe("Taschenrechner-Knopf: öffnet das Fenster, 2+3=5 mit den Tasten, Verlauf bleibt, ✕ schließt", async () => {
-      await page.evaluate(() => { localStorage.removeItem("calcHist"); });
+    await pruefe("Runder Knopf: öffnet das Fenster (erstes Mal Seite ⏱ Timer), Umschalten auf 🔢 Rechner, 2+3=5 mit den Tasten, Verlauf bleibt, ✕ schließt", async () => {
+      await page.evaluate(() => { localStorage.removeItem("calcHist"); localStorage.removeItem("tsSeite"); });
       await page.click("#ts-knopf");
       assert(await page.locator("#ts-fenster").isVisible());
+      assert(await page.locator("#ts-fenster #timer-box").isVisible(), "erstes Mal: Seite Timer");
+      assert(!(await page.locator("#ts-fenster #calc2").isVisible()));
+      await page.click(".ts-umschalt button[data-seite='rechner']");
+      assert(!(await page.locator("#ts-fenster #timer-box").isVisible()));
       assert(!(await page.locator("#ts-knopf").isVisible()), "Knopf über offenem Fenster");
       assert.match(await page.evaluate(() => document.querySelector(".tab.active").getAttribute("onclick")), /'calc'/, "Reiter gewechselt");
       for (const t of ["C", "2", "+", "3", "="]) await page.click(`#ts-fenster #calc2 button[onclick="press('${t}')"]`);
@@ -231,6 +235,28 @@ async function main() {
       assert.match(await page.evaluate(() => document.querySelector(".tab.active").getAttribute("onclick")), /'history'/, "✕ soll zum vorigen Reiter gehen");
       await page.evaluate(() => { showTab("calc2"); showTab("calc"); });
       assert(!(await page.locator("#ts-fenster").isVisible()));
+    });
+
+    await pruefe("Fenster ⏱ Timer | 🔢 Rechner bei großer Schrift + dunkler Ansicht: ganz auf dem Bildschirm, nichts zu breit, Umschalter dunkel, Schrift groß", async () => {
+      const hell = s => { const m = (s.match(/\d+(\.\d+)?/g) || []).map(Number); return (m[0] + m[1] + m[2]) / 3; };
+      await page.evaluate(() => { ansichtGrossSetzen(true); ansichtDunkelSetzen(true); showTab("calc"); });
+      await page.click("#ts-knopf"); await page.click(".ts-umschalt button[data-seite='timer']");
+      for (const s of ["timer", "rechner"]) {
+        await page.click(`.ts-umschalt button[data-seite='${s}']`);
+        const r = await page.evaluate(() => { const f = document.getElementById("ts-fenster").getBoundingClientRect(), u = document.querySelector(".ts-umschalt");
+          const knoepfe = [...document.querySelectorAll("#ts-fenster button")].filter(b => b.offsetParent !== null).map(b => b.getBoundingClientRect());
+          return { oben: f.top, unten: f.bottom, rechts: f.right, h: innerHeight, b: innerWidth, umschaltBg: getComputedStyle(u).backgroundColor,
+            aktivFarbe: getComputedStyle(u.querySelector(".aktiv")).color, fensterBg: getComputedStyle(document.getElementById("ts-fenster")).backgroundColor,
+            zuBreit: knoepfe.filter(x => x.right > innerWidth + 1 || x.left < -1).length,
+            anzeigeGross: document.getElementById("timer-anzeige").getBoundingClientRect().height }; });
+        assert(r.oben >= 0 && r.unten <= r.h + 1 && r.rechts <= r.b + 1, s + ": Fenster nicht ganz zu sehen " + JSON.stringify(r));
+        assert.strictEqual(r.zuBreit, 0, s + ": Knopf zu breit");
+        assert(hell(r.umschaltBg) < 80 && hell(r.fensterBg) < 50 && hell(r.aktivFarbe) > 200, s + ": nicht dunkel " + JSON.stringify(r));
+        if (s === "timer") assert(r.anzeigeGross > 60, "Timer-Anzeige nicht groß: " + r.anzeigeGross);
+        assert.deepStrictEqual(await zuBreit().then(z => z.elemente), []);
+      }
+      await page.click("#ts-fenster .ts-zu");
+      await page.evaluate(() => { ansichtGrossSetzen(false); ansichtDunkelSetzen(false); });
     });
 
     await pruefe("Knopf versteckt bei offenem Fragefenster (#fm-frage), Unterfenster und offener Tastatur; unten Platz", async () => {

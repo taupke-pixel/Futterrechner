@@ -481,6 +481,22 @@ html.ts-offen body{overflow:hidden}
   color:var(--app-dunkel);font-size:18px;line-height:1;cursor:pointer;display:flex;align-items:center;justify-content:center}
 .ts-inhalt{flex:1 1 auto;overflow:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
 #ts-fenster #calc2{display:block!important;padding:4px 14px 14px!important}
+/* Zwei Seiten „⏱ Timer | 🔢 Rechner“ (Wunsch Fritz 14.12.2026). Seite Timer: Fenster nur so hoch wie nötig. */
+.ts-kopf .ts-umschalt{display:flex;gap:4px;flex:1;margin-right:10px;background:#dde3e8;border-radius:13px;padding:4px}
+.ts-umschalt button{flex:1;border:none;border-radius:10px;padding:9px 4px;margin:0;font:bold 17px/1.2 Arial,sans-serif;background:transparent;
+  color:#56636e;cursor:pointer;white-space:nowrap;-webkit-tap-highlight-color:transparent}
+.ts-umschalt button.aktiv{background:#fff;color:var(--app-dunkel);box-shadow:0 1px 4px rgba(0,0,0,.18)}
+.ts-kopf{padding-left:12px}
+#ts-timer{padding:6px 14px 16px}
+#ts-fenster.seite-timer{height:auto}
+#ts-fenster.seite-timer #calc2{display:none!important}
+#ts-fenster:not(.seite-timer) #ts-timer{display:none}
+/* runder Knopf: kräftiges Symbol; läuft der Timer → kleiner oranger Punkt oben rechts, Alarm → roter Punkt */
+#ts-knopf .ts-symbol{display:block;width:36px;height:36px}
+#ts-knopf.ts-laeuft::after,#ts-knopf.ts-alarm::after{content:"";position:absolute;top:1px;right:1px;width:15px;height:15px;border-radius:50%;
+  background:#f2a900;border:2.5px solid #fff;box-sizing:border-box;animation:tsPunkt 1.6s ease-in-out infinite}
+#ts-knopf.ts-alarm::after{background:#d63031;animation-duration:.6s}
+@keyframes tsPunkt{50%{transform:scale(.75);opacity:.75}}
 
 /* --- Große Schrift: alles ca. 22 % größer (wie Vorschau 16). Kopfzeile, Reiterleiste, Knopf und Fenster-Rahmen behalten ihre Größe,
    damit nichts abgeschnitten wird; der Inhalt im Taschenrechner-Fenster wird wieder groß. --- */
@@ -588,6 +604,10 @@ html.dunkel .tabs .tab.active.tab-red::before,html.dunkel .tabs .tab.active.tab-
 html.dunkel #ts-fenster{box-shadow:0 -6px 24px rgba(0,0,0,.7)}
 html.dunkel .ts-griff{background:#4a545d}
 html.dunkel .ts-zu{background:#2c333a;color:#e6eaee}
+html.dunkel .ts-kopf .ts-umschalt{background:#2c333a}
+html.dunkel .ts-umschalt button{color:#99a4ad}
+html.dunkel .ts-umschalt button.aktiv{background:#4a5560;color:#fff;box-shadow:0 1px 4px rgba(0,0,0,.5)}
+html.dunkel #ts-knopf.ts-laeuft::after,html.dunkel #ts-knopf.ts-alarm::after{border-color:#1a1e22}
 html.dunkel #ts-grund{background:rgba(0,0,0,.6)}
 /* Kopfzeilen-Knöpfe im Dunkeln */
 html.dunkel .ansicht-knopf{border-color:#4a545d;background:#262c32}
@@ -769,7 +789,7 @@ function testEigeneDaten(){ try{ return istTestversion && (!!localStorage.getIte
 function fmNurAnsehen(){ return istTestversion && (!testEigeneDaten() || testTabletAnsehen()); }
 // Diese Einträge gehören zum Gerät und werden nicht vom Tablet übernommen
 const TABLET_EIGENE=["deviceID","betriebId","eigeneDaten","hiddenWarnings","calcHist","timer","einstellungenZu","einstGruppenZu","fmZu","fmFehler","lagerEigene",
-  "fressmengeZeiten","fressmengeStand","fressmengeVorAbgleich","fressmengeBetrieb","tabletAnsehen","vorTabletAnsehen","ansichtGross","ansichtDunkel"];
+  "fressmengeZeiten","fressmengeStand","fressmengeVorAbgleich","fressmengeBetrieb","tabletAnsehen","vorTabletAnsehen","ansichtGross","ansichtDunkel","tsSeite"];
 let testTabletStand=null, testTabletIntern=false;   // _stand des Tablets (Spiegel: für den Knopf) · true = Übernahme schreibt gerade
 // Einträge der Kopie lesen (alle oder nur die seit „seit“ geänderten) → { schlüssel: Text }; unvollständige Teile → null (dann alles neu)
 async function testTabletLesen(seit){
@@ -4168,7 +4188,8 @@ function buildCalc2(){
 /* === TIMER (Countdown + Stoppuhr) === */
 // Eigenständig: rechnet nichts am Futter, speichert nur den eigenen Zustand auf diesem Gerät (localStorage „timer“).
 // Läuft über die Uhrzeit (Endzeitpunkt), damit er auch nach Pausen des Handys richtig weiterzählt.
-const TIMER_ORT = "calc";   // Timer steht auf dem Rechner (Wunsch Fritz 23.10.2026)
+// Timer steht im Fenster des runden Knopfs unten rechts, Seite „⏱ Timer“ (Wunsch Fritz 14.12.2026; vorher „calc“ = Karte auf dem Rechner)
+const TIMER_ORT = "ts-timer";
 let timer = (()=>{ try{ return JSON.parse(localStorage.getItem("timer")||"null"); }catch(e){ return null; } })()
   || { modus:"countdown", dauer:480, rest:480, ende:0, laeuft:false, gestoppt:0, start:0, alarm:false, zu:true };   // neu: eingeklappt (Fritz 29.11.)
 let timerTon=null, timerAlarmTakt=null, timerWachHalten=null;
@@ -4253,24 +4274,17 @@ function timerInhalt(){
       : "Der Bildschirm bleibt an, solange der Timer läuft."}</div>` : ""}`;
 }
 function timerEinbauen(ort){
-  if(ort!==TIMER_ORT) return;
   const el=document.getElementById(ort);
   if(!el) return;
-  const hinweis=appUpdateHinweis();
-  if(hinweis) el.insertAdjacentHTML("afterbegin", hinweis);
-  if(ort==="calc"){
-    el.insertAdjacentHTML("beforeend", `
-    <div class="category ${timer.zu?'collapsed':''}" id="timer-kasten">
-      <div class="cat-header cat-timer" onclick="timer.zu=!timer.zu;timerMerken();buildCalc();">
-        ⏱ Timer<span><span class="timer-kopf-zeit" id="timer-kopf-zeit">${timerKopfText()}</span>${timer.zu?'▼':'▲'}</span>
-      </div>
-      <div class="cat-body" id="timer-box">${timerInhalt()}</div>
-    </div>`);
-  } else {
-    el.insertAdjacentHTML("beforeend", `<div class="calc-box" id="timer-kasten" style="margin-top:14px"><b style="font-size:20px">⏱ Timer</b><div id="timer-box" style="margin-top:10px">${timerInhalt()}</div></div>`);
+  if(ort==="calc"){   // Update-Hinweis bleibt oben auf dem Rechner (auch ohne Timer-Karte)
+    const hinweis=appUpdateHinweis();
+    if(hinweis) el.insertAdjacentHTML("afterbegin", hinweis);
   }
+  if(ort!==TIMER_ORT) return;
+  // Timer im Fenster des runden Knopfs (Seite „⏱ Timer“, Abschnitt ANSICHT): nur der Inhalt, ohne Kasten/Einklappen
+  el.innerHTML = `<div id="timer-kasten"><div id="timer-box">${timerInhalt()}</div></div>`;
 }
-function timerNeuZeichnen(){ const b=document.getElementById("timer-box"); if(b) b.innerHTML=timerInhalt(); const k=document.getElementById("timer-kopf-zeit"); if(k) k.textContent=timerKopfText(); timerAlarmMitte(); }
+function timerNeuZeichnen(){ const b=document.getElementById("timer-box"); if(b) b.innerHTML=timerInhalt(); const k=document.getElementById("timer-kopf-zeit"); if(k) k.textContent=timerKopfText(); timerAlarmMitte(); if(typeof tsKnopfZeigen==="function") tsKnopfZeigen(); }
 // Restzeit im Kopf der Timer-Karte, nur eingeklappt zu sehen (Fritz 29.11.)
 function timerKopfText(){ return (timer.alarm ? "⏰ " : "")+timerText(timerSekunden()); }
 function timerModus(m){
@@ -10545,8 +10559,9 @@ fmSicher(einstGruppieren);
    steht in TABLET_EIGENE). Angewendet über Klassen am <html> (schon im <head>, damit nichts aufblitzt):
    - „gross“: alles ca. 22 % größer, Abladen-Zeilen als kräftiger Kasten mit großer Zahl (nur bei großer Schrift)
    - „dunkel“: dunkle Ansicht; Diagramme bekommen helle Achsen/Gitter über Chart.defaults und werden neu gezeichnet
-   - Taschenrechner: runder Knopf unten rechts öffnet #calc2 (unverändert: press, Verlauf calcHist) in einem Fenster von unten.
-     Der Reiter „Taschenrechner“ bleibt im Seitenaufbau (nur ausgeblendet); showTab('calc2') öffnet das Fenster. */
+   - Timer/Taschenrechner: runder Knopf unten rechts öffnet ein Fenster von unten mit zwei Seiten „⏱ Timer | 🔢 Rechner“
+     (Timer seit 14.12. nur noch hier, TIMER_ORT „ts-timer“; Rechner = #calc2 unverändert: press, Verlauf calcHist).
+     Der Reiter „Taschenrechner“ bleibt im Seitenaufbau (nur ausgeblendet); showTab('calc2') öffnet das Fenster auf der Seite Rechner. */
 function ansichtAn(k){ return document.documentElement.classList.contains(k); }
 function ansichtSetzen(klasse, schluessel, an){
   if(typeof an!=="boolean") an=!ansichtAn(klasse);
@@ -10595,12 +10610,37 @@ function ansichtDiagrammFarben(neuZeichnen){
 const _fmChartJsVorAnsicht=fmChartJs;
 fmChartJs=function(){ return _fmChartJsVorAnsicht.apply(this, arguments).then(r=>{ ansichtDiagrammFarben(false); return r; }); };
 
-// Taschenrechner-Knopf und -Fenster
+// Knopf und Fenster „⏱ Timer | 🔢 Rechner“ (Wunsch Fritz 14.12.2026): oben zwei Umschaltknöpfe, die zuletzt gewählte Seite
+// merkt sich das Gerät (localStorage „tsSeite“, beim allerersten Mal Timer). Der Timer selbst (timer…-Funktionen) ist unverändert,
+// er läuft und klingelt auch bei geschlossenem Fenster; großer Alarm-Knopf in der Mitte wie bisher (timerAlarmMitte).
+function tsSeite(){ let s=null; try{ s=localStorage.getItem("tsSeite"); }catch(e){} return s==="rechner" ? "rechner" : "timer"; }
+function tsSeiteSetzen(s){
+  if(s!=="rechner") s="timer";
+  try{ localStorage.setItem("tsSeite", s); }catch(e){}
+  tsSeiteZeigen();
+}
+function tsSeiteZeigen(){
+  const f=document.getElementById("ts-fenster"); if(!f) return;
+  const s=tsSeite();
+  f.classList.toggle("seite-timer", s==="timer");
+  f.classList.toggle("seite-rechner", s==="rechner");
+  f.querySelectorAll(".ts-umschalt button").forEach(b=>{ const an=b.dataset.seite===s; b.classList.toggle("aktiv", an); b.setAttribute("aria-pressed", String(an)); });
+  const i=f.querySelector(".ts-inhalt"); if(i) i.scrollTop=0;
+}
+// Runder Knopf zeigt dezent, dass der Timer läuft (Punkt oben rechts) bzw. klingelt (roter Punkt)
+function tsKnopfZeigen(){
+  const k=document.getElementById("ts-knopf"); if(!k || typeof timer==="undefined") return;
+  k.classList.toggle("ts-laeuft", !!timer.laeuft && !timer.alarm);
+  k.classList.toggle("ts-alarm", !!timer.alarm);
+}
+setInterval(tsKnopfZeigen, 500);
 function tsFensterOffen(){ return ansichtAn("ts-offen"); }
-function tsFensterAuf(){
+function tsFensterAuf(seite){
   tsEinbauen();
+  if(seite) tsSeiteSetzen(seite); else tsSeiteZeigen();
   const c=document.getElementById("calc2");
   if(c && !c.innerHTML.trim()) buildCalc2();
+  timerNeuZeichnen();
   const a=document.activeElement; if(a && a.blur && a!==document.body) a.blur();
   document.documentElement.classList.add("ts-offen");
 }
@@ -10611,18 +10651,33 @@ function tsFensterZu(){
   const v=tsVorigerReiter; tsVorigerReiter=null;
   if(v) showTab(v);
 }
+// Symbol im runden Knopf: kräftige Stoppuhr mit kleinem Rechner davor (gezeichnet, damit es auf jedem Handy gleich dick aussieht)
+const TS_SYMBOL = `<svg class="ts-symbol" viewBox="0 0 34 34" width="34" height="34" aria-hidden="true">
+  <rect x="12" y="1.5" width="7" height="3.6" rx="1.3" fill="#fff"/><rect x="14.2" y="4" width="2.6" height="3" fill="#fff"/>
+  <path d="M25.2 7.6l2.3 2.3" stroke="#fff" stroke-width="2.8" stroke-linecap="round"/>
+  <circle cx="15.5" cy="17.5" r="10" fill="none" stroke="#fff" stroke-width="3.2"/>
+  <path d="M15.5 17.5V11.2M15.5 17.5l4 2.6" stroke="#fff" stroke-width="2.8" stroke-linecap="round" fill="none"/>
+  <rect x="19.6" y="18.2" width="12.6" height="14.6" rx="2.6" fill="#fff" stroke="var(--app-akzent)" stroke-width="1.8"/>
+  <rect x="22" y="20.7" width="7.8" height="3" rx=".8" fill="var(--app-akzent)"/>
+  <g fill="var(--app-akzent)"><circle cx="23.3" cy="26.6" r="1.15"/><circle cx="28.5" cy="26.6" r="1.15"/><circle cx="23.3" cy="30.2" r="1.15"/><circle cx="28.5" cy="30.2" r="1.15"/></g>
+</svg>`;
 function tsEinbauen(){
   if(document.getElementById("ts-fenster")) return;
   document.body.insertAdjacentHTML("beforeend", `
-<button type="button" id="ts-knopf" class="ts-knopf" aria-label="Taschenrechner öffnen" title="Taschenrechner" onclick="tsFensterAuf()">🔢</button>
+<button type="button" id="ts-knopf" class="ts-knopf" aria-label="Timer und Taschenrechner öffnen" title="Timer und Rechner" onclick="tsFensterAuf()">${TS_SYMBOL}</button>
 <div id="ts-grund" onclick="tsFensterZu()"></div>
-<div id="ts-fenster" role="dialog" aria-label="Taschenrechner">
+<div id="ts-fenster" role="dialog" aria-label="Timer und Taschenrechner">
   <div class="ts-griff"></div>
-  <div class="ts-kopf"><span>🔢 Taschenrechner</span><button type="button" class="ts-zu" aria-label="Schließen" onclick="tsFensterZu()">✕</button></div>
-  <div class="ts-inhalt"></div>
+  <div class="ts-kopf"><div class="ts-umschalt" role="group" aria-label="Timer oder Rechner">`
+    +`<button type="button" data-seite="timer" onclick="tsSeiteSetzen('timer')">⏱ Timer</button>`
+    +`<button type="button" data-seite="rechner" onclick="tsSeiteSetzen('rechner')">🔢 Rechner</button></div>`
+    +`<button type="button" class="ts-zu" aria-label="Schließen" onclick="tsFensterZu()">✕</button></div>
+  <div class="ts-inhalt"><div id="ts-timer"></div></div>
 </div>`);
   const c=document.getElementById("calc2");
   if(c) document.querySelector("#ts-fenster .ts-inhalt").appendChild(c);
+  timerEinbauen(TIMER_ORT);
+  tsSeiteZeigen(); tsKnopfZeigen();
   // Fenster am Griff nach unten ziehen → zu
   const f=document.getElementById("ts-fenster"); let y0=null;
   f.addEventListener("touchstart", e=>{ if(!e.target.closest(".ts-inhalt") && e.touches.length===1) y0=e.touches[0].clientY; }, { passive:true });
@@ -10657,7 +10712,7 @@ showTab=function(t){
     if(v && v!=="calc2" && !tsVorigerReiter) tsVorigerReiter=v;
     _showTabVorAnsicht(t);
     const e=document.getElementById("ansicht-einst"); if(e) e.classList.add("hidden");
-    tsFensterAuf(); return;
+    tsFensterAuf("rechner"); return;   // alter Weg = Taschenrechner → Seite „Rechner“
   }
   tsVorigerReiter=null; tsFensterZu();
   _showTabVorAnsicht(t);

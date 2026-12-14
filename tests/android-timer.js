@@ -148,7 +148,7 @@ async function main() {
       assert(/POST_NOTIFICATIONS: granted=true/.test(adb(`shell dumpsys package ${PAKET}`)), "nicht erlaubt");
       assert(weckerGestellt(), "Wecker nicht beim Handy angemeldet");
       assert(await page.evaluate(() => document.querySelector(".timer-hinweis").textContent.includes("auch bei ausgeschaltetem Bildschirm")));
-      await page.evaluate(() => { document.getElementById("timer-kasten").scrollIntoView(); return true; });
+      await page.evaluate(() => { tsFensterAuf("timer"); return true;   /* Timer lebt seit 14.12.2026 im Fenster des runden Knopfs */ });
       await warte(800);
       bild("app-timer-laeuft.png");
     });
@@ -175,7 +175,7 @@ async function main() {
       starten();
       ({ browser, page } = await verbinde());
       await page.waitForFunction(() => typeof timer !== "undefined" && timer.alarm && document.querySelector(".timer-alarm"), null, { timeout: 30000 });
-      await page.evaluate(() => { const s = document.createElement("style"); s.textContent = ".firebase-emulator-warning{display:none!important}"; document.head.appendChild(s); document.getElementById("timer-kasten").scrollIntoView(); return true; });
+      await page.evaluate(() => { const s = document.createElement("style"); s.textContent = ".firebase-emulator-warning{display:none!important}"; document.head.appendChild(s); tsFensterAuf("timer"); return true;   /* Timer lebt seit 14.12.2026 im Fenster des runden Knopfs */ });
       await warte(800);
       bild("app-alarm-in-app.png");
       await page.evaluate(() => { timerAlarmAus(); return true; });
