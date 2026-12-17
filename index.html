@@ -497,6 +497,24 @@ html.ts-offen body{overflow:hidden}
   background:#f2a900;border:2.5px solid #fff;box-sizing:border-box;animation:tsPunkt 1.6s ease-in-out infinite}
 #ts-knopf.ts-alarm::after{background:#d63031;animation-duration:.6s}
 @keyframes tsPunkt{50%{transform:scale(.75);opacity:.75}}
+/* Timer als Pille (Wunsch Fritz 17.12.2026): die Füllung läuft mit der Restzeit leer – im Fenster unter der Zeit und,
+   solange der Timer läuft, links neben dem runden Knopf (Antippen öffnet den Timer). Stoppuhr: nur die Zeit. */
+.timer-pille{position:relative;height:26px;border-radius:13px;background:#dde3e8;overflow:hidden;margin:-4px 6px 14px}
+.timer-pille-fuell{position:absolute;left:0;top:0;bottom:0;border-radius:13px;background:#2e9e5b;transition:width .25s linear}
+.timer-pille-fuell.knapp{background:#f2a900}.timer-pille-fuell.ende{background:#d63031}
+#ts-pille{position:fixed;right:82px;bottom:calc(var(--leiste-hoehe) + 25px + env(safe-area-inset-bottom,0px));z-index:41;
+  display:none;width:118px;height:36px;border-radius:18px;border:none;padding:0;margin:0;overflow:hidden;cursor:pointer;
+  background:#dde3e8;box-shadow:0 3px 10px rgba(0,0,0,.3);-webkit-tap-highlight-color:transparent}
+#ts-pille.an{display:block}
+#ts-pille .timer-pille-fuell{border-radius:18px}
+#ts-pille .ts-pille-zeit{position:relative;display:block;font:bold 19px/36px Arial,sans-serif;color:#1f2a33;text-align:center;
+  font-variant-numeric:tabular-nums;text-shadow:0 0 4px rgba(255,255,255,.85)}
+html.app-rand #ts-pille{bottom:calc(var(--leiste-hoehe) + 25px + var(--rand-unten))}
+html.tastatur-offen #ts-pille,html.ts-offen #ts-pille,
+body:has(#fressmenge:not(.hidden) #fm-frage) #ts-pille,body:has(#fm-hand,#fm-anders,#fm-import) #ts-pille{display:none}
+html.gross #ts-pille{zoom:.8197}
+html.dunkel .timer-pille,html.dunkel #ts-pille{background:#2c333a}
+html.dunkel #ts-pille .ts-pille-zeit{color:#fff;text-shadow:0 0 4px rgba(0,0,0,.8)}
 
 /* --- Große Schrift: alles ca. 22 % größer (wie Vorschau 16). Kopfzeile, Reiterleiste, Knopf und Fenster-Rahmen behalten ihre Größe,
    damit nichts abgeschnitten wird; der Inhalt im Taschenrechner-Fenster wird wieder groß. --- */
@@ -4248,6 +4266,7 @@ function timerInhalt(){
       <button class="${cd?"":"aktiv"}" onclick="timerModus('stoppuhr')">Stoppuhr</button>
     </div>
     <div class="timer-anzeige" id="timer-anzeige">${timerText(timerSekunden())}</div>
+    ${cd ? `<div class="timer-pille"><div class="timer-pille-fuell" id="timer-pille-fuell"></div></div>` : ""}
     ${cd && !timer.laeuft ? `
     <div class="timer-zeit">
       <label><input type="number" min="0" id="timer-min" value="${Math.floor(timer.dauer/60)}" onchange="timerDauer()"> Min</label>
@@ -4284,7 +4303,7 @@ function timerEinbauen(ort){
   // Timer im Fenster des runden Knopfs (Seite „⏱ Timer“, Abschnitt ANSICHT): nur der Inhalt, ohne Kasten/Einklappen
   el.innerHTML = `<div id="timer-kasten"><div id="timer-box">${timerInhalt()}</div></div>`;
 }
-function timerNeuZeichnen(){ const b=document.getElementById("timer-box"); if(b) b.innerHTML=timerInhalt(); const k=document.getElementById("timer-kopf-zeit"); if(k) k.textContent=timerKopfText(); timerAlarmMitte(); if(typeof tsKnopfZeigen==="function") tsKnopfZeigen(); }
+function timerNeuZeichnen(){ const b=document.getElementById("timer-box"); if(b) b.innerHTML=timerInhalt(); const k=document.getElementById("timer-kopf-zeit"); if(k) k.textContent=timerKopfText(); timerAlarmMitte(); timerPilleZeigen(); if(typeof tsKnopfZeigen==="function") tsKnopfZeigen(); }
 // Restzeit im Kopf der Timer-Karte, nur eingeklappt zu sehen (Fritz 29.11.)
 function timerKopfText(){ return (timer.alarm ? "⏰ " : "")+timerText(timerSekunden()); }
 function timerModus(m){
@@ -4364,10 +4383,33 @@ function timerTakt(){
   const a=document.getElementById("timer-anzeige");
   const s=timerSekunden();
   if(a) a.textContent=timerText(s);
+  timerPilleZeigen();
   const k=document.getElementById("timer-kopf-zeit"); if(k) k.textContent=timerKopfText();   // läuft im Kopf mit (Fritz 29.11.)
   if(timer.modus==="countdown" && s<=0) timerAlarmAn();
 }
 setInterval(timerTakt,250);
+// Pille: Anteil der Restzeit an der eingestellten Dauer (Countdown); unter 20 % orange, unter 10 % rot
+function timerPilleAnteil(){
+  if(timer.modus!=="countdown") return null;
+  if(timer.alarm) return 0;
+  return timer.dauer>0 ? Math.max(0, Math.min(1, timerSekunden()/timer.dauer)) : 0;
+}
+function timerPilleFuellen(el, a){
+  if(!el) return;
+  el.style.width = (a===null ? 100 : a*100)+"%";
+  el.classList.toggle("knapp", a!==null && a<0.2 && a>=0.1);
+  el.classList.toggle("ende", a!==null && a<0.1);
+}
+function timerPilleZeigen(){
+  const a=timerPilleAnteil();
+  timerPilleFuellen(document.getElementById("timer-pille-fuell"), a);
+  const p=document.getElementById("ts-pille"); if(!p) return;
+  const an=!!timer.laeuft || !!timer.alarm;
+  p.classList.toggle("an", an);
+  if(!an) return;
+  timerPilleFuellen(p.querySelector(".timer-pille-fuell"), a);
+  const z=p.querySelector(".ts-pille-zeit"); if(z) z.textContent=timer.alarm ? "⏰ 00:00" : timerText(timerSekunden());
+}
 // Alarm-Knopf immer mitten im Bildschirm, egal wohin gescrollt ist (Wunsch Fritz 29.11.). Ruft denselben Aus-Knopf auf
 // (timerAlarmAus). Das Feld folgt nur timer.alarm: ist der Alarm aus – egal auf welchem Weg –, verschwindet es.
 function timerAlarmMitte(){
@@ -10683,6 +10725,7 @@ function tsEinbauen(){
   if(document.getElementById("ts-fenster")) return;
   document.body.insertAdjacentHTML("beforeend", `
 <button type="button" id="ts-knopf" class="ts-knopf" aria-label="Timer und Taschenrechner öffnen" title="Timer und Rechner" onclick="tsFensterAuf()">${TS_SYMBOL}</button>
+<button type="button" id="ts-pille" aria-label="Timer öffnen" onclick="tsFensterAuf('timer')"><span class="timer-pille-fuell"></span><span class="ts-pille-zeit"></span></button>
 <div id="ts-grund" onclick="tsFensterZu()"></div>
 <div id="ts-fenster" role="dialog" aria-label="Timer und Taschenrechner">
   <div class="ts-griff"></div>
@@ -10695,7 +10738,7 @@ function tsEinbauen(){
   const c=document.getElementById("calc2");
   if(c) document.querySelector("#ts-fenster .ts-inhalt").appendChild(c);
   timerEinbauen(TIMER_ORT);
-  tsSeiteZeigen(); tsKnopfZeigen();
+  tsSeiteZeigen(); tsKnopfZeigen(); timerPilleZeigen();
   // Fenster am Griff nach unten ziehen → zu
   const f=document.getElementById("ts-fenster"); let y0=null;
   f.addEventListener("touchstart", e=>{ if(!e.target.closest(".ts-inhalt") && e.touches.length===1) y0=e.touches[0].clientY; }, { passive:true });

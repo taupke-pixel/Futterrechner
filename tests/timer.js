@@ -280,6 +280,24 @@ async function main() {
       assert(await page.locator("#timer-box").isVisible());
     });
 
+    await pruefe("Pille (Fritz 17.12.): läuft mit der Restzeit leer, neben dem Knopf nur solange der Timer läuft, Antippen öffnet den Timer", async () => {
+      await page.evaluate(() => { tsFensterZu(); timer.modus = "countdown"; timer.dauer = 400; timer.rest = 100; timer.alarm = false;
+        timer.laeuft = true; timer.ende = Date.now() + 100000; timerMerken(); timerNeuZeichnen(); });
+      await page.waitForTimeout(400);
+      assert(await page.locator("#ts-pille").isVisible(), "Pille neben dem Knopf fehlt");
+      const r = await page.evaluate(() => { const p = document.getElementById("ts-pille"), f = p.querySelector(".timer-pille-fuell");
+        return { anteil: f.getBoundingClientRect().width / p.getBoundingClientRect().width, zeit: p.textContent.trim(), knapp: f.classList.contains("knapp") }; });
+      assert(Math.abs(r.anteil - 0.25) < 0.03 && /^01:(39|40)$/.test(r.zeit) && !r.knapp, JSON.stringify(r));
+      await page.click("#ts-pille");
+      assert(await fensterSichtbar() && await page.evaluate(() => tsSeite()) === "timer", "Pille öffnet nicht den Timer");
+      const w = await page.evaluate(() => { const f = document.getElementById("timer-pille-fuell"); return f.getBoundingClientRect().width / f.parentElement.getBoundingClientRect().width; });
+      assert(Math.abs(w - 0.25) < 0.03, "Pille im Fenster: " + w);
+      await page.evaluate(() => { timer.ende = Date.now() + 30000; timerTakt(); });
+      assert(await page.evaluate(() => document.getElementById("timer-pille-fuell").classList.contains("ende")), "unter 10 % nicht rot");
+      await page.evaluate(() => { timerZurueck(); tsFensterZu(); });
+      assert(!(await page.locator("#ts-pille").isVisible()), "Pille bleibt nach Zurücksetzen");
+    });
+
     await pruefe("Timer ändert keine Daten (Rationen, Lager, History, Lieferungen, Einstellungen)", async () => {
       const jetzt = await stand();
       if (jetzt !== vorher) { const v = JSON.parse(vorher), n = JSON.parse(jetzt); const unt = [];
