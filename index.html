@@ -7353,10 +7353,13 @@ function fmChartsZeichnen(g, reihe){
         backgroundColor:r.map(t=>t.quote!==null && t.quote>=von && t.quote<=bis ? "#43a047" : "#f29d38") },
       { type:"line", label:"Temperatur (max)", data:r.map(t=>typeof t.tmax==="number"?t.tmax:null), yAxisID:"y2", borderColor:"#d32f2f", backgroundColor:"#d32f2f", pointRadius:2, borderWidth:2, order:1 },
       { type:"bar", label:"Regen mm", data:r.map(t=>t.regen||0), yAxisID:"y3", backgroundColor:"rgba(100,170,240,.55)", order:3 },
-      { type:"line", label:"Zielbereich", data:r.map(()=>bis), yAxisID:"y", borderColor:"rgba(67,160,71,.5)", borderDash:[4,4], pointRadius:0, borderWidth:1, fill:false, order:0 }
+      // Zielbereich als hellgrünes Band von „von“ bis „bis“ (Wunsch Fritz 18.12.: nur die Linie bei 5 % sah aus, als wäre alles darunter im Soll)
+      { type:"line", label:"Zielbereich", data:r.map(()=>von), yAxisID:"y", borderColor:"rgba(67,160,71,.6)", borderDash:[4,4], pointRadius:0, borderWidth:1, fill:false, order:0 },
+      { type:"line", label:"Zielbereich bis", data:r.map(()=>bis), yAxisID:"y", borderColor:"rgba(67,160,71,.6)", borderDash:[4,4], pointRadius:0, borderWidth:1,
+        fill:"-1", backgroundColor:"rgba(67,160,71,.22)", order:0 }
     ]}, options:{ responsive:true, maintainAspectRatio:false, animation:false,
       interaction:{ mode:"index", intersect:false },
-      plugins:{ legend:{ position:"bottom", labels:{ color:schrift, boxWidth:12 } } },
+      plugins:{ legend:{ position:"bottom", labels:{ color:schrift, boxWidth:12, filter:i=>i.text!=="Zielbereich bis" } } },
       scales:{
         x:{ ticks:{ color:schrift, maxRotation:0, autoSkip:true } },
         y:{ position:"left", min:Math.floor(minQuote), max:Math.ceil(maxQuote), title:{ display:true, text:"Rest %", color:schrift }, ticks:{ color:schrift } },
