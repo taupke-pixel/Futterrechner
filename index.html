@@ -7107,10 +7107,10 @@ function fmZuschlagVorschlag(g, quote, basis){
   const roh=Math.round((b+ziel-Math.round(quote*10)/10)*10)/10;
   return { vorher, roh, neu:Math.max(0, Math.min(roh, Math.max(fmWert("zuschlagMax"), vorher))) };
 }
-// Zuschlag, der bei der Mischung t galt: „vorher“ der ersten Änderung dieser Gruppe nach der Mischung, sonst der jetzige
+// Zuschlag, der bei der Mischung t galt: „vorher“ der ersten Änderung dieser Gruppe nach der Mischung, sonst der jetzige (ohne die einmalige Übernahme beim ersten Start, erst:true)
 function fmZuschlagBei(g, t){
   const nach=x=>x && typeof x.zeit==="string" && (t.zeit ? x.zeit>t.zeit : x.zeit.slice(0,10)>t.datum);
-  const p=(fmCfg.protokoll||[]).filter(x=>(x.gid ? x.gid===g.id : x.gruppe===g.name) && typeof x.vorher==="number" && nach(x))
+  const p=(fmCfg.protokoll||[]).filter(x=>(x.gid ? x.gid===g.id : x.gruppe===g.name) && !x.erst && typeof x.vorher==="number" && nach(x))
     .sort((a,b)=>a.zeit<b.zeit?-1:a.zeit>b.zeit?1:0);
   return p.length ? p[0].vorher : fmZuschlag(g);
 }
@@ -7604,7 +7604,7 @@ function fmHmBasis(g, n){
     const anz=num((data[g.karte]||{}).anz), z=Math.round((anz/n-1)*1000)/10;
     if(g.art==="rest" && anz>0 && Number.isFinite(z) && Math.abs(anz-fmTierzahlMitZuschlag(g, n))>=0.05){
       const neuZ=Math.max(0, Math.min(50, z));
-      if(Math.abs(neuZ-fmZuschlag(g))>=0.05){ (fmCfg.protokoll=fmCfg.protokoll||[]).push({ zeit:new Date().toISOString(), geraet:geraeteUid, gruppe:g.name, gid:g.id, art:"hand", vorher:fmZuschlag(g) }); g.zuschlag=neuZ; }
+      if(Math.abs(neuZ-fmZuschlag(g))>=0.05){ (fmCfg.protokoll=fmCfg.protokoll||[]).push({ zeit:new Date().toISOString(), geraet:geraeteUid, gruppe:g.name, gid:g.id, art:"hand", vorher:fmZuschlag(g), erst:true }); g.zuschlag=neuZ; }
     }
     setTimeout(fmCfgMerken,0);
   }
