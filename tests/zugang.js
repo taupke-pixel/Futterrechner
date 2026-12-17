@@ -23,6 +23,9 @@ async function vorbereiten(context, page, modus) {
   // Einstellungs-Gruppen (13.12.2026) im Test von Anfang an offen, damit die Tests die Felder wie bisher bedienen können
   // (gemerkter Zustand im Gerät hat Vorrang; tests/einst-gruppen.js prüft das Auf-/Zuklappen selbst)
   await context.addInitScript(() => { window.einstGruppenTestOffen = true; });
+  // Rechner-Übersicht (18.12.2026: nach Speichern zuklappen, Haken, nur eine Karte offen, Stall 1 schmal) im Test aus,
+  // damit die Anzeige wie in der alten Fassung bleibt (Vergleichstests); tests/fm-rechner-zuklappen.js prüft sie selbst
+  await context.addInitScript(() => { window.rechnerUebersichtTestAus = true; });
   // Hinweisleiste des Firebase-Emulators ausblenden (gibt es nur im lokalen Test, verdeckt sonst Knöpfe)
   if (modus === "emulator") await context.addInitScript(() => {
     const s = () => { const st = document.createElement("style"); st.textContent = ".firebase-emulator-warning{display:none!important}"; document.head.appendChild(st); };

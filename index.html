@@ -676,6 +676,17 @@ html.gross.dunkel .zusammen-stall,html.gross.dunkel .fm-abladen-zeile{background
 html.gross.dunkel .ansicht-zahl{color:#c8f5d0}
 html.gross.dunkel .zusammen-stall .ablade-klein,html.gross.dunkel .fm-abladen-zeile .ablade-klein{color:#8fc49a!important}
 html.gross.dunkel #calc .cat-body > table td:nth-child(3),html.gross.dunkel #calc .cat-body > table th:nth-child(3){color:#e3efff;background:#1b2633}
+
+/* RECHNER-ÜBERSICHT (Wunsch Fritz 18.12.2026, nur Anzeige): Haken „heute gespeichert“ im Kartenkopf,
+   bei „zusammen mischen“ der gespeicherte Teil von Stall 1 als schmale Zeile */
+.ru-haken{display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;align-self:center;width:22px;height:22px;
+  border-radius:50%;margin:0 auto 0 8px;background:#fff;color:#27ae60;font-size:14px;font-weight:900;line-height:1}
+.ru-weg{display:none!important}
+.ru-stall1{display:flex;align-items:center;gap:6px;background:#e8f5e9;color:#1b5e20;border-radius:8px;padding:7px 10px;margin:0 0 8px;
+  font-size:14px;font-weight:bold;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.ru-stall1 .ru-pfeil{margin-left:auto;opacity:.6;font-weight:normal}
+html.dunkel .ru-haken{background:#e6eaee;color:#1f7a42}
+html.dunkel .ru-stall1{background:#17351f;color:#9be3a8}
 </style>
 <script>
 // Ältere App-Version (1.0/1.1) auf Android 15 oder neuer erkennen → Abstand zu Status-/Bedienleiste (siehe CSS app-rand)
@@ -10808,6 +10819,82 @@ showTab=function(t){
 fmSicher(tsEinbauen);
 fmSicher(ansichtEinstEinbauen);
 ansichtZeigen();
+
+/* === RECHNER-ÜBERSICHT (Wunsch Fritz 18.12.2026): nur Bedienung/Anzeige – rechnet nichts, Speichern bleibt unverändert ===
+   1. Nach „Speichern“ klappt die Karte zu; im Kartenkopf steht ein Haken ✓, solange die Karte HEUTE gespeichert ist
+      (aus der History: Eintrag mit heutigem Datum und passender Kategorie; „zusammen mischen“: beide Gruppen gespeichert).
+   2. Immer nur eine Karte offen: wer eine Karte aufklappt, klappt alle anderen zu (Zuklappen der offenen = alle zu).
+   3. „Zusammen mischen“: Stall 1 gespeichert, Gruppe 2 noch nicht → der Teil von Stall 1 schrumpft auf eine schmale Zeile
+      „✓ … gespeichert · … kg“ (antippen = wieder aufklappen, nur auf diesem Gerät bis zum Neuladen).
+   Der Zuklapp-Zustand ist wie bisher data[k].collapsed (Kopf antippen). Automatische Tests schalten das Ganze über
+   window.rechnerUebersichtTestAus ab (tests/zugang.js), damit der Vergleich mit der alten Fassung gleich bleibt. */
+function ruAus(){ return !!window.rechnerUebersichtTestAus; }
+// Datenschlüssel einer Rechner-Karte (data[k]) aus ihrem Kopf; gemeinsame Karte „zusammen mischen“ = kuehe
+function ruKarteKey(karte){
+  if(karte.classList.contains("zusammen-karte")) return "kuehe";
+  const h=karte.querySelector(":scope > .cat-header"); if(!h) return null;
+  return ALLE_KATEGORIEN.find(c=>h.classList.contains("cat-"+c)) || null;
+}
+function ruKarteGespeichert(k, zusammen){ return zusammen ? alreadySavedToday("kuehe") && alreadySavedToday("kuehe2") : alreadySavedToday(k); }
+function ruSichtbareKarten(){
+  return [...document.querySelectorAll("#calc > .category")].filter(c=>c.style.display!=="none" && ruKarteKey(c) && data[ruKarteKey(c)]);
+}
+// 1. Haken in den Kartenköpfen (bei jedem Zeichnen neu aus der History – stimmt also auch nach Neuladen)
+let ruStall1Offen=false;
+function ruRechnerErgaenzen(){
+  if(ruAus()) return;
+  ruSichtbareKarten().forEach(karte=>{
+    const k=ruKarteKey(karte), zus=karte.classList.contains("zusammen-karte"), kopf=karte.querySelector(":scope > .cat-header");
+    if(kopf && !kopf.querySelector(".ru-haken") && ruKarteGespeichert(k, zus)){
+      const pfeil=kopf.lastElementChild;
+      const haken=`<span class="ru-haken" title="heute gespeichert" aria-label="heute gespeichert">✓</span>`;
+      if(pfeil) pfeil.insertAdjacentHTML("beforebegin", haken); else kopf.insertAdjacentHTML("beforeend", haken);
+    }
+    if(zus) ruStall1Schmal(karte);
+  });
+}
+// 3. „Zusammen mischen“: gespeicherter Teil von Stall 1 als schmale Zeile (Tierzahl von Gruppe 2 bleibt sichtbar)
+function ruStall1Schmal(karte){
+  const body=karte.querySelector(":scope > .cat-body"); if(!body || body.querySelector(".ru-stall1")) return;
+  if(!alreadySavedToday("kuehe") || alreadySavedToday("kuehe2")) return;
+  let ende=body.querySelector(".zusammen-total1"); if(!ende) return;
+  while(ende.parentElement && ende.parentElement!==body) ende=ende.parentElement;
+  if(ende.parentElement!==body) return;
+  const t=document.getElementById("total-zusammen1"), e=historyData.find(x=>x && x.kategorie==="kuehe" && x.datum===getToday());
+  const kg = t && parseFloat(t.dataset.val)>0 ? parseFloat(t.dataset.val) : (e ? num(e.gesamt)||0 : 0);
+  if(!ruStall1Offen){
+    for(const c of [...body.children]){
+      if(!c.querySelector(".zusammen-anz2")) c.classList.add("ru-weg");
+      if(c===ende) break;
+    }
+  }
+  body.insertAdjacentHTML("afterbegin", `<div class="ru-stall1" onclick="ruStall1Umschalten()">✓ ${fmEsc(globalCfg.kueheName)} gespeichert · ${kg.toFixed(0)} kg<span class="ru-pfeil">${ruStall1Offen ? "▲" : "▼"}</span></div>`);
+}
+function ruStall1Umschalten(){ ruStall1Offen=!ruStall1Offen; buildCalc(); }
+const _buildCalcVorUebersicht=buildCalc;
+buildCalc=function(){ _buildCalcVorUebersicht(); fmSicher(ruRechnerErgaenzen); };
+// 2. Akkordeon: läuft VOR dem onclick des Kopfs (Fangphase). Wird eine zugeklappte Karte geöffnet, alle anderen zuklappen –
+//    das Speichern und Neuzeichnen macht danach der bisherige onclick des Kopfs (save(); buildCalc();).
+document.addEventListener("click", ev=>{
+  if(ruAus()) return;
+  const kopf=ev.target && ev.target.closest && ev.target.closest("#calc > .category > .cat-header"); if(!kopf) return;
+  const karte=kopf.parentElement, k=ruKarteKey(karte);
+  if(!k || !karte.classList.contains("collapsed")) return;
+  ruSichtbareKarten().forEach(c=>{ const kk=ruKarteKey(c); if(c!==karte && kk!==k) data[kk].collapsed=true; });
+}, true);
+// 1. Nach dem Speichern zuklappen: nur wenn die Karte dadurch gerade „heute gespeichert“ geworden ist
+function ruNachSpeichern(k, zusammen, vorher){
+  if(ruAus() || vorher || !data[k] || !ruKarteGespeichert(k, zusammen)) return;
+  data[k].collapsed=true; save(); buildCalc();
+}
+const _saveHistoryVorUebersicht=saveHistory;
+saveHistory=function(cat){ const v=alreadySavedToday(cat); _saveHistoryVorUebersicht(cat); ruNachSpeichern(cat, false, v); };
+const _saveRestBullenVorUebersicht=saveRestBullenHistory;
+saveRestBullenHistory=function(){ const v=alreadySavedToday("restbullen"); _saveRestBullenVorUebersicht(); ruNachSpeichern("restbullen", false, v); };
+const _kuehe2SpeichernVorUebersicht=kuehe2Speichern;
+kuehe2Speichern=function(){ const v=alreadySavedToday("kuehe2"); _kuehe2SpeichernVorUebersicht(); ruNachSpeichern("kuehe2", false, v); };
+const _zusammenSpeichernVorUebersicht=zusammenSpeichern;
+zusammenSpeichern=function(nr){ const v=ruKarteGespeichert("kuehe", true); ruStall1Offen=false; _zusammenSpeichernVorUebersicht(nr); ruNachSpeichern("kuehe", true, v); };
 
 // Start: Freigabe-Link (?approve= / ?deny=), Einladung per QR-Code (?einladung=) oder normale App
 (async()=>{
