@@ -7061,8 +7061,8 @@ function fmReiheBewerten(reihe){
     // verladen (mehr als geplant): die Mehrmenge liegt am nächsten Tag zusätzlich im Rest → für die Restquote abziehen
     const m=t.mehr||0;
     t.quote = (t.rest!==null && t.vorlage-m>0) ? Math.max(0, t.rest-m)/(t.vorlage-m)*100 : null;
-    // t.quoteRoh (Wunsch Fritz 17.12.): derselbe Wert ohne Untergrenze 0 – NUR Anzeige („auf 24 Std. fehlen 4 %“ = −4 %).
-    // Empfehlung, Ausreißer und Leergefressen rechnen weiter mit t.quote.
+    // t.quoteRoh (Wunsch Fritz 17.12.): derselbe Wert ohne Untergrenze 0 („auf 24 Std. fehlen 4 %“ = −4 %). Anzeige und seit 18.12.
+    // auch Empfehlung (fmBewertung); Ausreißer und Frühwarnung rechnen weiter mit t.quote.
     t.quoteRoh = t.quote===null ? null : (t.rest-m)/(t.vorlage-m)*100;
     t.jeTier = (t.rest!==null && t.tiere>0) ? (t.vorlage-t.rest)/t.tiere : null;
     // Mit Uhrzeit auf 24 Std. umrechnen: früher/später gefüttert ist kein Fehler (mehr gefüttert, um später zu füttern = passt)
@@ -7145,13 +7145,15 @@ function fmBewertung(g, reihe){
     if((art==="mehr" ? d<0 : d>0) || (d===0 && Math.abs(basis-z.vorher)>=0.05)){ b.art="ok"; return ` · schon ${art==="mehr"?"erhöht":"gesenkt"} auf ${fmZahl(z.vorher)} %`; }
     b.art=art; b.zNeu=z.neu; b.zRoh=z.roh; return d ? ` · Fressmenge ${d>0?"+":"−"}${fmZahl(Math.abs(d))} %` : ""; };
   if(leer.length>=fmWert("leerTage") && leer.every(x=>x.rest===0) && leer[leer.length-1]===t && !hitzeKommt){
-    b.text=`Leergefressen (${leer.length} Tage)`+vor("mehr", 0); return b;
+    b.text=`Leergefressen (${leer.length} Tage)`+vor("mehr", Math.min(0, b.quoteRoh)); return b;
   }
-  if(t.quote<fmWert("restZielVon")){
+  // 18.12. (Freigabe Fritz): bewertet und vorgeschlagen wird mit dem Wert MIT Minus (auf 24 Std. fehlen 4 % → −4 %)
+  const qv=b.quoteRoh;
+  if(qv<fmWert("restZielVon")){
     if(hitzeKommt){ b.art="ok"; b.text=`${b.wann} ${q} · Hitze angesagt, nicht erhöhen`; return b; }
-    b.text=`${b.wann} ${q} · fressen alles auf`+vor("mehr", t.quote); return b;
+    b.text=`${b.wann} ${q} · fressen alles auf`+vor("mehr", qv); return b;
   }
-  if(t.quote>fmWert("restZielBis")){ b.text=`${b.wann} ${q} · zu viel übrig`+vor("weniger", t.quote); return b; }
+  if(qv>fmWert("restZielBis")){ b.text=`${b.wann} ${q} · zu viel übrig`+vor("weniger", qv); return b; }
   b.art="ok"; b.text=`${b.wann} ${q} · passt`; return b;
 }
 
@@ -7576,7 +7578,7 @@ function fmVorschlagRest(g, k, anzeigen){
   const tiere = n>0 ? Math.round(n*(1+neu/100)*10)/10 : Math.round(num(data[k].anz)*(1+neu/100)/(1+vorher/100)*10)/10;
   // Grundlage ist der neueste Tag mit Rest (Vortag), siehe fmBewertung
   const grund = /^Leergefressen/.test(b.text) ? `Leergefressen (${fmWert("leerTage")} Tage)`
-    : b.art==="mehr" ? `${b.wann} nur ${fmProzentRest(b.quoteRoh)} %${b.std}` : `${b.wann} ${fmZahl(b.quote.toFixed(1))} %${b.std} (zu viel übrig)`;
+    : b.art==="mehr" ? `${b.wann} nur ${fmProzentRest(b.quoteRoh)} %${b.std}` : `${b.wann} ${fmProzentRest(b.quoteRoh)} %${b.std} (zu viel übrig)`;
   return { art:b.art, vorher, neu, roh, tiere, grund };
 }
 // Chip an der Tierzahl (Wunsch Fritz 05.12.): im Normalfall NICHTS – im Feld „Tiere“ steht schon Herdenmanager × (1 + Zuschlag).
