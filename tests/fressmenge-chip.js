@@ -74,14 +74,14 @@ async function main() {
       assert.deepStrictEqual(r, [{ t: "▲ 2 % mehr", aus: true, klick: false }]);
     });
 
-    await pruefe("Chip antippen: Zuschlag 4 → 6 %, Tierzahl 37 × 1,06 = 39,2, Protokoll; danach kein Chip, „sammelt neue Werte“", async () => {
+    await pruefe("Chip antippen: Zuschlag 4 → 6 %, Tierzahl 37 × 1,06 = 39,2, Protokoll; danach kein Chip, „schon erhöht auf 6 %“ (Rest vor der Änderung zählt mit dem alten Zuschlag, 17.12.)", async () => {
       const vorher = await page.evaluate(() => (fmCfg.protokoll || []).length);
       await page.locator(".zusammen-karte .fm-rest-chip").first().click();
       const r = await page.evaluate(() => { const g = fmCfg.gruppen.find(x => x.id === "g1");
         return { z: g.zuschlag, anz: data.kuehe.anz, p: fmCfg.protokoll.slice(-1)[0], n: fmCfg.protokoll.length, t: fmBewertung(g, fmReihe(g)).text }; });
       assert.strictEqual(r.z, 6); assert.strictEqual(r.anz, 39.2);
       assert.strictEqual(r.n, vorher + 1); assert.strictEqual(r.p.art, "mehr"); assert.strictEqual(r.p.vorher, 4);
-      assert(r.t.startsWith("Rest-Zuschlag jetzt 6 % · sammelt neue Werte"), r.t);
+      assert(r.t.includes("(bei 4 %)") && r.t.endsWith(" · schon erhöht auf 6 %"), r.t);
       assert.deepStrictEqual((await karte()).chips, []);
     });
 

@@ -227,7 +227,7 @@ async function main() {
       assert.deepStrictEqual(await page.evaluate(() => historyData.find(e => e.kategorie === "restbullen").reste), { kuehe: 140 });
     });
 
-    await pruefe("Nach „Übernehmen“ verschwindet der Vorschlag: es zählen nur Fütterungen danach („Rest-Zuschlag jetzt … · sammelt neue Werte“)", async () => {
+    await pruefe("Nach „Übernehmen“ verschwindet der Vorschlag: der Rest davor zählt mit dem alten Zuschlag („schon erhöht auf 8 %“, 17.12.)", async () => {
       const r = await page.evaluate(() => {
         const g = fmGruppeZuKarte("kuehe"); delete g.zuschlagSeit; g.zuschlag = 4;
         historyData = historyData.filter(e => e.kategorie !== "restbullen" && e.kategorie !== "kuehe");
@@ -244,8 +244,8 @@ async function main() {
         const box = document.querySelector('.fm-auswertung[data-gruppe="' + g.id + '"]');
         return { vor: vor.art, nach: nach.art, text: nach.text, knopf: !!box.querySelector("button.save-btn"), zuschlag: g.zuschlag };
       });
-      assert.strictEqual(r.vor, "mehr"); assert.strictEqual(r.nach, "warten"); assert.strictEqual(r.zuschlag, 8);   // leergefressen: 4 + (4 − 0)
-      assert(r.text.startsWith("Rest-Zuschlag jetzt 8 % · sammelt neue Werte"), r.text);
+      assert.strictEqual(r.vor, "mehr"); assert.strictEqual(r.nach, "ok"); assert.strictEqual(r.zuschlag, 8);   // leergefressen: 4 + (4 − 0)
+      assert(r.text.endsWith(" · schon erhöht auf 8 %"), r.text);
       assert(!r.knopf, "Übernehmen-Knopf noch da");
     });
 

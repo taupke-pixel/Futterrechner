@@ -134,12 +134,12 @@ async function main() {
       assert(b.vorschlag.grund.includes("(nach 18 Std., auf 24 Std. gerechnet)"), b.vorschlag.grund);
     });
 
-    await pruefe("Nach „übernehmen“: Vortag liegt vor der Änderung → „sammelt neue Werte“, kein zweiter Vorschlag", async () => {
+    await pruefe("Nach „übernehmen“: Vortag liegt vor der Änderung → zählt mit dem alten Zuschlag: „schon gesenkt auf 1 %“, kein zweiter Vorschlag (17.12.)", async () => {
       await anlegen([[3, 4], [2, 4], [1, 7]]);
       await page.evaluate(() => fmVorschlagRestUebernehmen("g1", "kuehe"));
       const b = await bewertung();
-      assert.strictEqual(b.art, "warten", JSON.stringify(b));
-      assert(b.text.startsWith("Rest-Zuschlag jetzt 1 % · sammelt neue Werte"), b.text);
+      assert.strictEqual(b.art, "ok", JSON.stringify(b));
+      assert(b.text.includes("(bei 4 %)") && b.text.endsWith(" · schon gesenkt auf 1 %"), b.text);
       assert.strictEqual(b.vorschlag, null);
     });
 
