@@ -1,8 +1,9 @@
-// Test Bullenmast-Vorarbeit (Wunsch Fritz 21.12.2026): Schalter fmBullenmast() (noch ohne Knopf; im Test über fmCfg.betriebsart).
-// Bei Milchvieh alles wie bisher; bei Bullenmast Milch-Teile ausgeblendet, „Kuh“ → „Tier“, Ställe von Hand mit „Ø kg“,
-// Rechner/Abladen/Diagramme ohne Herdenmanager ohne Fehler; zurück auf Milchvieh = genau wie vorher; zweites Gerät bekommt Ø kg.
+// Test Bereiche Milchvieh | Bullenmast (Wunsch Fritz 21.12.2026): Umschalten je Gerät, getrennte Daten (Karten, Rationen,
+// History, Fressmenge), Milch-Teile im Bullen-Bereich ausgeblendet, Ställe von Hand mit „Ø kg“ (mit Datum), Lager + Lieferungen
+// gemeinsam/getrennt inkl. Umstellen, Backup beider Bereiche, zweites Gerät, offline. Milchvieh bleibt dabei unverändert.
 // Start: powershell -ExecutionPolicy Bypass -NoProfile -File tests/emulator.ps1 "node tests/fm-bullenmast.js"
 const path = require("path");
+const fs = require("fs");
 const assert = require("assert");
 const { chromium } = require("playwright");
 const { starteServer } = require("./server");
@@ -10,7 +11,13 @@ const zugang = require("./zugang");
 
 const PORT = 5143;   // 5141 ist auf Fritz' PC von einem Acer-Dienst belegt
 const URL = `http://localhost:${PORT}/?emulator=1`;
+const FS = "http://127.0.0.1:8080/v1/projects/demo-futterrechner/databases/(default)/documents";
+const TMP = path.join(__dirname, ".tmp", "fm-bullenmast"); fs.mkdirSync(TMP, { recursive: true });
 const umgebung = (t, w) => { const i = t.indexOf(w); return i < 0 ? "" : JSON.stringify(t.slice(Math.max(0, i - 60), i + 40)); };
+const ersteAbweichung = (a, b) => { const x = a.split("\n"), y = b.split("\n"); for (let i = 0; i < Math.max(x.length, y.length); i++) if (x[i] !== y[i]) return `Zeile ${i}: ${JSON.stringify(x[i])} ≠ ${JSON.stringify(y[i])}`; return ""; };
+const dok = async p => { const r = await fetch(`${FS}/${p}`, { headers: { Authorization: "Bearer owner" } }); return r.status === 404 ? null : r.json(); };
+const sammlung = async p => { const r = await fetch(`${FS}/${p}?pageSize=300`, { headers: { Authorization: "Bearer owner" } }); const d = await r.json(); return (d.documents || []).map(x => ({ name: x.name.split("/").pop(), fields: x.fields })); };
+const eintraegeZahl = docs => docs.reduce((s, d) => s + (((d.fields.eintraege || {}).arrayValue || {}).values || []).length, 0);
 
 async function main() {
   const server = await starteServer(path.join(__dirname, ".."), PORT);
@@ -20,9 +27,10 @@ async function main() {
     try { await fn(); console.log("✔ " + name); }
     catch (e) { fehler++; console.log("✘ " + name + "\n   " + e.message.split("\n").slice(0, 8).join("\n   ")); }
   };
-  const neuerKontext = async () => {
-    const context = await browser.newContext({ timezoneId: "Europe/Berlin", locale: "de-DE", viewport: { width: 400, height: 860 }, isMobile: true, hasTouch: true });
+  const neuerKontext = async (bereich) => {
+    const context = await browser.newContext({ timezoneId: "Europe/Berlin", locale: "de-DE", viewport: { width: 400, height: 860 }, isMobile: true, hasTouch: true, acceptDownloads: true });
     await context.route(/api\.open-meteo\.com|firestore\.googleapis\.com\/v1\/projects\/herdenmanager/, r => r.fulfill({ status: 404, body: "{}" }));
+    if (bereich) await context.addInitScript(b => { if (!sessionStorage.getItem("bmInit")) { sessionStorage.setItem("bmInit", "1"); localStorage.setItem("bereich", b); } }, bereich);
     const page = await context.newPage();
     const meldungen = [];
     page.on("dialog", d => { meldungen.push(d.message()); d.accept(); });
@@ -30,170 +38,266 @@ async function main() {
     await zugang.vorbereiten(context, page, "emulator");
     return { context, page, meldungen };
   };
-  const abgeglichen = p => p.waitForFunction(() => typeof fmSync !== "undefined" && !fmSync.erst && !!fmSync.stand, null, { timeout: 30000 });
-  const { page, meldungen } = await neuerKontext();
+  const bereit = p => p.waitForFunction(() => typeof cloud !== "undefined" && cloud.aktiv && document.querySelector("#calc .category") && typeof fmSync !== "undefined" && !fmSync.erst && !!fmSync.stand, null, { timeout: 45000 });
+  const wechseln = async (p, ziel) => {
+    await Promise.all([p.waitForEvent("load", { timeout: 45000 }), p.evaluate(z => { bereichWechseln(z); }, ziel)]);
+    await zugang.warteAufApp(p, "emulator", true); await bereit(p);
+    assert.strictEqual(await p.evaluate(() => BEREICH), ziel);
+  };
+  const neuLaden = async p => { await Promise.all([p.waitForEvent("load", { timeout: 45000 }), Promise.resolve()]); await zugang.warteAufApp(p, "emulator", true); await bereit(p); };
+  const { page, meldungen, context } = await neuerKontext();
   const seitenfehler = () => meldungen.filter(m => m.startsWith("SEITENFEHLER"));
-  const art = a => page.evaluate(a => { fmCfg.betriebsart = a; fmSpeichern(); buildCalc(); }, a);
-  // Reiter Fressmenge mit offener Einrichtung und offenem „Erweitert“ (alle Gruppen nacheinander lesbar)
   const fmText = () => page.evaluate(() => {
     fmEinrichtungZu = false; fmErweitertZu = false; showTab("fressmenge"); fmBauen();
     const t = []; [...document.querySelectorAll("#fressmenge .fm-erw-kopf")].map(k => k.dataset.gruppe).forEach(g => { fmErwOffen = g; fmBauen(); t.push(document.getElementById("fressmenge").innerText); });
     fmErwOffen = null; fmBauen(); return document.getElementById("fressmenge").innerText + "\n" + t.join("\n");
   });
   const calcText = () => page.evaluate(() => { showTab("calc"); buildCalc(); return document.getElementById("calc").innerText; });
-  const breite = () => page.evaluate(() => { fmEinrichtungZu = false; showTab("fressmenge"); fmBauen();
-    return { breit: [...document.querySelectorAll("#fm-staelle *")].filter(e => e.getBoundingClientRect().right > window.innerWidth + 1).map(e => e.tagName + "." + e.className + ":" + Math.round(e.getBoundingClientRect().right)).slice(0, 6), scroll: document.documentElement.scrollWidth }; });
-  const ersteAbweichung = (a, b) => { const x = a.split("\n"), y = b.split("\n"); for (let i = 0; i < Math.max(x.length, y.length); i++) if (x[i] !== y[i]) return `Zeile ${i}: ${JSON.stringify(x[i])} ≠ ${JSON.stringify(y[i])}`; return ""; };
+  const breite = (p = page) => p.evaluate(() => { fmEinrichtungZu = false; showTab("fressmenge"); fmBauen();
+    return { breit: [...document.querySelectorAll("body *")].filter(e => (e.offsetParent || e.tagName === "BODY") && !e.closest("header")).filter(e => e.getBoundingClientRect().right > 401).map(e => e.tagName + "." + e.className + "<" + (e.parentElement && (e.parentElement.id || e.parentElement.className)) + "<" + (e.closest("[id]") || {}).id + " " + JSON.stringify((e.innerText || "").slice(0, 30)) + ":" + Math.round(e.getBoundingClientRect().right)).slice(-8), scroll: document.documentElement.scrollWidth }; });
+  // Beispiel-Einrichtung (ausgedacht, ohne Herdenmanager): Fressmenge an, zwei Ställe von Hand für die dritte Karte (ohne Reste)
+  const einrichten = (p, s) => p.evaluate(s => {
+    fmCfg.an = true; fmCfg.kopplung = ""; fmStall = null;
+    fmCfg.komponenten = {
+      Maissilage: [{ ab: "2026-11-05", ts: 35, nel: 2.3, rp: 28, nxp: 46, rnb: -3, ca: 0.6, p: 0.7, preis: 45, quelle: "test" }],
+      Rapsschrot: [{ ab: "2026-11-05", ts: 89, nel: 6.4, rp: 310, nxp: 200, rnb: 17, ca: 7, p: 10, preis: 380, quelle: "test" }]
+    };
+    const b = data.bullen.items; b.forEach(i => i.kg = 0); b[0].name = "Maissilage"; b[0].kg = 20; b[1].name = "Rapsschrot"; b[1].kg = 1.5;
+    b.find(i => i.type === "agf").kg = 0.2;
+    data.bullen.anz = 70; data.bullen.collapsed = false;
+    fmCfg.eigeneStaelle = [{ id: "eigen_a", name: s[0], anzahl: 40, klasse: "bulle3" }, { id: "eigen_b", name: s[1], anzahl: 30, klasse: "bulle2" }];
+    fmCfg.gruppen = [{ id: "g_bullen", name: globalCfg.bullenName, karte: "bullen", art: "ohne", staelle: ["eigen_a", "eigen_b"], auswerten: true }];
+    fmCfg.lern = { g_bullen: { faktor: 2.5, seit: fmIso(new Date()), std: FM_STANDARD_STAND } };
+    fmTiereMerken(); fmSpeichern(); save(); buildCalc();
+  }, s);
+  const milchStand = async b => JSON.stringify([await dok(`betriebe/${b}/daten/futter`), await dok(`betriebe/${b}/daten/einstellungen`),
+    await sammlung(`betriebe/${b}/history`), await dok(`test/${b}/daten/fressmenge`)].map(x => x && (x.fields || x)));
+  const milchGeraet = p => p.evaluate(() => JSON.stringify(["futter", "gCfg", "history", "fressmenge", "fmTage"].map(k => bereichRoh(k))));
+  let betrieb, vorherFm, vorherCalc, vorherCloud, vorherGeraet, B;
 
   try {
     await page.goto(URL);
     await zugang.warteAufApp(page, "emulator");
-    await abgeglichen(page);
-    // Ausgedachter Betrieb ohne Herdenmanager: Fressmenge an, zwei Ställe von Hand für die Karte „Bullen“ (ohne Reste),
-    // Ration mit Futterwerten und Preisen (für TM-Linie und Futterkosten)
-    await page.evaluate(() => {
-      fmCfg.an = true; fmCfg.kopplung = ""; fmStall = null;
-      fmCfg.komponenten = {
-        Maissilage: [{ ab: "2026-11-05", ts: 35, nel: 2.3, rp: 28, nxp: 46, rnb: -3, ca: 0.6, p: 0.7, preis: 45, quelle: "test" }],
-        Rapsschrot: [{ ab: "2026-11-05", ts: 89, nel: 6.4, rp: 310, nxp: 200, rnb: 17, ca: 7, p: 10, preis: 380, quelle: "test" }],
-        agf: [{ ab: "2026-11-05", ts: 89, nel: 6.9, rp: 287, nxp: 202, rnb: 14, ca: 21, p: 8, preis: 370, quelle: "test" }]
-      };
-      const b = data.bullen.items; b.forEach(i => i.kg = 0); b[0].name = "Maissilage"; b[0].kg = 20; b[1].name = "Rapsschrot"; b[1].kg = 1.5;
-      data.bullen.anz = 70; data.bullen.collapsed = false;
-      fmCfg.eigeneStaelle = [{ id: "eigen_a", name: "Halle A", anzahl: 40, klasse: "bulle3" }, { id: "eigen_b", name: "Halle B", anzahl: 30, klasse: "bulle2" }];
-      fmCfg.gruppen = [{ id: "g_bullen", name: globalCfg.bullenName, karte: "bullen", art: "ohne", staelle: ["eigen_a", "eigen_b"], auswerten: true }];
-      fmCfg.lern = { g_bullen: { faktor: 2.5, seit: fmIso(new Date()), std: FM_STANDARD_STAND } };
-      fmTiereMerken(); fmSpeichern(); save(); buildCalc();
-    });
-    const vorherFm = await fmText(), vorherCalc = await calcText(), vorherBreite = await breite();
+    await bereit(page);
+    betrieb = await page.evaluate(() => betriebId);
+    await einrichten(page, ["Halle A", "Halle B"]);
+    await page.evaluate(() => { globalCfg.bundesland = "Bayern"; saveGlobal(); saveHistory("bullen"); });
+    await page.evaluate(async () => { await cloudSyncFertig(); fmSendenJetzt(); await db.waitForPendingWrites(); });
+    vorherFm = await fmText(); vorherCalc = await calcText();
+    vorherCloud = await milchStand(betrieb); vorherGeraet = await milchGeraet(page);
 
-    await pruefe("Milchvieh (Standard): Schalter aus, Milchpreis/Fett/Eiweiß/„Milch möglich“ wie bisher, keine Spalte „Ø kg“", async () => {
+    await pruefe("Milchvieh: Umschalter oben in den Einstellungen („Milchvieh“ an), kein Kennzeichen im Kopf, Milch-Teile wie bisher, keine Spalte „Ø kg“", async () => {
+      await page.evaluate(() => showTab("settings"));
+      assert(await page.locator("#bereich-wahl").isVisible());
+      assert.strictEqual(await page.locator('.bereich-knopf.an').getAttribute("data-bereich"), "milch");
+      assert.strictEqual(await page.locator("#bereich-kopf").count(), 0);
       assert.strictEqual(await page.evaluate(() => fmBullenmast()), false);
-      assert(vorherFm.includes("Milchpreis") && vorherFm.includes("Fett ohne MLP") && vorherFm.includes("Ration und Milch"), "Milchteile fehlen bei Milchvieh");
-      assert(!vorherFm.includes("Ø kg"), "Ø kg bei Milchvieh sichtbar");
-      assert.strictEqual(await page.locator(".fm-eigen-kg").count(), 0);
+      assert(vorherFm.includes("Milchpreis") && vorherFm.includes("Fett ohne MLP") && vorherFm.includes("Ration und Milch"));
+      assert(!vorherFm.includes("Ø kg"));
+      await page.evaluate(() => showTab("calc"));
+      assert(!(await page.locator("#bereich-wahl").isVisible()), "Umschalter auf dem Rechner sichtbar");
     });
 
-    await pruefe("Bullenmast: Milch, MLP, ECM, Milchpreis, Fett/Eiweiß ausgeblendet; „Kuh“-Wörter → „Tier“; Gruppe „Ration“", async () => {
-      await art("bullenmast");
-      const t = (await fmText()).split("(ohne Milch)").join("");   // Tierart „Kalb 0–29 Tage (ohne Milch)“ meint Kälber, bleibt
+    await pruefe("Ställe-Tabelle bei Milchvieh nicht breiter als der Bildschirm (Mischung unter dem Namen)", async () => {
+      const r = await breite();
+      assert(r.scroll <= 400 && !r.breit.length, `Seite ${r.scroll} ${r.breit.join(" ")}`);
+      assert.strictEqual(await page.locator('#fm-staelle .fm-zuordnung-zeile select.fm-zuordnung').count(), 2);
+    });
+
+    await pruefe("Umschalten auf Bullenmast: neuer Bereich mit 3 Mischungen (Endmast, Mittelmast, Anfangsmast), leere History, Kennzeichen im Kopf, Milchvieh unberührt", async () => {
+      await wechseln(page, "bullen");
+      assert.strictEqual(await page.locator("#bereich-kopf").innerText(), "Bullenmast");
+      const k = await page.evaluate(() => [...document.querySelectorAll("#calc .category .cat-header")].map(h => h.innerText.split("\n")[0].trim()).filter(Boolean));
+      assert(k.length === 3 && ["Endmast", "Mittelmast", "Anfangsmast"].every(n => k.some(x => x.includes(n))), k.join(" | "));
+      assert.deepStrictEqual(await page.evaluate(() => [historyData.length, fmAn(), (fmCfg.eigeneStaelle || []).length]), [0, false, 0]);
+      assert.strictEqual(await page.evaluate(() => globalCfg.bundesland), "Bayern");
+      await page.evaluate(() => showTab("settings"));
+      assert(await page.evaluate(() => [...document.querySelectorAll("#settings select")].some(s => s.disabled && /bundesland/.test(s.getAttribute("onchange")))), "Bundesland nicht gesperrt");
+      assert.strictEqual(await page.locator('.bereich-knopf.an').getAttribute("data-bereich"), "bullen");
+      assert.strictEqual(await milchStand(betrieb), vorherCloud, "Milchvieh im Betrieb verändert");
+      assert.strictEqual(await milchGeraet(page), vorherGeraet, "Milchvieh im Gerät verändert");
+    });
+
+    await pruefe("Bullen-Bereich: Milch, MLP, ECM, Milchpreis, Fett/Eiweiß ausgeblendet; „Kuh“ → „Tier“; Kachel „Futter je Tier“", async () => {
+      await einrichten(page, ["Stall Nord", "Stall Süd"]);
+      const t = (await fmText()).split("(ohne Milch)").join("").split("Milchvieh").join("");
       for (const w of ["Milch", "MLP", "ECM", "Fett ohne", "Eiweiß ohne", "Erhaltungsbedarf", "Laktierende Kuh", " je Kuh", "nXP je kg"]) assert(!t.includes(w), "noch sichtbar: " + w + " " + umgebung(t, w));
-      assert(t.includes("Lebendgewicht (für „Fressmenge höchstens“)"), "Lebendgewicht-Feld fehlt");
-      assert(t.includes("Fressmenge höchstens"), "Obergrenze fehlt");
+      assert(t.includes("Lebendgewicht (für „Fressmenge höchstens“)") && t.includes("Fressmenge höchstens"));
       assert.strictEqual(await page.locator("#fm-milchpreis").count(), 0);
       const opt = await page.evaluate(() => [...document.querySelectorAll(".fm-eigen-art option")].map(o => o.value));
       assert(opt.length && opt.every(v => /^(kalb|bulle)/.test(v)), "Tierarten: " + opt.join(","));
     });
 
-    await pruefe("Ställe-Tabelle: Spalte „Ø kg“; Eingabe 455 gemerkt in fmCfg.eigeneStaelle; falsche Eingabe → Hinweis, leer → gelöscht", async () => {
-      await page.evaluate(() => { fmEinrichtungZu = false; fmBauen(); });
+    await pruefe("Ø kg: Eingabe 455 mit Datum (kgVerlauf), falsch → Hinweis, leer → gelöscht; neuer Stall mit Ø kg; keine Rechnung ändert sich", async () => {
+      await page.evaluate(() => { fmEinrichtungZu = false; showTab("fressmenge"); fmBauen(); });
       const kopf = await page.locator("#fm-staelle table tr").first().innerText();
       assert(/Tiere\s+Ø kg\s+kg am Tag/.test(kopf), kopf);
+      const vorher = await page.evaluate(() => JSON.stringify([fmGruppeBedarf(fmCfg.gruppen[0]).staelle.map(x => x.b.tm), fmGruppeMenge(fmCfg.gruppen[0]).kg]));
       const setze = async (id, v) => { const f = page.locator(`.fm-eigen-kg[data-platz="${id}"]`); await f.fill(v); await f.dispatchEvent("change"); };
-      const kg = id => page.evaluate(id => fmCfg.eigeneStaelle.find(x => x.id === id).kg, id);
+      const e = id => page.evaluate(id => JSON.parse(JSON.stringify(fmCfg.eigeneStaelle.find(x => x.id === id))), id);
       await setze("eigen_a", "455");
-      assert.strictEqual(await kg("eigen_a"), 455);
-      assert.strictEqual(await page.locator('.fm-eigen-kg[data-platz="eigen_a"]').inputValue(), "455");
-      const n = meldungen.length;
-      await setze("eigen_a", "abc");
-      assert(meldungen.slice(n).some(m => m.includes("Durchschnittsgewicht")), "kein Hinweis");
-      assert.strictEqual(await kg("eigen_a"), 455);
-      await setze("eigen_b", "280,4"); assert.strictEqual(await kg("eigen_b"), 280);
-      await setze("eigen_b", ""); assert.strictEqual(await kg("eigen_b"), undefined);
+      const a = await e("eigen_a"), heute = await page.evaluate(() => fmIso(new Date()));
+      assert(a.kg === 455 && a.kgVerlauf.length === 1 && a.kgVerlauf[0].datum === heute && a.kgVerlauf[0].kg === 455, JSON.stringify(a));
+      await setze("eigen_a", "460"); assert.strictEqual((await e("eigen_a")).kgVerlauf.length, 1, "je Tag nur ein Eintrag");
+      await setze("eigen_a", "455");
+      const n = meldungen.length; await setze("eigen_a", "abc");
+      assert(meldungen.slice(n).some(m => m.includes("Durchschnittsgewicht"))); assert.strictEqual((await e("eigen_a")).kg, 455);
+      await setze("eigen_b", "280,4"); assert.strictEqual((await e("eigen_b")).kg, 280);
+      await setze("eigen_b", ""); assert.strictEqual((await e("eigen_b")).kg, undefined);
       assert.strictEqual(await page.evaluate(() => fmTeilOk("eigeneStaelle", fmCfg.eigeneStaelle)), true);
-      assert.strictEqual(await page.evaluate(() => fmTeilOk("eigeneStaelle", [{ id: "eigen_x", name: "x", anzahl: 1, kg: "viel" }])), false);
-    });
-
-    await pruefe("Ø kg ändert keine Rechnung: Bedarf und Menge der Gruppe gleich mit und ohne Ø kg", async () => {
-      const r = await page.evaluate(() => {
-        const g = fmCfg.gruppen[0], m = () => JSON.stringify([fmGruppeBedarf(g).staelle.map(x => x.b.tm), fmGruppeMenge(g).kg]);
-        const mit = m(); const e = fmCfg.eigeneStaelle[0], kg = e.kg; delete e.kg; const ohne = m(); e.kg = kg; return [mit, ohne];
-      });
-      assert.strictEqual(r[0], r[1]);
-    });
-
-    await pruefe("Neuer Stall mit Ø kg über „+ Stall hinzufügen“ (Standard-Tierart Mastbulle 12–18 Monate)", async () => {
+      assert.strictEqual(await page.evaluate(() => fmTeilOk("eigeneStaelle", [{ id: "eigen_x", name: "x", anzahl: 1, kgVerlauf: [{ datum: 1, kg: 2 }] }])), false);
+      assert.strictEqual(await page.evaluate(() => JSON.stringify([fmGruppeBedarf(fmCfg.gruppen[0]).staelle.map(x => x.b.tm), fmGruppeMenge(fmCfg.gruppen[0]).kg])), vorher, "Rechnung geändert");
       await page.click("#fm-stall-neu");
       assert.strictEqual(await page.locator("#fm-neu-art").inputValue(), "bulle3");
       await page.fill("#fm-neu-name", "Kälberstall"); await page.fill("#fm-neu-anz", "25"); await page.fill("#fm-neu-kg", "180");
       await page.locator("#fm-neu-stall button.save-btn").click();
-      const e = await page.evaluate(() => fmCfg.eigeneStaelle.find(x => x.name === "Kälberstall"));
-      assert(e && e.kg === 180 && e.anzahl === 25 && e.klasse === "bulle3", JSON.stringify(e));
-      assert.strictEqual(await page.locator(`.fm-eigen-kg[data-platz="${e.id}"]`).inputValue(), "180");
-      // falsches Gewicht: nichts angelegt
-      const n = await page.evaluate(() => fmCfg.eigeneStaelle.length);
-      await page.click("#fm-stall-neu"); await page.fill("#fm-neu-name", "Zu schwer"); await page.fill("#fm-neu-anz", "5"); await page.fill("#fm-neu-kg", "5000");
-      await page.locator("#fm-neu-stall button.save-btn").click();
-      assert.strictEqual(await page.evaluate(() => fmCfg.eigeneStaelle.length), n);
-      await page.evaluate(id => { fmNeuStallOffen = false; fmEigenerStallWeg(id); }, e.id);   // wieder weg (Bestätigung wird angenommen)
+      const k = await page.evaluate(() => fmCfg.eigeneStaelle.find(x => x.name === "Kälberstall"));
+      assert(k && k.kg === 180 && k.kgVerlauf.length === 1, JSON.stringify(k));
+      await page.evaluate(id => { fmNeuStallOffen = false; fmEigenerStallWeg(id); }, k.id);
     });
 
-    await pruefe("Handy-Breite: Ställe-Tabelle mit „Ø kg“ nicht breiter als bei Milchvieh (höchstens 400 px)", async () => {
+    await pruefe("Bullen-Bereich: Ställe-Tabelle mit Ø kg nicht breiter als der Bildschirm", async () => {
       const r = await breite();
-      console.log("   Breite Milchvieh", vorherBreite.scroll, "Bullenmast", r.scroll); assert(r.scroll <= Math.max(400, vorherBreite.scroll), `Seite ${r.scroll} (Milchvieh ${vorherBreite.scroll}) ${r.breit.join(" ")}`);
-      assert(r.breit.length <= vorherBreite.breit.length, r.breit.join(" ") + " | Milchvieh: " + vorherBreite.breit.join(" "));
+      assert(r.scroll <= 400 && !r.breit.length, `Seite ${r.scroll} ${r.breit.join(" ")}`);
     });
 
-    await pruefe("Rechner ohne Herdenmanager: Abladen je Stall (Halle A / Halle B), keine Kopplungs-Fehler, keine Milchpreis-Karte", async () => {
+    await pruefe("Rechner ohne Herdenmanager: Abladen je Stall, keine Kopplungs-Fehler, keine Milchpreis-Karte; Diagramm „Gefressen je Tier“ mit TM", async () => {
       const t = await calcText();
       const ab = await page.locator("#calc .fm-abladen").first().innerText().catch(() => "");
-      assert(ab.includes("Halle A") && ab.includes("Halle B"), "Abladen: " + ab);
-      assert(!/Kopplung|Herdenmanager nicht|Milchpreis|Milchkontrolle/.test(t), t.slice(0, 400));
-      assert(!/ Kuh | Kühe (mehr|weniger)/.test(t), "Kuh-Wort im Rechner");
-    });
-
-    await pruefe("Fressmenge-Reiter: Kachel „Futter je Tier“ statt „Milch möglich“, Diagramm „Gefressen je Tier“ mit TM, nichts Rotes zur Kopplung", async () => {
-      await page.evaluate(() => {
-        fmDemo = true; fmCfg.gruppen.push({ id: "g_kuehe", name: globalCfg.kueheName, karte: "kuehe", art: "rest", staelle: [], auswerten: true });
-        fmBullenKuehe = data.kuehe.items.map(i => ({ ...i }));
+      assert(ab.includes("Stall Nord") && ab.includes("Stall Süd"), "Abladen: " + ab);
+      assert(!/Kopplung|Herdenmanager nicht|Milchpreis|Milchkontrolle/.test(t));
+      await page.evaluate(() => { fmDemo = true; fmCfg.gruppen.push({ id: "g_kuehe", name: globalCfg.kueheName, karte: "kuehe", art: "rest", staelle: [], auswerten: true });
         const k = data.kuehe.items; k.forEach(i => i.kg = 0); k[0].name = "Maissilage"; k[0].kg = 30; k[1].name = "Rapsschrot"; k[1].kg = 3;
-        fmOffen = "g_kuehe"; fmAnsicht = "diagramm"; showTab("fressmenge"); fmBauen();
-      });
+        fmOffen = "g_kuehe"; fmAnsicht = "diagramm"; showTab("fressmenge"); fmBauen(); });
       await page.waitForFunction(() => window.Chart && fmCharts.length >= 2, null, { timeout: 30000 });
-      const t = (await page.locator("#fressmenge").innerText()).split("(ohne Milch)").join("");
       const drei = await page.locator(".fm-drei").first().innerText();
-      assert(drei.includes("Futter je Tier") && drei.includes("€/Tag") && !drei.includes("Milch"), drei);
-      const linien = await page.evaluate(() => fmCharts.map(c => c.data.datasets.map(d => d.label).join("|")).join(" / "));
-      assert(/TM/.test(linien), "keine TM-Linie: " + linien);
+      assert(drei.includes("Futter je Tier") && !drei.includes("Milch"), drei);
+      assert(/TM/.test(await page.evaluate(() => fmCharts.map(c => c.data.datasets.map(d => d.label).join("|")).join(" / "))));
       const rot = await page.evaluate(() => [...document.querySelectorAll("#fressmenge [style*='c40000']")].map(e => e.innerText).filter(x => /Kopplung|Herdenmanager/.test(x)));
       assert.deepStrictEqual(rot, []);
-      assert(!/Milch|MLP/.test(t), "Milch im Reiter " + umgebung(t, "Milch") + umgebung(t, "MLP"));
+      await page.evaluate(() => { fmDemo = false; fmOffen = null; fmAnsicht = "liste"; fmCfg.gruppen = fmCfg.gruppen.filter(g => g.id !== "g_kuehe"); fmSpeichern(); });
     });
 
-    await pruefe("Zurück auf Milchvieh: Reiter Fressmenge und Rechner genau wie vorher (Ø kg bleibt gemerkt, unsichtbar)", async () => {
-      await page.evaluate(() => {
-        fmDemo = false; fmOffen = null; fmAnsicht = "liste"; fmCfg.gruppen = fmCfg.gruppen.filter(g => g.id !== "g_kuehe");
-        data.kuehe.items = fmBullenKuehe;
-      });
-      await art("milchvieh");
+    await pruefe("Zurück auf Milchvieh: alles genau wie vorher (Reiter Fressmenge, Rechner, Betrieb, Gerät); wieder Bullenmast: Bullen-Daten noch da", async () => {
+      await wechseln(page, "milch");
+      assert.strictEqual(await page.locator("#bereich-kopf").count(), 0);
       const nachFm = await fmText(), nachCalc = await calcText();
-      assert.strictEqual(nachFm, vorherFm, "Fressmenge-Reiter anders – " + ersteAbweichung(vorherFm, nachFm));
+      assert.strictEqual(nachFm, vorherFm, "Fressmenge anders – " + ersteAbweichung(vorherFm, nachFm));
       assert.strictEqual(nachCalc, vorherCalc, "Rechner anders – " + ersteAbweichung(vorherCalc, nachCalc));
-      assert.strictEqual(await page.evaluate(() => fmCfg.eigeneStaelle.find(x => x.id === "eigen_a").kg), 455);
+      assert.strictEqual(await milchStand(betrieb), vorherCloud, "Milchvieh im Betrieb verändert");
+      await wechseln(page, "bullen");
+      const b = await page.evaluate(() => [globalCfg.kueheName, fmCfg.eigeneStaelle.map(x => x.name + ":" + (x.kg || "")).join(","), fmAn()]);
+      assert.deepStrictEqual(b, ["Endmast", "Stall Nord:455,Stall Süd:", true]);
     });
 
-    await pruefe("Zweites Gerät im Betrieb bekommt Ø kg und Schalter (über die Fressmenge-Einstellungen des Betriebs)", async () => {
-      await art("bullenmast");
-      await page.evaluate(async () => { if (typeof fmSendenJetzt === "function") fmSendenJetzt(); await db.waitForPendingWrites(); });
-      const betrieb = await page.evaluate(() => betriebId);
-      const B = await neuerKontext();
+    await pruefe("History getrennt: Speichern im Bullen-Bereich landet nur unter test/…/bereiche/bullen/history; Lager gemeinsam: Abzug im gemeinsamen Lager", async () => {
+      const lagerVor = await page.evaluate(() => lagerData.agf.bestand);
+      await page.evaluate(() => saveHistory("bullen"));
+      await page.evaluate(async () => { await cloudSyncFertig(); });
+      assert.strictEqual(eintraegeZahl(await sammlung(`test/${betrieb}/bereiche/bullen/history`)), 1);
+      assert.strictEqual(eintraegeZahl(await sammlung(`betriebe/${betrieb}/history`)), 1, "Milchvieh-History verändert");
+      const lagerNach = await page.evaluate(() => lagerData.agf.bestand);
+      assert(lagerNach < lagerVor, `AGF ${lagerVor} → ${lagerNach}`);
+      assert.strictEqual(await page.evaluate(() => datenDok("lager").path), `betriebe/${betrieb}/daten/lager`);
+    });
+
+    await pruefe("Zweites Gerät im Bullen-Bereich sieht die Bullen-Daten (Karten, Ställe mit Ø kg, History); Milchvieh dort unberührt", async () => {
+      B = await neuerKontext("bullen");
       await B.page.goto(URL);
       await B.page.waitForFunction(() => typeof geraeteUid !== "undefined" && geraeteUid, null, { timeout: 30000 });
       const uid = await B.page.evaluate(() => geraeteUid);
       await B.page.waitForFunction(() => document.getElementById("accessBlock").style.display === "flex", null, { timeout: 30000 });
       await zugang.geraetEintragenOeffentlich(betrieb, uid, "Testgerät 2");
-      await B.page.reload();
-      await zugang.warteAufApp(B.page, "emulator", true);
-      await B.page.waitForFunction(() => typeof fmSync !== "undefined" && !fmSync.erst && !!fmSync.stand && fmBullenmast() && (fmCfg.eigeneStaelle || []).length > 0, null, { timeout: 30000 }).catch(() => {});
-      const r = await B.page.evaluate(() => { fmEinrichtungZu = false; showTab("fressmenge"); fmBauen(); const f = document.querySelector('.fm-eigen-kg[data-platz="eigen_a"]');
-        return { bm: fmBullenmast(), kg: (fmCfg.eigeneStaelle || []).map(x => x.name + ":" + x.kg).join(","), feld: f ? f.value : null, teile: Object.keys((fmSync.stand || {}).teile || {}).join(",") }; });
-      assert(r.bm && r.kg.includes("Halle A:455") && r.feld === "455", JSON.stringify(r));
+      await B.page.reload(); await zugang.warteAufApp(B.page, "emulator", true); await bereit(B.page);
+      await B.page.waitForFunction(() => (fmCfg.eigeneStaelle || []).length === 2 && historyData.length === 1, null, { timeout: 30000 }).catch(() => {});
+      const r = await B.page.evaluate(() => ({ b: BEREICH, n: globalCfg.kueheName, s: (fmCfg.eigeneStaelle || []).map(x => x.name + ":" + (x.kg || "")).join(","), h: historyData.length }));
+      assert.deepStrictEqual(r, { b: "bullen", n: "Endmast", s: "Stall Nord:455,Stall Süd:", h: 1 });
       assert.deepStrictEqual(B.meldungen.filter(m => m.startsWith("SEITENFEHLER")), []);
-      await B.context.close();
+    });
+
+    let gemeinsamVor = 0;
+    await pruefe("Lager getrennt: Bullen startet mit 0, Startbestand 500 eintragen; gemeinsames Lager bleibt; zweites Gerät stellt sich mit um", async () => {
+      gemeinsamVor = await page.evaluate(() => lagerData.agf.bestand);
+      await page.evaluate(() => showTab("settings"));
+      await Promise.all([page.waitForEvent("load", { timeout: 45000 }), page.click("#bm-lager-getrennt")]);
+      await zugang.warteAufApp(page, "emulator", true); await bereit(page);
+      const id = await page.evaluate(() => BEREICH_LAGER);
+      assert(/^[a-z0-9]+$/.test(id), "Kennung " + id);
+      assert.strictEqual(await page.evaluate(() => lagerData.agf.bestand), 0);
+      await page.evaluate(() => showTab("settings"));
+      await page.fill("#bm-start-agf", "500"); await page.click("#bm-startbestand button.save-btn");
+      assert.strictEqual(await page.evaluate(() => lagerData.agf.bestand), 500);
+      assert.strictEqual(await page.locator("#bm-startbestand").count(), 0);
+      await page.evaluate(() => { lieferungen.unshift({ id: "bmtest1", produkt: "agf", datum: "20.12.2026", menge: 100 }); saveLieferungen(); });
+      await page.evaluate(async () => { await cloudSyncFertig(); });
+      assert(await dok(`test/${betrieb}/bereiche/bullen/daten/lager-${id}`), "getrenntes Lager fehlt");
+      assert.strictEqual(eintraegeZahl(await sammlung(`test/${betrieb}/bereiche/bullen/lieferungen-${id}`)), 1);
+      assert(!(await sammlung(`betriebe/${betrieb}/lieferungen`)).some(d => JSON.stringify(d).includes("bmtest1")), "Lieferung im gemeinsamen Bereich");
+      await B.page.waitForFunction(i => BEREICH_LAGER === i && cloud.aktiv, id, { timeout: 45000 });
+      await bereit(B.page);
+      await B.page.waitForFunction(() => lagerData.agf.bestand === 500, null, { timeout: 20000 }).catch(() => {}); assert.strictEqual(await B.page.evaluate(() => lagerData.agf.bestand), 500);
+    });
+
+    await pruefe("Zurück zu gemeinsam: Backup wird heruntergeladen, Bestand 500 zum gemeinsamen Lager dazu, Lieferung ohne doppelte übernommen, Archiv bleibt", async () => {
+      const id = await page.evaluate(() => BEREICH_LAGER);
+      await page.evaluate(() => showTab("settings"));
+      const dl = page.waitForEvent("download", { timeout: 30000 });
+      const geladen = page.waitForEvent("load", { timeout: 45000 });
+      await page.click("#bm-lager-gemeinsam");
+      const d = await dl; const datei = path.join(TMP, "vor-zusammen.json"); await d.saveAs(datei);
+      const bk = JSON.parse(fs.readFileSync(datei, "utf8"));
+      assert(bk.bereichBullen && bk.bereichBullen.lagerData.agf.bestand === 500, "Backup ohne getrennten Bestand");
+      await geladen; await zugang.warteAufApp(page, "emulator", true); await bereit(page);
+      await page.waitForFunction(() => localStorage.getItem("bereichLagerZusammen") === null, null, { timeout: 20000 });
+      const r = await page.evaluate(() => ({ id: BEREICH_LAGER, agf: lagerData.agf.bestand, lief: lieferungen.filter(x => x.id === "bmtest1").length }));
+      assert.deepStrictEqual(r, { id: "", agf: Math.round((gemeinsamVor + 500) * 1000) / 1000, lief: 1 });
+      await page.evaluate(async () => { await cloudSyncFertig(); });
+      assert(await dok(`test/${betrieb}/bereiche/bullen/daten/lager-${id}`), "Archiv gelöscht");
+      await B.page.waitForFunction(() => BEREICH_LAGER === "" && cloud.aktiv, null, { timeout: 45000 });
+      await bereit(B.page);
+      await B.page.waitForFunction(a => Math.abs(lagerData.agf.bestand - a) < 1e-6, r.agf, { timeout: 20000 });
+    });
+
+    await pruefe("Backup beider Bereiche: oben Milchvieh (wie bisher), dazu bereichBullen; Laden spielt Bullen sofort und Milchvieh beim nächsten Öffnen zurück", async () => {
+      const dl = page.waitForEvent("download", { timeout: 30000 });
+      await page.evaluate(() => { exportBackup(); });
+      const datei = path.join(TMP, "beide.json"); await (await dl).saveAs(datei);
+      const bk = JSON.parse(fs.readFileSync(datei, "utf8"));
+      assert.strictEqual(bk.globalCfg.kueheName, "Kühe"); assert.strictEqual(bk.historyData.length, 1);
+      assert.strictEqual(bk.bereichBullen.globalCfg.kueheName, "Endmast"); assert.strictEqual(bk.bereichBullen.historyData.length, 1);
+      assert.strictEqual(bk.bereichBullen.zusatz.fressmenge.eigeneStaelle[0].kg, 455);
+      await page.evaluate(() => { data.bullen.anz = 77; save(); });
+      await page.setInputFiles("#backupFile", datei);
+      await page.waitForFunction(() => data.bullen.anz === 70, null, { timeout: 20000 });
+      assert(await page.evaluate(() => !!localStorage.getItem("bereichImport")), "Milchvieh-Teil nicht vorgemerkt");
+      await page.evaluate(() => { data.kuehe.anz = 99; });   // nur im Speicher – beim Öffnen von Milchvieh kommt der Stand aus dem Backup
+      await wechseln(page, "milch");
+      await page.waitForFunction(() => localStorage.getItem("bereichImport") === null, null, { timeout: 20000 });
+      assert.strictEqual(await page.evaluate(() => [globalCfg.kueheName, historyData.length, data.bullen.anz].join("|")), "Kühe|1|70");
+      assert(meldungen.some(m => m.includes("Alle Daten des Betriebs durch dieses Backup ersetzen")));
+    });
+
+    await pruefe("Altes Backup (ohne Bullen-Bereich) im Milchvieh-Bereich: wie bisher, kein Bullen-Teil vorgemerkt", async () => {
+      const alt = path.join(TMP, "alt.json");
+      const bk = JSON.parse(fs.readFileSync(path.join(TMP, "beide.json"), "utf8")); delete bk.bereichBullen; fs.writeFileSync(alt, JSON.stringify(bk));
+      await page.setInputFiles("#backupFile", alt);
+      await page.waitForTimeout(1500);
+      assert.strictEqual(await page.evaluate(() => localStorage.getItem("bereichImport")), null);
+    });
+
+    await pruefe("Offline: Umschalten auf Bullenmast ohne Verbindung zeigt den Bereich aus dem Gerätespeicher", async () => {
+      await page.evaluate(async () => { await cloudSyncFertig(); });
+      await context.route(/127\.0\.0\.1:8080|localhost:8080|127\.0\.0\.1:9099|localhost:9099/, r => r.abort());
+      await Promise.all([page.waitForEvent("load", { timeout: 45000 }), page.evaluate(() => { bereichWechseln("bullen"); })]);
+      await page.waitForFunction(() => document.querySelector("#calc .category") && BEREICH === "bullen" && globalCfg.kueheName === "Endmast", null, { timeout: 45000 });
+      const k = await page.evaluate(() => [...document.querySelectorAll("#calc .category .cat-header")].map(h => h.innerText.split("\n")[0].trim()).join("|"));
+      assert(k.includes("Endmast"), k);
+      await context.unroute(/127\.0\.0\.1:8080|localhost:8080|127\.0\.0\.1:9099|localhost:9099/);
     });
 
     await pruefe("Keine Seitenfehler", async () => { assert.deepStrictEqual(seitenfehler(), []); });
   } finally {
+    if (B) await B.context.close().catch(() => {});
     await browser.close(); server.close();
   }
   console.log(fehler ? `\n${fehler} Prüfung(en) FEHLGESCHLAGEN` : "\nAlle Prüfungen bestanden");

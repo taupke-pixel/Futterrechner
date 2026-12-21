@@ -51,6 +51,34 @@ if (istTestversion) {
 }
 </script>
 <script>
+// 🐂 BEREICHE Milchvieh | Bullenmast (Wunsch Fritz 21.12.2026). Welcher Bereich offen ist, merkt sich jedes Gerät („bereich“).
+// Milchvieh = alles wie bisher (nichts umgeleitet). Bullenmast: die Gerätespeicher-Einträge des Bereichs bekommen die Endung
+// „~bullen“ (Lager/Lieferungen nur, wenn sie getrennt geführt werden: „~bullen~{Kennung}“) – so liest und schreibt der ganze
+// bisherige Code ohne Änderung in den Bullen-Bereich. Firestore: test/{betriebId}/bereiche/bullen/… (siehe CLOUD-SPEICHER).
+var BEREICH = "milch", BEREICH_LAGER = "";
+// Eintrag ohne Bereichs-Endung lesen (z. B. Bundesland des Milchvieh-Bereichs im Bullen-Bereich); "name~bullen" = Bullen-Eintrag
+var bereichRoh = (function(g){ return function(n){ try{ return g.call(localStorage, n); }catch(e){ return null; } }; })(Storage.prototype.getItem);
+(function(){
+  try{ BEREICH = localStorage.getItem("bereich")==="bullen" ? "bullen" : "milch"; }catch(e){}
+  if (BEREICH !== "bullen") return;
+  try{ var c = JSON.parse(localStorage.getItem("gCfg~bullen") || "{}"); BEREICH_LAGER = (c && typeof c.lagerGetrennt === "string" && /^[a-z0-9]{1,20}$/.test(c.lagerGetrennt)) ? c.lagerGetrennt : ""; }catch(e){}
+  var EIGEN = ["futter","gCfg","history","fressmenge","fressmengeZeiten","fressmengeStand","fressmengeVorAbgleich","fressmengeBetrieb",
+    "fmTage","fmRestZuletzt","fmZu","datenVorUmbau","datenVorUmbauUebernommen","betriebVorUebernahme"];
+  var LAGER = ["lager","lieferungen","lagerEigene"];
+  var S = Storage.prototype, g = S.getItem, s = S.setItem, r = S.removeItem;
+  var name = function(st, n){
+    if (st !== window.localStorage) return n;
+    n = String(n);
+    if (EIGEN.indexOf(n) >= 0) return n + "~bullen";
+    if (BEREICH_LAGER && LAGER.indexOf(n) >= 0) return n + "~bullen~" + BEREICH_LAGER;
+    return n;
+  };
+  S.getItem = function(n){ return g.call(this, name(this, n)); };
+  S.setItem = function(n, v){ return s.call(this, name(this, n), v); };
+  S.removeItem = function(n){ return r.call(this, name(this, n)); };
+})();
+</script>
+<script>
 // ANSICHT (Wunsch Fritz 14.12.2026, nur Aussehen, nur dieses Gerät): große Schrift / dunkle Ansicht schon jetzt anwenden,
 // damit beim Laden nichts hell aufblitzt. Schalter und alles Weitere im Abschnitt „ANSICHT“ unten.
 (function(){ try{
@@ -280,6 +308,11 @@ td:first-child,th:first-child{overflow-wrap:anywhere}
   .tab{font-size:12px}
   table{font-size:13px}
   th,td{padding:6px 2px}
+}
+/* Ställe-Tabelle (Fressmenge) am Handy: erste Spalte nimmt den Rest, Auswahlfelder so breit wie die Spalte (Fritz 21.12.) */
+@media (max-width:700px){
+  #fm-staelle td:first-child{width:100%;max-width:0;overflow-wrap:anywhere}
+  #fm-staelle td:first-child select{width:100%;box-sizing:border-box}
 }
 /* Design-Vorschläge (Fritz 29.11.) – nur Aussehen */
 .design-aus{display:none!important}
@@ -5151,6 +5184,19 @@ async function einladungAusSeite(){
 
 let betriebId = localStorage.getItem("betriebId") || null;
 let geraeteUid = null;
+// Bereiche (Wunsch Fritz 21.12.2026): Milchvieh liegt wie bisher unter betriebe/{betriebId}/…, der Bereich Bullenmast unter
+// test/{betriebId}/bereiche/bullen/… (Regel „test/“, keine Regeländerung). Lager + Lieferungen: gemeinsam = die von Milchvieh,
+// getrennt = …/bereiche/bullen/daten/lager-{Kennung} und …/lieferungen-{Kennung} (jede Umstellung auf „getrennt“ beginnt neu).
+function bereichBasis(){ return BEREICH==="bullen" ? db.collection("test").doc(betriebId).collection("bereiche").doc("bullen") : db.collection("betriebe").doc(betriebId); }
+function bereichLagerGetrennt(){ return BEREICH==="bullen" && !!BEREICH_LAGER; }
+function datenDok(art){
+  if(art==="lager") return bereichLagerGetrennt() ? bereichBasis().collection("daten").doc("lager-"+BEREICH_LAGER) : db.collection("betriebe").doc(betriebId).collection("daten").doc("lager");
+  return bereichBasis().collection("daten").doc(art);
+}
+function listenSammlung(art){
+  if(art==="lieferungen") return bereichLagerGetrennt() ? bereichBasis().collection("lieferungen-"+BEREICH_LAGER) : db.collection("betriebe").doc(betriebId).collection("lieferungen");
+  return bereichBasis().collection(art);
+}
 
 const cloud = {
   aktiv:false,                 // true, sobald die Daten des Betriebs geladen sind
@@ -5259,13 +5305,13 @@ function cloudSchreiben(){
   const ops=[];
 
   if(offen.futter)
-    ops.push(b=>b.set(ref.collection("daten").doc("futter"), {...kopf, inhalt:kopie(data)}));
+    ops.push(b=>b.set(datenDok("futter"), {...kopf, inhalt:kopie(data)}));
 
   if(offen.einstellungen)
-    ops.push(b=>b.set(ref.collection("daten").doc("einstellungen"), {...kopf, inhalt:kopie(globalCfg)}));
+    ops.push(b=>b.set(datenDok("einstellungen"), {...kopf, inhalt:kopie(globalCfg)}));
 
   if(offen.lager){
-    const lagerDok=ref.collection("daten").doc("lager");
+    const lagerDok=datenDok("lager");
     const neu=kopie(lagerData)||{};
     const alt=cloud.stand.lager||{};   // gibt es noch kein Lager in der Cloud, zählt der Bestand dort als 0
     // Bestand: jedes Gerät schickt die Summe seiner eigenen Änderungen (buchungen.{Gerät}) – so gehen gleichzeitige
@@ -5301,7 +5347,7 @@ function cloudSchreiben(){
   ["history","lieferungen"].forEach(art=>{
     if(!offen[art]) return;
     const liste = art==="history" ? historyData : lieferungen;
-    const col=ref.collection(art);
+    const col=listenSammlung(art);
     const ids=eintragDokIds(liste);
     const bekannt=cloud.stand[art];
     const neuIdx=[];
@@ -5516,12 +5562,12 @@ function cloudAbonnieren(){
       if(gleicherStand([data,globalCfg,lagerData,historyData,lieferungen])!==vorher) neuZeichnen();
     };
     ["futter","einstellungen","lager"].forEach(art=>{
-      cloud.abos.push(ref.collection("daten").doc(art).onSnapshot({includeMetadataChanges:true}, s=>{
+      cloud.abos.push(datenDok(art).onSnapshot({includeMetadataChanges:true}, s=>{
         empfangen(art, s.exists ? (art==="lager" ? s.data() : s.data().inhalt) : null, s.metadata, !s.exists);
       }, e=>{ cloudFehler(e); fehler(e); }));
     });
     ["history","lieferungen"].forEach(art=>{
-      cloud.abos.push(ref.collection(art).onSnapshot({includeMetadataChanges:true}, q=>{
+      cloud.abos.push(listenSammlung(art).onSnapshot({includeMetadataChanges:true}, q=>{
         const alle=[];
         q.docs.forEach(d=>(d.data().eintraege||[]).forEach(o=>alle.push({ ...o, monat:d.id })));
         empfangen(art, alle, q.metadata, alle.length===0);
@@ -6089,7 +6135,8 @@ function fmTeilOk(u, wert){
     if(u==="varianten") return wert.every(x=>fmIstObjekt(x) && fmIdOk(x.id));
     if(u==="nichtFuettern") return wert.every(fmIdOk);
     if(u==="eigeneStaelle") return wert.every(x=>fmIstObjekt(x) && fmIdOk(x.id) && typeof x.name==="string" && fmEndlich(x.anzahl) && x.anzahl>=0
-      && (x.kg===undefined || (fmEndlich(x.kg) && x.kg>0)));   // Ø kg (Bullenmast, 21.12.2026): fehlt oder Zahl > 0
+      && (x.kg===undefined || (fmEndlich(x.kg) && x.kg>0))   // Ø kg (Bullenmast, 21.12.2026): fehlt oder Zahl > 0, Verlauf mit Datum
+      && (x.kgVerlauf===undefined || (Array.isArray(x.kgVerlauf) && x.kgVerlauf.every(v=>fmIstObjekt(v) && typeof v.datum==="string" && fmEndlich(v.kg) && v.kg>0))));
     return wert.every(x=>fmIstObjekt(x));
   }
   if(A.text.includes(u)) return typeof wert==="string";
@@ -6285,7 +6332,7 @@ function fmCloudStarten(){
   let frueher=null; try{ frueher=localStorage.getItem("fressmengeBetrieb"); localStorage.setItem("fressmengeBetrieb", betriebId); }catch(e){}
   if(frueher && frueher!==betriebId){ fmSync.zeiten={}; fmSync.erst=true; fmSync.offen.clear(); try{ localStorage.removeItem("fressmengeZeiten"); }catch(e){} }
   // Testversion eigenes Dokument: alle Testversion-Geräte teilen ihre Einstellungen, die normale App bleibt davon unberührt (Spiegel)
-  fmSync.ref=db.collection("test").doc(betriebId).collection("daten").doc(istTestversion ? "fressmengeTestversion" : "fressmenge");
+  fmSync.ref=(BEREICH==="bullen" ? bereichBasis() : db.collection("test").doc(betriebId)).collection("daten").doc(istTestversion ? "fressmengeTestversion" : "fressmenge");
   cloud.abos.push(fmSync.ref.onSnapshot({ includeMetadataChanges:true }, s=>{
     if(fmSync.erst && s.metadata.fromCache) return;    // erster Abgleich nur mit dem Stand vom Server
     const d=s.exists ? s.data() : {};
@@ -6736,7 +6783,7 @@ function fmGruppenHtml(){
   // Wie bisher auch im Spiegel der Testversion änderbar (die alten Auswahlfelder waren nie gesperrt) – nur „kg am Tag“ ist dort gesperrt
   const nf=fmCfg.nichtFuettern||[], aus="";
   const karten=ALLE_KATEGORIEN.filter(kategorieAn);
-  const wahl=(p, wert, teilbar)=>`<select class="fm-zuordnung" data-platz="${fmEsc(p.id)}"${aus} onchange="fmZuordnen(${fmJs(p.id)},this.value)" style="max-width:150px;font-size:14px${wert===""?";border:2px solid #d97a00":""}">
+  const wahl=(p, wert, teilbar)=>`<select class="fm-zuordnung" data-platz="${fmEsc(p.id)}"${aus} onchange="fmZuordnen(${fmJs(p.id)},this.value)" style="max-width:100%;font-size:14px${wert===""?";border:2px solid #d97a00":""}">
       <option value=""${wert===""?" selected":""}>– wählen –</option>
       ${karten.map(k=>`<option value="k:${k}"${wert==="k:"+k?" selected":""}>${fmEsc(String(globalCfg[k+"Name"]||k).trim())}</option>`).join("")}
       ${teilbar ? `<option value="teilen"${wert==="teilen"?" selected":""}>je Bucht einzeln</option>` : ""}
@@ -6744,9 +6791,9 @@ function fmGruppenHtml(){
   const wertVon=p=>{ const g=fmGruppeVon(p.id); return g ? "k:"+g.karte : nf.includes(p.id) ? "nf" : ""; };
   const kgFeld=p=>{ const g=fmGruppeVon(p.id); return g ? fmStallKgFeld(g, p, true) : ""; };
   const zeile=(p, wert, einzug, teilbar, zusatz)=>`<tr class="fm-zeile" data-platz="${fmEsc(p.id)}" style="border-bottom:1px solid #eee${wert===""?";color:#b36b00;font-weight:bold":""}">
-      <td style="padding:6px 4px 6px ${einzug?18:4}px">${p.eigen ? `<button class="fm-eigen-weg"${aus} onclick="fmEigenerStallWeg(${fmJs(p.id)})" title="Stall entfernen" style="border:none;background:#f3c6c6;border-radius:6px;padding:0 6px;margin-right:4px">✕</button>` : ""}${einzug ? fmEsc(p.name) : fmPlatzName(p)}${zusatz||""}${p.eigen ? `<br>${fmArtWahl("", p.klasse, `data-platz="${fmEsc(p.id)}" onchange="fmEigeneArt(${fmJs(p.id)},this.value)"`)}` : ""}</td>
-      <td style="text-align:right">${p.eigen ? `<input class="fm-eigen-anz" data-platz="${fmEsc(p.id)}" type="text" inputmode="numeric" value="${p.anzahl||0}"${aus} onchange="fmEigeneAnzahl(${fmJs(p.id)},this)" style="width:48px;margin:0;text-align:right">` : (p.anzahl||0)}</td>
-      ${fmBullenmast() ? `<td style="text-align:right">${bmKgZelle(p)}</td>` : ""}<td style="text-align:right">${kgFeld(p)}</td><td style="text-align:right;padding-left:6px">${wahl(p, wert, teilbar)}</td></tr>`;
+      <td style="padding:6px 4px 6px ${einzug?18:4}px">${p.eigen ? `<button class="fm-eigen-weg"${aus} onclick="fmEigenerStallWeg(${fmJs(p.id)})" title="Stall entfernen" style="border:none;background:#f3c6c6;border-radius:6px;padding:0 6px;margin-right:4px">✕</button>` : ""}${einzug ? fmEsc(p.name) : fmPlatzName(p)}${zusatz||""}${p.eigen ? `<br>${fmArtWahl("", p.klasse, `data-platz="${fmEsc(p.id)}" onchange="fmEigeneArt(${fmJs(p.id)},this.value)"`)}` : ""}<div class="fm-zuordnung-zeile" style="margin-top:3px">${wahl(p, wert, teilbar)}</div></td>
+      <td style="text-align:right;vertical-align:top;padding-top:6px">${p.eigen ? `<input class="fm-eigen-anz" data-platz="${fmEsc(p.id)}" type="text" inputmode="numeric" value="${p.anzahl||0}"${aus} onchange="fmEigeneAnzahl(${fmJs(p.id)},this)" style="width:48px;margin:0;text-align:right">` : (p.anzahl||0)}</td>
+      ${fmBullenmast() ? `<td style="text-align:right;vertical-align:top;padding-top:6px">${bmKgZelle(p)}</td>` : ""}<td style="text-align:right;vertical-align:top;padding-top:6px">${kgFeld(p)}</td></tr>`;
   const rang=w=>w==="" ? -1 : w==="nf" ? 99 : karten.indexOf(w.slice(2));
   const bloecke=fmPlaetze().filter(p=>p.typ==="stall" && !fmIstIglu(p) && p.id!=="ohne").map(s=>{
     const buchten=fmPlaetze().filter(b=>b.stall===s.id && !fmIstIglu(b)).sort((a,b)=>String(a.name).localeCompare(String(b.name),"de"));
@@ -6765,7 +6812,7 @@ function fmGruppenHtml(){
   }).filter(Boolean).sort((a,b)=>a.rang-b.rang || String(a.name).localeCompare(String(b.name),"de"));
   // Im Herdenmanager gelöschte Ställe, die noch einer Mischung gehören: zum Entfernen
   const geloescht=fmGruppen().flatMap(g=>(g.staelle||[]).map(fmPlatz).filter(p=>p && p.entfernt).map(p=>`<tr class="fm-zeile fm-geloescht" data-platz="${fmEsc(p.id)}" style="border-bottom:1px solid #eee;color:#999">
-      <td style="padding:6px 4px">${fmPlatzName(p)}</td><td colspan="${fmBullenmast() ? 3 : 2}" style="text-align:right;font-size:13px">im Herdenmanager gelöscht</td>
+      <td style="padding:6px 4px">${fmPlatzName(p)}</td><td colspan="${fmBullenmast() ? 2 : 1}" style="text-align:right;font-size:13px">im Herdenmanager gelöscht</td>
       <td style="text-align:right"><button${aus} onclick="fmStallWeg(${fmJs(g.id)},${fmJs(p.id)})" title="entfernen" style="border:none;background:#f3c6c6;border-radius:6px;padding:2px 10px">✕</button></td></tr>`)).join("");
   const offenZahl=fmOffenePlaetze().length;
   const iglus=fmPlatz("iglus");
@@ -6782,7 +6829,7 @@ function fmGruppenHtml(){
   <div class="history-box" id="fm-staelle" style="margin-top:8px">
     <h3 style="margin-top:0">Ställe</h3>
     ${hmFehler}<table style="width:100%;border-collapse:collapse;font-size:15px">
-      <tr style="color:#666;font-size:13px"><th style="text-align:left">Stall</th><th style="text-align:right">Tiere</th>${fmBullenmast() ? `<th style="text-align:right">Ø kg</th>` : ""}<th style="text-align:right">kg am Tag</th><th style="text-align:right">Mischung</th></tr>
+      <tr style="color:#666;font-size:13px"><th style="text-align:left">Stall</th><th style="text-align:right">Tiere</th>${fmBullenmast() ? `<th style="text-align:right">Ø kg</th>` : ""}<th style="text-align:right">kg am Tag</th></tr>
       ${geloescht}${bloecke.map(b=>b.html).join("")}</table>
     ${neu}
     ${iglus && !iglus.entfernt ? `<div style="padding:6px 0 0;color:#666">Iglus · ${fmTiere(iglus.anzahl||0)} – eigene Mischung von Hand</div>` : ""}
@@ -6875,7 +6922,7 @@ function fmRestBeobachten(inhalt, zeit){
 let fmRestAbo=null;
 function fmRestAbonnieren(){
   if(fmRestAbo || !betriebId || !fmAn() || testEigeneDaten()) return;   // eigene Kopie: Reste kommen aus diesem Gerät (siehe buildCalc)
-  fmRestAbo=db.collection("betriebe").doc(betriebId).collection("daten").doc("futter").onSnapshot(s=>{
+  fmRestAbo=datenDok("futter").onSnapshot(s=>{
     if(!s.exists) return;
     const d=s.data(), g=d.geaendert && d.geaendert.toDate ? d.geaendert.toDate() : new Date();
     fmRestBeobachten(d.inhalt, g);
@@ -10903,11 +10950,11 @@ kuehe2Speichern=function(){ const v=alreadySavedToday("kuehe2"); _kuehe2Speicher
 const _zusammenSpeichernVorUebersicht=zusammenSpeichern;
 zusammenSpeichern=function(nr){ const v=ruKarteGespeichert("kuehe", true); ruStall1Offen=false; _zusammenSpeichernVorUebersicht(nr); ruNachSpeichern("kuehe", true, v); };
 
-/* === 🐂 BULLENMAST (Wunsch Fritz 21.12.2026) – Vorarbeit: nur Anzeige und eine Hand-Eingabe, rechnet nichts neu ===
-   EIN Schalter fmBullenmast(): solange er „nein“ sagt (immer, bis es den Bereich „Bullenmast“ gibt), ist alles exakt wie bisher.
-   Noch KEIN Knopf in der Oberfläche (Fritz 21.12.: statt fester Betriebsart kommen getrennte Bereiche Milchvieh/Bullenmast –
-   dann sagt fmBullenmast() „ja“, wenn der Bullen-Bereich offen ist). Bis dahin nur für Tests: fmCfg.betriebsart="bullenmast".
-   Bei „ja“ (nur Anzeige, nichts gelöscht):
+/* === 🐂 BULLENMAST (Wunsch Fritz 21.12.2026) – rechnet nichts neu ===
+   Zwei Bereiche im selben Betrieb: „Milchvieh“ (alles wie bisher) und „Bullenmast“ (eigene Karten, Rationen, History,
+   Fressmenge). Umschalten oben in den Einstellungen; der offene Bereich gilt je Gerät (lädt die App neu). Speicher: siehe
+   Vorsilbe „BEREICHE“ ganz oben (Gerätespeicher) und bereichBasis() im CLOUD-SPEICHER. fmBullenmast() = Bullen-Bereich offen.
+   Im Bullen-Bereich (nur Anzeige, nichts gelöscht):
    – alles zu Milch weg: Kachel „Milch möglich“ (statt dessen „Futter je Tier“ = Futterkosten der Ration wie im Rationsvergleich),
      „Milchgeld − Futter“, ECM, MLP-Hinweise und MLP-Check (fmMlpGruppe gibt nichts), Milchpreis (Einrichtung + Karte im Rechner),
      im Rationsvergleich „Milch aus Energie/nXP“, „Futter je kg Milch“, „Milchgeld − Futter“, unter „Erweitert“ Fett/Eiweiß,
@@ -10915,7 +10962,7 @@ zusammenSpeichern=function(nr){ const v=ruKarteGespeichert("kuehe", true); ruSta
    – feste Wörter „Kuh/Kühe“ der Fressmenge-Teile als „Tier/Tiere“ (Namen der Karten bleiben, wie der Betrieb sie nennt);
    – Ställe von Hand mit Spalte „Ø kg“ (Durchschnittsgewicht, gemerkt in fmCfg.eigeneStaelle[].kg – geht mit den Ställen an alle
      Geräte; fließt noch in KEINE Rechnung, später Tageszunahme); Tierart-Auswahl nur Kälber und Mastbullen. */
-function fmBullenmast(){ return !!fmCfg && fmCfg.betriebsart==="bullenmast"; }
+function fmBullenmast(){ return BEREICH==="bullen"; }
 function fmKuhTier(kuh, tier){ return fmBullenmast() ? tier : kuh; }
 const BM_MILCH_WERTE=["fett1","eiweiss1","fett2","eiweiss2","mlpAbstand","erhaltungNel","erhaltungNxp","nxpJeKgMilch","mlpFrischAnteil","harnstoffMin","harnstoffMax"];
 function bmWertAus(k){ return fmBullenmast() && BM_MILCH_WERTE.includes(k); }
@@ -10940,7 +10987,7 @@ function fmEigeneKg(id, feld){
   const e=bmEigener(id); if(!e) return;
   const w=bmKgLesen(feld.value);
   if(w.falsch){ alert(BM_KG_FALSCH); feld.value = fmEndlich(e.kg) ? e.kg : ""; return; }
-  if(w.leer) delete e.kg; else e.kg=w.kg;
+  if(w.leer) delete e.kg; else bmKgSetzen(e, w.kg);
   fmSpeichern();
 }
 // Neuer Stall: Ø kg vorher prüfen, nach dem bisherigen Anlegen beim neuen Stall eintragen (Anlegen selbst unverändert)
@@ -10951,12 +10998,372 @@ fmEigenerStallNeu=function(){
   const vorher=Array.isArray(fmCfg.eigeneStaelle) ? fmCfg.eigeneStaelle.length : 0;
   const r=_fmEigenerStallNeuVorBullenmast.apply(this, arguments);
   const l=fmCfg.eigeneStaelle;
-  if(!w.leer && Array.isArray(l) && l.length>vorher){ l[l.length-1].kg=w.kg; fmSpeichern(); }
+  if(!w.leer && Array.isArray(l) && l.length>vorher){ bmKgSetzen(l[l.length-1], w.kg); fmSpeichern(); }
   return r;
 };
 // Milchkontrolle gehört nicht zur Bullenmast: ohne MLP-Werte entfallen MLP-Check, Energie/nXP-Hinweise, ECM und Milchpreis-Frage
 const _fmMlpGruppeVorBullenmast=fmMlpGruppe;
 fmMlpGruppe=function(){ return fmBullenmast() ? null : _fmMlpGruppeVorBullenmast.apply(this, arguments); };
+// Ø kg mit Datum merken (Fritz 21.12.): kgVerlauf [{ datum, kg }] je Stall, je Tag der letzte Wert, höchstens 200 Einträge.
+// Nur gemerkt – keine Rechnung (später Tageszunahme)
+function bmKgSetzen(e, kg){
+  const heute=fmIso(new Date());
+  e.kg=kg;
+  e.kgVerlauf=[...(Array.isArray(e.kgVerlauf) ? e.kgVerlauf : []).filter(v=>v && v.datum!==heute), { datum:heute, kg }].slice(-200);
+}
+
+// --- Bereich umschalten (Wunsch Fritz 21.12.2026) ---
+// Neuer Bullen-Bereich startet mit den Standard-Karten, drei Mischungen: Endmast (Karte kuehe), Mittelmast (kuehe2),
+// Anfangsmast (bullen); Färsen, Trockensteher, Kälber und Restmischung aus (in den Einstellungen wieder einschaltbar).
+// Bundesland wie im Milchvieh-Bereich. Milchvieh-Daten werden dabei nicht angefasst.
+const BULLEN_START={ kueheName:"Endmast", kuehe2Name:"Mittelmast", bullenName:"Anfangsmast", restbullenName:"Restmischung",
+  kategorienAus:["faersen","trocken","kaelber","restbullen"] };
+function bmMilchEinstellungen(){ try{ return JSON.parse(bereichRoh("gCfg")||"{}")||{}; }catch(e){ return {}; } }
+function bmStartEinstellungen(){
+  const m=bmMilchEinstellungen();
+  return { ...BULLEN_START, ...(typeof m.bundesland==="string" && m.bundesland ? { bundesland:m.bundesland } : {}) };
+}
+if(BEREICH==="bullen" && bereichRoh("gCfg~bullen")===null) Object.assign(globalCfg, bmStartEinstellungen());
+const _cloudUebernehmenVorBereich=cloudUebernehmen;
+cloudUebernehmen=function(art, wert){
+  if(BEREICH==="bullen" && art==="einstellungen" && !wert) wert=bmStartEinstellungen();
+  const r=_cloudUebernehmenVorBereich.call(this, art, wert);
+  if(BEREICH==="bullen" && art==="einstellungen") bmLagerArtPruefen();
+  return r;
+};
+// Alles Offene sofort schicken (Firestore merkt es offline im Gerät), höchstens 1,5 s warten
+async function bmAllesSchicken(){
+  try{ if(cloud.aktiv && Object.keys(cloud.offen).length) cloudSchreiben(); }catch(e){}
+  try{ if(fmSync && fmSync.offen && fmSync.offen.size) fmSendenJetzt(); }catch(e){}
+  try{ await Promise.race([db.waitForPendingWrites(), new Promise(r=>setTimeout(r,1500))]); }catch(e){}
+}
+let bmWechseltGerade=false;
+async function bereichWechseln(ziel){
+  ziel = ziel==="bullen" ? "bullen" : "milch";
+  if(ziel===BEREICH || bmWechseltGerade) return;
+  bmWechseltGerade=true;
+  await bmAllesSchicken();
+  if(ziel==="bullen") localStorage.setItem("bereich","bullen"); else localStorage.removeItem("bereich");
+  location.reload();
+}
+// Ein anderes Gerät hat Lager/Lieferungen umgestellt (gemeinsam ↔ getrennt): neu laden, damit das richtige Lager gilt
+let bmNeuLaden=false;
+function bmLagerArtPruefen(){
+  const id = typeof globalCfg.lagerGetrennt==="string" && /^[a-z0-9]{1,20}$/.test(globalCfg.lagerGetrennt) ? globalCfg.lagerGetrennt : "";
+  // Dieses Gerät hat gerade umgestellt, die Cloud kennt es noch nicht (Schreiben vor dem Neuladen nicht fertig)? Dann gilt die
+  // Umstellung dieses Geräts und wird noch einmal geschickt, statt zurückzuspringen (höchstens 10 Minuten lang)
+  let w=null; try{ w=JSON.parse(localStorage.getItem("bereichLagerWechsel")||"null"); }catch(e){}
+  if(w && (w.betrieb!==betriebId || !(Date.now()-w.zeit<600000))){ localStorage.removeItem("bereichLagerWechsel"); w=null; }
+  if(w && w.ziel===BEREICH_LAGER){
+    if(id===BEREICH_LAGER){ localStorage.removeItem("bereichLagerWechsel"); return; }
+    if(BEREICH_LAGER) globalCfg.lagerGetrennt=BEREICH_LAGER; else { delete globalCfg.lagerGetrennt; delete globalCfg.lagerStart; }
+    saveGlobal(); return;
+  }
+  if(id===BEREICH_LAGER || bmNeuLaden) return;
+  bmNeuLaden=true;
+  setTimeout(async ()=>{ await bmAllesSchicken(); location.reload(); }, 0);
+}
+
+// --- Lager + Lieferungen gemeinsam / getrennt (Einstellung des Bullen-Bereichs, gilt für alle Geräte; Standard gemeinsam) ---
+// getrennt: neue Kennung → eigenes Lager (Bestand 0, Startbestand einmal eintragen) und eigene Lieferungen.
+// zurück zu gemeinsam: vorher Backup, dann werden die Bestände zum gemeinsamen Lager dazugezählt und die Lieferungen ohne
+// doppelte übernommen (auf diesem Gerät nach dem Neuladen); die getrennten Daten bleiben als Archiv gespeichert.
+function bmNurLesen(){ return istTestversion && !testEigeneDaten() || (typeof testTabletAnsehen==="function" && testTabletAnsehen()); }
+async function bmLagerUmstellen(getrennt){
+  if(!fmBullenmast() || getrennt===bereichLagerGetrennt() || bmWechseltGerade) return;
+  if(bmNurLesen()){ alert("Hier nur ansehen – umstellen in der normalen App."); bmBereichBauen(); return; }
+  if(getrennt){
+    if(!confirm("Lager und Lieferungen für Bullenmast getrennt führen?\n\nDer Bullen-Bereich startet mit Bestand 0 – trag danach einmal den Startbestand ein.\nDas Lager von Milchvieh bleibt, wie es ist.")){ bmBereichBauen(); return; }
+    globalCfg.lagerGetrennt=Date.now().toString(36);
+  } else {
+    if(!confirm("Lager und Lieferungen wieder gemeinsam mit Milchvieh führen?\n\nVorher wird ein Backup heruntergeladen. Die Bestände von Bullenmast werden zum gemeinsamen Lager dazugezählt, die Lieferungen übernommen (ohne doppelte).\nDie getrennten Daten bleiben als Archiv gespeichert.")){ bmBereichBauen(); return; }
+    try{ await exportBackup(); }catch(e){ console.error("Backup vor dem Zusammenführen:", e); }
+    localStorage.setItem("bereichLagerZusammen", JSON.stringify({ betrieb:betriebId, von:BEREICH_LAGER, lager:kopie(lagerData), lieferungen:kopie(lieferungen) }));
+    delete globalCfg.lagerGetrennt; delete globalCfg.lagerStart;
+  }
+  bmWechseltGerade=true;
+  localStorage.setItem("bereichLagerWechsel", JSON.stringify({ betrieb:betriebId, ziel:globalCfg.lagerGetrennt||"", zeit:Date.now() }));
+  saveGlobal();
+  await bmAllesSchicken();
+  location.reload();
+}
+// Nach dem Neuladen (gemeinsam): Bestände dazuzählen, Lieferungen ohne doppelte übernehmen
+function bmLagerZusammenFuehren(){
+  let z=null; try{ z=JSON.parse(localStorage.getItem("bereichLagerZusammen")||"null"); }catch(e){}
+  if(!z || z.betrieb!==betriebId || BEREICH!=="bullen" || bereichLagerGetrennt() || !cloud.aktiv) return;
+  const plus=[];
+  Object.keys(z.lager||{}).forEach(p=>{
+    const b=z.lager[p]; if(!b || typeof b.bestand!=="number" || !b.bestand) return;
+    if(!lagerData[p]) lagerData[p]={ ...b, bestand:0 };
+    lagerData[p].bestand=Math.round((lagerData[p].bestand+b.bestand)*1000)/1000;
+    plus.push(p);
+  });
+  if(plus.length) saveLagerStorage();
+  const schl=x=>x && x.id!==undefined ? "id:"+x.id : JSON.stringify(x);
+  const da=new Set(lieferungen.map(schl));
+  const neu=(Array.isArray(z.lieferungen) ? z.lieferungen : []).filter(x=>x && !da.has(schl(x)));
+  if(neu.length){ lieferungen=[...neu, ...lieferungen]; saveLieferungen(); }
+  localStorage.removeItem("bereichLagerZusammen");
+  neuZeichnen();
+}
+function bmStartbestand(){
+  if(!bereichLagerGetrennt()) return;
+  ["agf","mlf","wasser"].forEach(p=>{
+    const f=document.getElementById("bm-start-"+p); if(!f || !lagerData[p]) return;
+    const v=parseFloat(String(f.value).replace(",","."));
+    if(!isNaN(v) && v>=0) lagerData[p].bestand=v;
+  });
+  saveLagerStorage();
+  globalCfg.lagerStart=BEREICH_LAGER; saveGlobal();
+  bmBereichBauen(); buildHistory(); buildCalc();
+}
+
+// --- Futterwerte aus Milchvieh übernehmen (Werte je Futter + Namenszuordnung; vorhandene bleiben, nur fehlende kommen dazu) ---
+async function bmFutterwerteUebernehmen(){
+  if(!fmBullenmast() || !betriebId) return;
+  let t={};
+  try{ const s=await db.collection("test").doc(betriebId).collection("daten").doc(istTestversion ? "fressmengeTestversion" : "fressmenge").get(); t=(s.exists && s.data().teile) || {}; }
+  catch(e){ alert("Die Futterwerte von Milchvieh sind gerade nicht erreichbar (keine Verbindung?)."); return; }
+  const lesen=k=>{ try{ const v=JSON.parse(t[k]||"null"); return fmIstObjekt(v) && fmTeilOk(k, v) ? v : {}; }catch(e){ return {}; } };
+  const komp=lesen("komponenten"), ts=lesen("tsZuordnung");
+  const namen=Object.keys(komp).filter(n=>Array.isArray(komp[n]));
+  if(!namen.length){ alert("Im Bereich Milchvieh sind noch keine Futterwerte gespeichert."); return; }
+  const eigen={ ...(fmCfg.komponenten||{}) };
+  let dazu=0;
+  namen.forEach(n=>{
+    const l=Array.isArray(eigen[n]) ? eigen[n].slice() : [], bek=new Set(l.map(x=>JSON.stringify(x)));
+    komp[n].forEach(x=>{ if(!bek.has(JSON.stringify(x))){ l.push(x); dazu++; } });
+    eigen[n]=l;
+  });
+  if(!dazu){ alert("Alle Futterwerte von Milchvieh sind hier schon da."); return; }
+  if(!confirm(`Futterwerte aus Milchvieh übernehmen?\n\n${namen.length} Futter (${dazu} Einträge). Vorhandene Werte im Bereich Bullenmast bleiben.`)) return;
+  fmCfg.komponenten=eigen;
+  fmCfg.tsZuordnung={ ...ts, ...(fmCfg.tsZuordnung||{}) };
+  fmSpeichern(); buildCalc();
+}
+
+// --- Gemeinsam für beide Bereiche: Bundesland und Herdenmanager-Kopplung (eingestellt im Bereich Milchvieh) ---
+let bmGemeinsamLaeuft=false;
+function bmGemeinsamAbo(){
+  if(BEREICH!=="bullen" || !betriebId || bmGemeinsamLaeuft || !cloud.aktiv) return;
+  bmGemeinsamLaeuft=true;
+  cloud.abos.push(db.collection("betriebe").doc(betriebId).collection("daten").doc("einstellungen").onSnapshot(s=>{
+    const b=s.exists && s.data().inhalt ? s.data().inhalt.bundesland : null;
+    if(typeof b!=="string" || !b || b===globalCfg.bundesland) return;
+    globalCfg.bundesland=b;
+    if(istTestversion) localStorage.setItem("gCfg", JSON.stringify(globalCfg)); else saveGlobal();
+    neuZeichnen();
+  }, e=>console.log("Bundesland Milchvieh:", e)));
+  cloud.abos.push(db.collection("test").doc(betriebId).collection("daten").doc(istTestversion ? "fressmengeTestversion" : "fressmenge").onSnapshot(s=>{
+    const t=s.exists ? (s.data().teile||{}) : {};
+    let k=""; try{ if(t.kopplung!==undefined) k=JSON.parse(t.kopplung); }catch(e){ return; }
+    if(typeof k!=="string" || (fmCfg.kopplung||"")===k) return;
+    fmCfg.kopplung=k; fmCfgMerken(); fmBauen();
+    if(k) fmStallzahlenHolen(true);
+  }, e=>console.log("Kopplung Milchvieh:", e)));
+}
+function bmGemeinsamSperren(){
+  if(BEREICH!=="bullen") return;
+  const hinweis=`<div class="bm-gemeinsam" style="font-size:13px;color:#666;margin-top:4px">Gilt für beide Bereiche – im Bereich Milchvieh einstellen.</div>`;
+  document.querySelectorAll("#settings select").forEach(sel=>{
+    if(!/bundesland/.test(sel.getAttribute("onchange")||"")) return;
+    sel.disabled=true;
+    if(!(sel.nextElementSibling && sel.nextElementSibling.classList.contains("bm-gemeinsam"))) sel.insertAdjacentHTML("afterend", hinweis);
+  });
+  const k=document.getElementById("fm-kopplung");
+  if(k && !k.disabled){
+    k.disabled=true;
+    const b=k.parentElement && k.parentElement.querySelector("button.save-btn"); if(b) b.style.display="none";
+    k.insertAdjacentHTML("afterend", hinweis);
+  }
+}
+
+// --- Backup: beide Bereiche in einer Datei ---
+// Oben wie bisher immer der Bereich Milchvieh (alte Fassungen lesen die Datei unverändert), dazu „bereichBullen“.
+// Gibt es keinen Bullen-Bereich, ist die Datei genau wie bisher.
+function bmTeileZuCfg(t){
+  const c={};
+  Object.keys(t||{}).forEach(k=>{
+    let v; try{ v=JSON.parse(t[k]); }catch(e){ return; }
+    if(/^w_/.test(k)){ (c.werte=c.werte||{})[k.slice(2)]=v; } else if(FM_TEIL_NAME.test(k)) c[k]=v;
+  });
+  return fmCfgPruefen(c);
+}
+function bmLagerSumme(d){
+  if(!d) return null;
+  const neu=kopie(d.inhalt)||lagerStandard();
+  Object.values(d.buchungen||{}).forEach(b=>Object.keys(b||{}).forEach(p=>{ if(neu[p] && typeof neu[p].bestand==="number" && typeof b[p]==="number") neu[p].bestand+=b[p]; }));
+  return neu;
+}
+async function bmListeLesen(col){
+  const q=await col.get(), alle=[];
+  q.docs.forEach(d=>(d.data().eintraege||[]).forEach(o=>alle.push(o)));
+  return alle.sort((a,b)=>(b.s-a.s) || (a.id<b.id?-1:a.id>b.id?1:0)).map(o=>o.e);
+}
+// Stand eines Bereichs aus Firestore (offline aus dem Zwischenspeicher) im Backup-Aufbau; null = Bereich gibt es nicht
+async function bmBereichLesen(ziel){
+  const basis = ziel==="bullen" ? db.collection("test").doc(betriebId).collection("bereiche").doc("bullen") : db.collection("betriebe").doc(betriebId);
+  const fmRef = (ziel==="bullen" ? basis : db.collection("test").doc(betriebId)).collection("daten").doc(istTestversion ? "fressmengeTestversion" : "fressmenge");
+  const [fu, ei, fm] = await Promise.all([basis.collection("daten").doc("futter").get(), basis.collection("daten").doc("einstellungen").get(), fmRef.get()]);
+  const historyD = await bmListeLesen(basis.collection("history"));
+  if(!fu.exists && !ei.exists && !historyD.length) return null;
+  const cfg = ei.exists ? (ei.data().inhalt||{}) : (ziel==="bullen" ? bmStartEinstellungen() : {});
+  const teil={ bereich:ziel, data:fu.exists ? fu.data().inhalt : null, globalCfg:{ ...defaultGlobal, ...cfg }, historyData:historyD };
+  const id = ziel==="bullen" && typeof cfg.lagerGetrennt==="string" ? cfg.lagerGetrennt : "";
+  if(ziel==="bullen" && id){
+    const l=await basis.collection("daten").doc("lager-"+id).get();
+    teil.lagerData=bmLagerSumme(l.exists ? l.data() : { inhalt:lagerStandard() });
+    teil.lieferungen=await bmListeLesen(basis.collection("lieferungen-"+id));
+  }
+  if(!teil.data) teil.data=futterAusCloud(null);
+  const fmc=fm.exists ? bmTeileZuCfg(fm.data().teile) : null;
+  const tage=bereichRoh(ziel==="bullen" ? "fmTage~bullen" : "fmTage");
+  teil.zusatz={ ...(fmc ? { fressmenge:fmc } : {}), ...(tage ? { fmTage:JSON.parse(tage) } : {}) };
+  return teil;
+}
+function bmTeilJetzt(){
+  const t={ bereich:BEREICH, data, globalCfg, historyData, zusatz:{ fressmenge:fmCfg, fmTage } };
+  if(bereichLagerGetrennt()){ t.lagerData=lagerData; t.lieferungen=lieferungen; }
+  return t;
+}
+function bmBackupHerunterladen(backup){
+  const a=document.createElement("a");
+  a.href=URL.createObjectURL(new Blob([JSON.stringify(backup,null,2)],{type:"application/json"}));
+  a.download="futterrechner-backup.json";
+  a.click();
+}
+const _exportBackupVorBereiche=exportBackup;
+exportBackup=async function(){
+  if(BEREICH==="milch" && bereichRoh("bereichBullenDa")!=="1") return _exportBackupVorBereiche.apply(this, arguments);   // wie bisher
+  let anderer=null;
+  try{ anderer=await bmBereichLesen(BEREICH==="milch" ? "bullen" : "milch"); }
+  catch(e){ console.error("Backup anderer Bereich:", e); alert("Der andere Bereich ist gerade nicht erreichbar – das Backup enthält nur diesen Bereich."); }
+  if(BEREICH==="milch"){
+    if(!anderer) return _exportBackupVorBereiche.apply(this, arguments);
+    // Milchvieh oben wie bisher (mit Fressmenge-Zusatz wie bisher), dazu der Bullen-Bereich
+    const z={}; FM_BACKUP_SPEICHER.forEach(k=>{ try{ const v=localStorage.getItem(k); if(v!==null) z[k]=JSON.parse(v); }catch(e){} });
+    z.fressmenge=fmCfg; z.fmTage=fmTage;
+    return bmBackupHerunterladen({ data, globalCfg, historyData, lagerData, lieferungen, hiddenWarnings, historyCollapsed, ...(fmAn() ? { zusatz:z } : {}), bereichBullen:anderer });
+  }
+  // Bullen-Bereich offen: oben Milchvieh (aus dem Betrieb), Lager/Lieferungen gemeinsam = die hier geladenen
+  const milch=anderer || { data:futterAusCloud(null), globalCfg:{ ...defaultGlobal, ...bmMilchEinstellungen() }, historyData:[], zusatz:{} };
+  const gemeinsamesLager = bereichLagerGetrennt() ? null : { lagerData, lieferungen };
+  let milchLager=gemeinsamesLager;
+  if(!milchLager){ try{ const l=await db.collection("betriebe").doc(betriebId).collection("daten").doc("lager").get(); milchLager={ lagerData:bmLagerSumme(l.exists ? l.data() : null)||lagerStandard(), lieferungen:await bmListeLesen(db.collection("betriebe").doc(betriebId).collection("lieferungen")) }; }catch(e){ milchLager={ lagerData:lagerStandard(), lieferungen:[] }; } }
+  return bmBackupHerunterladen({ data:milch.data, globalCfg:milch.globalCfg, historyData:milch.historyData, lagerData:milchLager.lagerData, lieferungen:milchLager.lieferungen,
+    hiddenWarnings, historyCollapsed, zusatz:milch.zusatz||{}, bereichBullen:bmTeilJetzt() });
+};
+// Laden: Milchvieh-Bereich offen → oben wie bisher, der Bullen-Teil wird beim nächsten Öffnen des Bullen-Bereichs übernommen.
+// Bullen-Bereich offen → der Bullen-Teil sofort, Milchvieh beim nächsten Öffnen von Milchvieh. Ein altes Backup (nur ein
+// Bereich) lädt im Milchvieh-Bereich wie bisher; im Bullen-Bereich erst nach Rückfrage.
+function bmImportMerken(ziel, teil){
+  try{ localStorage.setItem("bereichImport", JSON.stringify({ betrieb:betriebId, bereich:ziel, teil })); }catch(e){ alert("Der andere Bereich passt nicht mehr in den Gerätespeicher – bitte das Backup im anderen Bereich noch einmal laden."); }
+}
+function bmAlsDatei(teil){ return new File([JSON.stringify(teil)], "futterrechner-backup.json", { type:"application/json" }); }
+const _importBackupVorBereiche=importBackup;
+importBackup=function(event){
+  const datei=event && event.target && event.target.files && event.target.files[0];
+  if(!datei) return _importBackupVorBereiche.apply(this, arguments);
+  if(BEREICH==="milch"){
+    const ok=_importBackupVorBereiche.apply(this, arguments);
+    if(!ok) return ok;
+    const r=new FileReader();
+    r.onload=e=>{ let b=null; try{ b=JSON.parse(e.target.result); }catch(x){}
+      if(b && istFutterBackup(b) && istFutterBackup(b.bereichBullen) && confirm("Das Backup enthält auch den Bereich Bullenmast.\n\nAuch ihn zurückspielen? Er wird beim nächsten Öffnen von Bullenmast übernommen."))
+        bmImportMerken("bullen", b.bereichBullen); };
+    r.readAsText(datei);
+    return ok;
+  }
+  if(event.target && "value" in event.target) event.target.value="";
+  const r=new FileReader();
+  r.onload=e=>{
+    let b=null; try{ b=JSON.parse(e.target.result); }catch(x){}
+    if(!istFutterBackup(b)){ alert("Diese Datei ist kein Futterrechner-Backup.\n\nEs wurde nichts geändert."); return; }
+    let bullen=b.bereichBullen;
+    if(!istFutterBackup(bullen)){
+      if(!confirm("Dieses Backup enthält nur einen Bereich (Milchvieh oder eine ältere Fassung).\n\nTrotzdem in den Bereich Bullenmast laden?")) return;
+      bullen=b;
+    } else if(confirm("Das Backup enthält auch den Bereich Milchvieh.\n\nAuch ihn zurückspielen? Er wird beim nächsten Öffnen von Milchvieh übernommen.")){
+      const { bereichBullen, ...milch }=b; bmImportMerken("milch", milch);
+    }
+    _importBackupVorBereiche({ target:{ files:[bmAlsDatei(bullen)] } });
+  };
+  r.readAsText(datei);
+  return true;
+};
+function bmImportAnwenden(){
+  let z=null; try{ z=JSON.parse(localStorage.getItem("bereichImport")||"null"); }catch(e){}
+  if(!z || z.betrieb!==betriebId || z.bereich!==BEREICH || !istFutterBackup(z.teil)) return;
+  localStorage.removeItem("bereichImport");
+  if(bmNurLesen()) return;
+  _importBackupVorBereiche({ target:{ files:[bmAlsDatei(z.teil)] } });
+}
+
+// --- Anzeige: Umschalter oben in den Einstellungen, Kennzeichen im Kopf, Lager-Schalter, Futterwerte übernehmen ---
+(function(){
+  const st=document.createElement("style");
+  st.textContent=`
+#bereich-wahl .bereich-knoepfe{display:flex;gap:8px;margin:8px 0 4px}
+.bereich-knopf{flex:1;padding:12px 6px;border-radius:12px;border:2px solid #c9ced3;background:#fff;color:#333;font-size:17px;cursor:pointer}
+.bereich-knopf.an{border-color:#2e7d32;background:#e8f5e9;color:#1b5e20;font-weight:bold}
+#bereich-wahl .bm-klein{font-size:13px;color:#666}
+#bereich-kopf{display:inline-block;background:#8d5a2b;color:#fff;border-radius:10px;padding:1px 8px;font-size:12px;font-weight:bold;margin-left:6px;vertical-align:middle}
+html.dunkel .bereich-knopf{background:#2a3138;color:#dde3e8;border-color:#4a535c}
+html.dunkel .bereich-knopf.an{background:#1d3a24;color:#c8f0cf;border-color:#4caf50}
+html.dunkel #bereich-wahl .bm-klein{color:#aab4bd}`;
+  document.head.appendChild(st);
+  const s=document.getElementById("settings");
+  if(s && !document.getElementById("bereich-wahl")){
+    const p=document.createElement("div"); p.id="bereich-wahl"; p.className="panel"+(s.classList.contains("hidden") ? " hidden" : "");
+    s.before(p);
+  }
+  if(BEREICH==="bullen"){
+    const h=document.querySelector("header");
+    if(h && h.firstChild && h.firstChild.nodeType===3) h.firstChild.nodeValue=h.firstChild.nodeValue.replace("🐄","🐂");
+    if(h && !document.getElementById("bereich-kopf")){ const b=document.createElement("span"); b.id="bereich-kopf"; b.textContent="Bullenmast"; h.firstChild.after(b); }
+  }
+})();
+function bmBereichBauen(){
+  const el=document.getElementById("bereich-wahl"); if(!el) return;
+  const knopf=(z, t)=>`<button type="button" class="bereich-knopf${BEREICH===z?" an":""}" data-bereich="${z}" onclick="bereichWechseln('${z}')">${BEREICH===z?"✓ ":""}${t}</button>`;
+  const lager = !fmBullenmast() ? "" : `
+    <div style="margin-top:12px"><b>Lager und Lieferungen</b> (${fmEsc(globalCfg.agfName)}, ${fmEsc(globalCfg.mlfName)}, ${fmEsc(globalCfg.wasserName)})</div>
+    <label style="display:block;margin:6px 0"><input type="radio" name="bm-lager" id="bm-lager-gemeinsam" ${bereichLagerGetrennt()?"":"checked"} onchange="bmLagerUmstellen(false)"> gemeinsam mit Milchvieh</label>
+    <label style="display:block;margin:6px 0"><input type="radio" name="bm-lager" id="bm-lager-getrennt" ${bereichLagerGetrennt()?"checked":""} onchange="bmLagerUmstellen(true)"> getrennt (eigener Bestand für Bullenmast)</label>
+    ${bereichLagerGetrennt() && globalCfg.lagerStart!==BEREICH_LAGER ? `<div id="bm-startbestand" class="history-box" style="margin:6px 0;border:2px solid #d97a00">
+      <b>Startbestand Bullenmast</b><div class="bm-klein">Einmal eintragen, was gerade für Bullenmast da ist (kg).</div>
+      ${["agf","mlf","wasser"].map(p=>`<div style="display:flex;justify-content:space-between;align-items:center;margin:4px 0"><span>${fmEsc(globalCfg[p+"Name"])}</span><input id="bm-start-${p}" type="text" inputmode="decimal" style="width:90px" value="${lagerData[p] ? String(lagerData[p].bestand).replace(".",",") : 0}"></div>`).join("")}
+      <button class="save-btn" style="margin-top:6px" onclick="bmStartbestand()">Startbestand übernehmen</button></div>` : ""}
+    ${fmAn() ? `<button id="bm-futterwerte" style="margin-top:8px" onclick="bmFutterwerteUebernehmen()">Futterwerte aus Milchvieh übernehmen</button>` : ""}`;
+  el.innerHTML=`<div class="history-box" style="margin:0">
+    <div style="font-weight:bold;font-size:17px">Bereich</div>
+    <div class="bereich-knoepfe">${knopf("milch","🐄 Milchvieh")}${knopf("bullen","🐂 Bullenmast")}</div>
+    <div class="bm-klein">Jeder Bereich hat eigene Karten, Rationen, History und Fressmenge. Geräte, Herdenmanager und Bundesland gelten für beide.</div>
+    ${lager}</div>`;
+}
+const _showTabVorBereich=showTab;
+showTab=function(t){
+  _showTabVorBereich.apply(this, arguments);
+  const el=document.getElementById("bereich-wahl"); if(el) el.classList.toggle("hidden", t!=="settings");
+};
+const _buildSettingsVorBereich=buildSettings;
+buildSettings=function(){ try{ return _buildSettingsVorBereich.apply(this, arguments); } finally { fmSicher(bmBereichBauen); fmSicher(bmGemeinsamSperren); } };
+const _fmBauenVorBereich=fmBauen;
+fmBauen=function(){ const r=_fmBauenVorBereich.apply(this, arguments); fmSicher(bmGemeinsamSperren); return r; };
+const _zeigeAppVorBereich=zeigeApp;
+zeigeApp=function(){
+  const r=_zeigeAppVorBereich.apply(this, arguments);
+  fmSicher(bmBereichBauen);
+  if(BEREICH==="bullen"){ fmSicher(bmGemeinsamAbo); fmSicher(bmLagerZusammenFuehren); try{ localStorage.setItem("bereichBullenDa","1"); }catch(e){} }
+  else if(betriebId && bereichRoh("bereichBullenDa")!=="1"){
+    // Gibt es im Betrieb schon einen Bullen-Bereich (von einem anderen Gerät)? Dann kommt er mit ins Backup
+    const b=db.collection("test").doc(betriebId).collection("bereiche").doc("bullen").collection("daten");
+    Promise.all([b.doc("futter").get(), b.doc("einstellungen").get()]).then(([f,e])=>{ if(f.exists || e.exists) localStorage.setItem("bereichBullenDa","1"); }).catch(()=>{});
+  }
+  fmSicher(bmImportAnwenden);
+  return r;
+};
+fmSicher(bmBereichBauen);
 
 // Start: Freigabe-Link (?approve= / ?deny=), Einladung per QR-Code (?einladung=) oder normale App
 (async()=>{
