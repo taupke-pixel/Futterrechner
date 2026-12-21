@@ -298,6 +298,22 @@ async function main() {
       assert(!(await page.locator("#ts-pille").isVisible()), "Pille bleibt nach Zurücksetzen");
     });
 
+    await pruefe("Ton (Fritz 21.12.: Tablet rauscht/knackt): Tonausgang ruht, solange der Timer läuft; an nur beim Piepen, danach wieder ruhend", async () => {
+      const r = await page.evaluate(async () => {
+        const alt = timerTon, z = [];
+        const fake = { state: "suspended", currentTime: 0, destination: {},
+          resume() { this.state = "running"; return Promise.resolve(); }, suspend() { this.state = "suspended"; return Promise.resolve(); },
+          createOscillator() { return { frequency: {}, connect() {}, start() {}, stop() {} }; }, createGain() { return { gain: {}, connect() {} }; } };
+        timerTon = fake; const warte = async () => { for (let i = 0; i < 5; i++) await Promise.resolve(); };   // Uhr ist im Test angehalten (page.clock) → nur Mikroaufgaben abwarten
+        timerTonVorbereiten(); await warte(); z.push(fake.state);           // Start gedrückt
+        fake.state = "running"; timerTonVorbereiten(); await warte(); z.push(fake.state);   // läuft schon → ruhen
+        timerAlarmAn(); await warte(); z.push(fake.state);                  // Alarm → Ton an
+        timerAlarmAus(); await warte(); z.push(fake.state);                 // aus → ruhen
+        timerTon = alt; return z;
+      });
+      assert.deepStrictEqual(r, ["suspended", "suspended", "running", "suspended"]);
+    });
+
     await pruefe("Timer ändert keine Daten (Rationen, Lager, History, Lieferungen, Einstellungen)", async () => {
       const jetzt = await stand();
       if (jetzt !== vorher) { const v = JSON.parse(vorher), n = JSON.parse(jetzt); const unt = [];

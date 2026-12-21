@@ -4363,12 +4363,15 @@ document.addEventListener("visibilitychange",()=>{
 function timerTonVorbereiten(){
   try{
     if(!timerTon) timerTon=new (window.AudioContext||window.webkitAudioContext)();
-    if(timerTon.state==="suspended") timerTon.resume();
+    // nur freischalten, dann gleich wieder ruhen lassen: ein offener Tonausgang rauscht/knackt auf manchen Tablets (Fritz 21.12.)
+    if(timerTon.state==="suspended") timerTon.resume().then(()=>{ if(!timerAlarmTakt) timerTon.suspend(); }).catch(()=>{});
+    else if(!timerAlarmTakt) timerTon.suspend().catch(()=>{});
   }catch(e){ timerTon=null; }
 }
 function timerPiep(){
   try{
     if(!timerTon) return;
+    if(timerTon.state==="suspended") timerTon.resume().catch(()=>{});
     [0,0.25,0.5].forEach(v=>{
       const o=timerTon.createOscillator(), g=timerTon.createGain();
       o.frequency.value=880; o.type="square"; g.gain.value=0.3;
@@ -4386,6 +4389,7 @@ function timerAlarmAn(){
 }
 function timerAlarmAus(){
   timer.alarm=false; clearInterval(timerAlarmTakt); timerAlarmTakt=null;
+  try{ if(timerTon && timerTon.state==="running") timerTon.suspend().catch(()=>{}); }catch(e){}
   timerApp("loeschen");
   if(timer.modus==="countdown" && timer.rest<=0) timer.rest=timer.dauer;
   timerMerken(); timerNeuZeichnen();
