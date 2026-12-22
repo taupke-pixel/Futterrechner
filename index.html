@@ -43,7 +43,7 @@ if (istTestversion) {
       z.onclick = function(){ if (typeof testTabletBeenden === "function") testTabletBeenden(); };
       b.appendChild(z);
     } else b.textContent = kopie
-      ? "🧪 TESTVERSION – eigene Kopie deiner Daten vom " + kopie.split("-").reverse().join(".") + ". Speichert nur auf diesem Gerät, die normale App bleibt unverändert."
+      ? "🧪 TESTVERSION – eigene Kopie deiner Daten vom " + kopie.split("-").reverse().join(".") + ". Tablet und Handy teilen diese Daten, die normale App bleibt unverändert."
       : "🧪 TESTVERSION – zeigt deine echten Zahlen. Änderungen hier werden nicht gespeichert (eintragen in der normalen App).";
     b.style.cssText = "background:#f2a900;color:#fff;text-align:center;font-weight:bold;padding:6px;font-size:15px";
     document.body.insertBefore(b, document.body.firstChild);
@@ -852,7 +852,8 @@ function testEigeneDaten(){ try{ return istTestversion && (!!localStorage.getIte
 function fmNurAnsehen(){ return istTestversion && (!testEigeneDaten() || testTabletAnsehen()); }
 // Diese Einträge gehören zum Gerät und werden nicht vom Tablet übernommen
 const TABLET_EIGENE=["deviceID","betriebId","eigeneDaten","hiddenWarnings","calcHist","timer","einstellungenZu","einstGruppenZu","fmZu","fmFehler","lagerEigene",
-  "fressmengeZeiten","fressmengeStand","fressmengeVorAbgleich","fressmengeBetrieb","tabletAnsehen","vorTabletAnsehen","ansichtGross","ansichtDunkel","tsSeite"];
+  "fressmengeZeiten","fressmengeStand","fressmengeVorAbgleich","fressmengeBetrieb","tabletAnsehen","vorTabletAnsehen","ansichtGross","ansichtDunkel","tsSeite",
+  "bereich","kopieHochgeladen","kopieGesehen"];
 let testTabletStand=null, testTabletIntern=false;   // _stand des Tablets (Spiegel: für den Knopf) · true = Übernahme schreibt gerade
 // Einträge der Kopie lesen (alle oder nur die seit „seit“ geänderten) → { schlüssel: Text }; unvollständige Teile → null (dann alles neu)
 async function testTabletLesen(seit){
@@ -946,6 +947,90 @@ async function testTabletPruefen(){
     testTabletStand = d && d.geraet && d.geraet!==geraeteUid ? { zeit: d.zeit && d.zeit.toDate ? d.zeit.toDate() : null } : null;
     if(testTabletStand && typeof fmBauen==="function") fmBauen();
   }catch(e){}
+}
+// Gemeinsam mit dem Tablet (Wunsch Fritz 22.12.2026): Handy und Tablet arbeiten mit DERSELBEN Testkopie und dürfen beide ändern.
+// Jedes Gerät mit eigener Kopie lädt seine Änderungen nach test/{betriebId}/kopie hoch (wie bisher) und holt die Änderungen der
+// anderen Geräte (je Eintrag, neuere gewinnen). Was in diesem Gerät geändert und noch nicht hochgeladen ist, wird nie überschrieben
+// (Merker kopieHochgeladen: Prüfsumme je Eintrag, wie er zuletzt hochgeladen/übernommen wurde). Hochgeladen wird erst, nachdem einmal
+// geholt wurde – so überschreibt ein Gerät, das länger zu war, beim Öffnen nicht die neueren Einträge der anderen.
+// Fressmenge-Einstellungen (fressmenge…) gleicht die Testversion ohnehin über den Betrieb ab → hier ausgenommen; Gerätesachen auch.
+let testGemeinsamBereit=false, testGemeinsamLaeuft=false, testGemeinsamNochmal=false;
+const testGemeinsamNicht=k=>TABLET_EIGENE.includes(k) || /^fressmenge/.test(k);
+function kopieHash(t){ t=String(t===null || t===undefined ? "" : t); let h=5381; for(let i=0;i<t.length;i++) h=((h<<5)+h+t.charCodeAt(i))|0; return t.length+":"+(h>>>0).toString(36); }
+function kopieHochgeladen(){ try{ const o=JSON.parse(localStorage.getItem("kopieHochgeladen")||"{}"); return o && typeof o==="object" ? o : {}; }catch(e){ return {}; } }
+// Einträge der Kopie seit „seit“ (Timestamp oder null = alle) → { daten, zeit (neueste) }; unvollständige Teile → null
+async function testKopieLesen(seit){
+  let q=db.collection("test").doc(betriebId).collection("kopie");
+  if(seit) q=q.where("zeit",">",seit);
+  const snap=await q.get({ source:"server" }), teile={}; let zeit=null;
+  snap.forEach(d=>{ if(d.id==="_stand") return; const f=d.data(); if(!f || typeof f.schluessel!=="string") return;
+    const z=f.zeit && f.zeit.toDate ? f.zeit.toDate() : null; if(z && (!zeit || z>zeit)) zeit=z;
+    (teile[f.schluessel]=teile[f.schluessel]||[])[f.teil||0]={ wert:f.wert, teile:f.teile }; });
+  const daten={};
+  for(const [k,l] of Object.entries(teile)){
+    const n=(l[0]||{}).teile||l.length;
+    if(l.length<n || [...l].some(x=>!x)) return null;
+    daten[k]=l.map(x=>x.wert||"").join("");
+  }
+  return { daten, zeit };
+}
+async function testGemeinsamStarten(){
+  if(!istTestversion || testEigeneDaten() || !betriebId) return;
+  if(!confirm("Mit dem Tablet gemeinsam arbeiten?\n\nDieses Gerät übernimmt den Stand vom Tablet. Danach kommt alles, was du auf einem der Geräte speicherst, auch auf dem anderen an.")) return;
+  try{
+    const st=await db.collection("test").doc(betriebId).collection("kopie").doc("_stand").get({ source:"server" });
+    if(!st.exists){ alert("Vom Tablet ist noch kein Stand da."); return; }
+    const r=await testKopieLesen(null);
+    if(!r || !Object.keys(r.daten).length){ alert("Der Stand vom Tablet ist gerade unvollständig – bitte gleich noch einmal versuchen."); return; }
+    const hoch={};
+    Object.keys(testTabletDatenSchluessel()).forEach(k=>{ if(!testGemeinsamNicht(k) && !(k in r.daten)) localStorage.removeItem(k); });
+    Object.entries(r.daten).forEach(([k,v])=>{ if(testGemeinsamNicht(k)) return; localStorage.setItem(k, v); hoch[k]=kopieHash(v); });
+    const tag=/^\d{4}-\d\d-\d\d$/.test(r.daten.eigeneDaten||"") ? r.daten.eigeneDaten : fmIso(new Date());
+    localStorage.setItem("kopieHochgeladen", JSON.stringify(hoch));
+    const z=st.data().zeit; localStorage.setItem("kopieGesehen", (z && z.toDate ? z.toDate() : r.zeit || new Date()).toISOString());
+    localStorage.setItem("eigeneDaten", tag);
+  }catch(e){ alert("Stand vom Tablet konnte nicht geladen werden ("+(e && (e.code||e.message))+")."); return; }
+  cloud.abos.forEach(a=>a()); cloud.abos=[]; cloud.aktiv=false;
+  location.reload();
+}
+function testGemeinsamAbo(){
+  if(!fmKopieAktiv()) return;
+  cloud.abos.push(db.collection("test").doc(betriebId).collection("kopie").doc("_stand").onSnapshot({ includeMetadataChanges:true }, s=>{
+    if(s.metadata.fromCache || s.metadata.hasPendingWrites) return;
+    const d=s.exists ? s.data() : null;
+    if(!testGemeinsamBereit || (d && d.geraet && d.geraet!==geraeteUid)) testGemeinsamHolen();
+  }, ()=>{}));
+}
+async function testGemeinsamHolen(){
+  if(testGemeinsamLaeuft){ testGemeinsamNochmal=true; return; }
+  testGemeinsamLaeuft=true;
+  try{
+    const g=localStorage.getItem("kopieGesehen"), gd=g ? new Date(g) : null;
+    let r=await testKopieLesen(gd && !isNaN(gd) ? firebase.firestore.Timestamp.fromDate(gd) : null);
+    if(r===null) r=await testKopieLesen(null);
+    if(!r) return;
+    const hoch=kopieHochgeladen(); let geaendert=false;
+    for(const [k,v] of Object.entries(r.daten)){
+      if(testGemeinsamNicht(k)) continue;
+      const lokal=localStorage.getItem(k);
+      if(lokal!==null && hoch[k]!==kopieHash(lokal)) continue;   // hier geändert, noch nicht hochgeladen → bleibt (wird gleich hochgeladen)
+      if(lokal!==v){ localStorage.setItem(k, v); geaendert=true; }
+      hoch[k]=kopieHash(v);
+    }
+    localStorage.setItem("kopieHochgeladen", JSON.stringify(hoch));
+    if(r.zeit && (!gd || isNaN(gd) || r.zeit>gd)) localStorage.setItem("kopieGesehen", r.zeit.toISOString());
+    testGemeinsamBereit=true;
+    fmKopieAnstossen(true);
+    if(geaendert) testGemeinsamNeuZeichnen();
+  }catch(e){ console.log("Gemeinsame Testdaten:", e && (e.code||e.message)); }
+  finally{ testGemeinsamLaeuft=false; if(testGemeinsamNochmal){ testGemeinsamNochmal=false; testGemeinsamHolen(); } }
+}
+// neu zeichnen per Neuladen – nicht während einer Eingabe
+function testGemeinsamNeuZeichnen(){
+  clearTimeout(testGemeinsamNeuZeichnen.t);
+  const a=document.activeElement, tippt=a && /^(INPUT|SELECT|TEXTAREA)$/.test(a.tagName);
+  if(tippt || document.getElementById("fm-anders")){ testGemeinsamNeuZeichnen.t=setTimeout(testGemeinsamNeuZeichnen, 3000); return; }
+  location.reload();
 }
 // „Tablet ansehen“: Speichern im Gerät abfangen – nur die Übernahme vom Tablet und gerätebezogene Einträge dürfen schreiben
 if(testTabletAnsehen()){
@@ -7537,12 +7622,12 @@ function fmAuswertungHtml(){
     ? `<div class="history-box" id="fm-testdaten" style="margin-bottom:8px;font-size:14px">🧪 Du siehst den Stand vom Tablet – nur ansehen, eintragen auf dem Tablet.
        <button onclick="testTabletBeenden()" style="margin-top:6px;font-size:13px">Zurück zum Spiegel</button></div>`
     : testEigeneDaten()
-    ? `<div class="history-box" id="fm-testdaten" style="margin-bottom:8px;font-size:14px">🧪 Eigene Kopie deiner Daten vom ${fmKurz(localStorage.getItem("eigeneDaten"))}${localStorage.getItem("eigeneDaten").slice(0,4)} – alles, was du hier speicherst, bleibt auf diesem Gerät.
-       <div style="font-size:12px;color:#666;margin-top:4px">Regelmäßig im Tab History „Backup erstellen“ – und den Browserverlauf auf diesem Gerät nicht löschen.</div>
+    ? `<div class="history-box" id="fm-testdaten" style="margin-bottom:8px;font-size:14px">🧪 Eigene Kopie deiner Daten vom ${fmKurz(localStorage.getItem("eigeneDaten"))}${localStorage.getItem("eigeneDaten").slice(0,4)} – gemeinsam für Tablet und Handy.
        <button onclick="testZurueckZumSpiegel()" style="margin-top:6px;font-size:13px">Zurück zum Spiegel</button></div>`
     : `<div class="history-box" id="fm-testdaten" style="margin-bottom:8px;font-size:14px">🧪 Die Testversion zeigt gerade deine echten Daten nur an.
        <button class="save-btn" style="margin-top:6px" onclick="testDatenKopieren()">Echte Daten kopieren und in der Testversion weiterarbeiten</button>
        ${testTabletStand ? `<button class="save-btn fm-tablet-ansehen" style="margin-top:6px;background:#2f80ed" onclick="testTabletStarten()">Stand vom Tablet ansehen</button>
+       <button class="save-btn fm-gemeinsam" style="margin-top:6px;background:#2e7d32" onclick="testGemeinsamStarten()">Mit dem Tablet gemeinsam arbeiten</button>
        <div style="font-size:12px;color:#666;margin-top:2px">Zeigt genau, was auf dem Tablet eingetragen ist${testTabletStand.zeit ? " (zuletzt "+testTabletStand.zeit.toLocaleString("de-DE",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"})+")" : ""} – nur ansehen.</div>` : ""}</div>`;
   return frageHtml + testKasten + `
   ${istTestversion ? `<div style="text-align:right;margin-bottom:6px"><button onclick="fmDemoUmschalten()" style="font-size:13px">${fmDemo?"Beispieldaten ausblenden":"Beispieldaten anzeigen"}</button></div>` : ""}
@@ -10172,7 +10257,8 @@ function fmRestNassZurueck(){
 // Nur Testversion mit eigener Kopie. Nach jeder Änderung (10 s Ruhe, beim Wegschalten sofort) wird ALLES aus dem
 // Gerätespeicher der Testversion nach test/{betriebId}/kopie/… geschrieben – je Eintrag ein Dokument (große in Teilen),
 // nur geänderte Einträge. Dazu ein Fehlerprotokoll (fmFehler). Lesen/schreiben dürfen dort nur Geräte des Betriebs (Regel).
-let fmKopieTimer=null, fmKopieLaeuft=false; const fmKopieStand={};
+let fmKopieTimer=null, fmKopieLaeuft=false;
+const KOPIE_NICHT_HOCH=["kopieHochgeladen","kopieGesehen"];   // Merker der gemeinsamen Testdaten (gehören zum Gerät)
 function fmKopieAktiv(){ return istTestversion && testEigeneDaten() && !testTabletAnsehen() && !!betriebId && !!(auth && auth.currentUser); }
 function fmKopieAnstossen(sofort){
   if(!istTestversion || !testEigeneDaten() || testTabletAnsehen()) return;   // „Tablet ansehen“: nie hochladen
@@ -10181,22 +10267,24 @@ function fmKopieAnstossen(sofort){
 }
 async function fmKopieHochladen(){
   if(!fmKopieAktiv()) return;
-  if(fmKopieLaeuft){ fmKopieAnstossen(); return; }
+  if(fmKopieLaeuft || !testGemeinsamBereit){ fmKopieAnstossen(); return; }   // erst holen, dann hochladen (testGemeinsamHolen)
   fmKopieLaeuft=true;
   try{
     const roh=Storage.prototype.key, eintraege={};
-    for(let i=0;i<localStorage.length;i++){ const n=roh.call(localStorage,i); if(n && n.indexOf("fmtest:")===0){ const k=n.slice(7); eintraege[k]=localStorage.getItem(k); } }
+    for(let i=0;i<localStorage.length;i++){ const n=roh.call(localStorage,i); if(n && n.indexOf("fmtest:")===0){ const k=n.slice(7); if(!KOPIE_NICHT_HOCH.includes(k)) eintraege[k]=localStorage.getItem(k); } }
+    const hoch=kopieHochgeladen(); let neu=0;
     const ref=db.collection("test").doc(betriebId).collection("kopie"), TEIL=300000, jetzt=firebase.firestore.FieldValue.serverTimestamp();
     for(const [k,v] of Object.entries(eintraege)){
-      if(fmKopieStand[k]===v) continue;
+      if(hoch[k]===kopieHash(v)) continue;
       const wert=v===null ? "" : String(v), teile=[];
       for(let i=0;i<wert.length;i+=TEIL) teile.push(wert.slice(i,i+TEIL));
       if(!teile.length) teile.push("");
       const id="k_"+encodeURIComponent(k).replace(/\./g,"%2E");
       for(let t=0;t<teile.length;t++) await ref.doc(id+(t ? "__"+t : "")).set({ schluessel:k, teil:t, teile:teile.length, wert:teile[t], zeit:jetzt });
-      fmKopieStand[k]=v;
+      hoch[k]=kopieHash(v); neu++;
+      localStorage.setItem("kopieHochgeladen", JSON.stringify(hoch));
     }
-    await ref.doc("_stand").set({ zeit:jetzt, geraet:geraeteUid||null, schluessel:Object.keys(eintraege), geraetZeit:new Date().toISOString(), browser:String(navigator.userAgent).slice(0,160) });
+    if(neu) await ref.doc("_stand").set({ zeit:jetzt, geraet:geraeteUid||null, schluessel:Object.keys(eintraege), geraetZeit:new Date().toISOString(), browser:String(navigator.userAgent).slice(0,160) });
   }catch(e){ fmFehlerMerken("Testkopie: "+(e && (e.code||e.message))); }
   finally{ fmKopieLaeuft=false; }
 }
@@ -10216,7 +10304,7 @@ if(istTestversion){
   console.error=function(){ try{ fmFehlerMerken("console.error: "+[...arguments].map(x=>x && x.message ? x.message : String(x)).join(" ")); }catch(e){} return _consoleError.apply(console, arguments); };
   // jede Speicherung im Gerät stößt das Hochladen an
   const _setItemKopie=Storage.prototype.setItem;
-  Storage.prototype.setItem=function(n, v){ const r=_setItemKopie.call(this, n, v); if(this===localStorage && n!=="fmFehler") fmKopieAnstossen(); return r; };
+  Storage.prototype.setItem=function(n, v){ const r=_setItemKopie.call(this, n, v); if(this===localStorage && n!=="fmFehler" && !KOPIE_NICHT_HOCH.includes(n)) fmKopieAnstossen(); return r; };
   document.addEventListener("visibilitychange", ()=>{ if(document.visibilityState==="hidden") fmKopieAnstossen(true); });
   setTimeout(()=>fmKopieAnstossen(true), 5000);
 }
@@ -10399,8 +10487,8 @@ async function starten(){
   // Testversion mit eigener Kopie: es gelten die Daten in diesem Gerät, kein Abgleich mit dem Betrieb
   if(testEigeneDaten()){
     cloud.aktiv=false; zeigeApp();
-    const st=document.getElementById("sync-status"); if(st) st.textContent = testTabletAnsehen() ? "📱 Stand vom Tablet" : "📱 nur auf diesem Gerät";
-    testTabletAbo();
+    const st=document.getElementById("sync-status"); if(st) st.textContent = testTabletAnsehen() ? "📱 Stand vom Tablet" : "📱 Testdaten";
+    testTabletAbo(); testGemeinsamAbo();
     return;
   }
   try{

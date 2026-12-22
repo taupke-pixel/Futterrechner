@@ -159,6 +159,64 @@ async function main() {
       assert.strictEqual(await H.evaluate(() => globalCfg.kueheName === "Kühe Tablet"), false);
     });
 
+    // Gemeinsam mit dem Tablet (Wunsch Fritz 22.12.2026): zweites Handy übernimmt den Stand und darf ändern, beide Richtungen
+    const H2 = await neueSeite({ ...devices["Pixel 7"] });
+    const anzIn = p => p.evaluate(() => JSON.parse(localStorage.getItem("futter")).kuehe.anz);
+    await pruefe("Handy 2 (Spiegel) → „Mit dem Tablet gemeinsam arbeiten“ → hat den Stand vom Tablet (66) und darf speichern", async () => {
+      await perPin(H2, bid);
+      await H2.waitForFunction(() => historyData.length > 10);
+      await H2.evaluate(() => { localStorage.setItem("bereich", "milch"); showTab("fressmenge"); });
+      await H2.waitForSelector("#fm-testdaten .fm-gemeinsam", { timeout: 20000 });
+      await Promise.all([H2.waitForNavigation(), H2.click("#fm-testdaten .fm-gemeinsam")]);
+      await zugang.warteAufApp(H2, "emulator", true);
+      const r = await H2.evaluate(() => ({ anz: data.kuehe.anz, name: globalCfg.kueheName, eigen: testEigeneDaten(), ansehen: testTabletAnsehen(), nur: fmNurAnsehen(),
+        status: document.getElementById("sync-status").textContent, hist: historyData.length }));
+      assert(r.anz === 66 && r.name === "Kühe Tablet" && r.eigen && !r.ansehen && !r.nur && r.status === "📱 Testdaten" && r.hist > 10, JSON.stringify(r));
+    });
+
+    await pruefe("Handy 2 ändert (Kühe 55) → Tablet übernimmt; Tablet ändert (44) → Handy 2 übernimmt", async () => {
+      await H2.waitForFunction(() => testGemeinsamBereit, null, { timeout: 30000 });
+      await H2.evaluate(() => { data.kuehe.anz = 55; save(); fmKopieAnstossen(true); });
+      await warteWert(T, () => JSON.parse(localStorage.getItem("futter")).kuehe.anz, 55);
+      await zugang.warteAufApp(T, "emulator", true);
+      await warteWert(T, () => data.kuehe.anz, 55);
+      await T.waitForFunction(() => testGemeinsamBereit, null, { timeout: 30000 });
+      await T.evaluate(() => { data.kuehe.anz = 44; save(); fmKopieAnstossen(true); });
+      await warteWert(H2, () => JSON.parse(localStorage.getItem("futter")).kuehe.anz, 44);
+      await zugang.warteAufApp(H2, "emulator", true);
+      await warteWert(H2, () => data.kuehe.anz, 44);
+    });
+
+    await pruefe("Tablet war zu, Handy 2 ändert (33) → Tablet öffnet: übernimmt 33 und überschreibt es nicht mit seinem alten Stand", async () => {
+      await T.goto("about:blank");
+      await H2.waitForFunction(() => testGemeinsamBereit, null, { timeout: 30000 });
+      await H2.evaluate(() => { data.kuehe.anz = 33; save(); fmKopieAnstossen(true); });
+      await warteWert(H2, () => { const s = kopieHochgeladen(); return s.futter === kopieHash(localStorage.getItem("futter")); }, true, 30000);
+      await T.goto(TV); await zugang.warteAufApp(T, "emulator", true);
+      await warteWert(T, () => JSON.parse(localStorage.getItem("futter")).kuehe.anz, 33);
+      await zugang.warteAufApp(T, "emulator", true);
+      await T.waitForTimeout(15000);
+      assert.strictEqual(await anzIn(T), 33); assert.strictEqual(await anzIn(H2), 33);
+      const k = await rohDok(`test/${bid}/kopie/k_futter`);
+      assert.strictEqual(JSON.parse(k.fields.wert.stringValue).kuehe.anz, 33, "Kopie im Betrieb überschrieben");
+    });
+
+    await pruefe("Noch nicht hochgeladene Änderung bleibt (Handy 2 offline: 22, Tablet: 11) → nach dem Wiederverbinden gilt 22 überall; Bereich bleibt je Gerät", async () => {
+      await H2.context().setOffline(true);
+      await H2.evaluate(() => { data.kuehe.anz = 22; save(); localStorage.setItem("bereich", "bullen"); });
+      await T.waitForFunction(() => testGemeinsamBereit, null, { timeout: 30000 });
+      await T.evaluate(() => { data.kuehe.anz = 11; save(); fmKopieAnstossen(true); });
+      await warteWert(T, () => { const s = kopieHochgeladen(); return s.futter === kopieHash(localStorage.getItem("futter")); }, true, 30000);
+      await H2.waitForTimeout(3000);
+      assert.strictEqual(await anzIn(H2), 22, "offline-Änderung überschrieben");
+      await H2.context().setOffline(false);
+      await H2.evaluate(() => fmKopieAnstossen(true));
+      await warteWert(T, () => JSON.parse(localStorage.getItem("futter")).kuehe.anz, 22);
+      await zugang.warteAufApp(T, "emulator", true);
+      assert.strictEqual(await T.evaluate(() => localStorage.getItem("bereich")), null, "Bereich vom Handy übernommen");
+      await H2.evaluate(() => localStorage.removeItem("bereich"));
+    });
+
     await pruefe("Keine Seitenfehler", async () => {
       assert.deepStrictEqual(meldungen.filter(x => x.startsWith("SEITENFEHLER")), []);
     });
