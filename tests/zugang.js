@@ -22,7 +22,7 @@ async function vorbereiten(context, page, modus) {
     route.fulfill({ contentType: "text/javascript", body: "window.__mails=[];window.emailjs={init(){},send(s,t,p){window.__mails.push(p);return Promise.resolve({})}};" }));
   // Einstellungs-Gruppen (13.12.2026) im Test von Anfang an offen, damit die Tests die Felder wie bisher bedienen können
   // (gemerkter Zustand im Gerät hat Vorrang; tests/einst-gruppen.js prüft das Auf-/Zuklappen selbst)
-  await context.addInitScript(() => { window.einstGruppenTestOffen = true; });
+  await context.addInitScript(() => { window.einstGruppenTestOffen = true; window.einfuehrungTestAus = true; });   // Einführung (22.12.) im Test aus
   // Rechner-Übersicht (18.12.2026: nach Speichern zuklappen, Haken, nur eine Karte offen, Stall 1 schmal) im Test aus,
   // damit die Anzeige wie in der alten Fassung bleibt (Vergleichstests); tests/fm-rechner-zuklappen.js prüft sie selbst
   await context.addInitScript(() => { window.rechnerUebersichtTestAus = true; });

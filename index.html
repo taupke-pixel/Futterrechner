@@ -853,7 +853,7 @@ function fmNurAnsehen(){ return istTestversion && (!testEigeneDaten() || testTab
 // Diese Einträge gehören zum Gerät und werden nicht vom Tablet übernommen
 const TABLET_EIGENE=["deviceID","betriebId","eigeneDaten","hiddenWarnings","calcHist","timer","einstellungenZu","einstGruppenZu","fmZu","fmFehler","lagerEigene",
   "fressmengeZeiten","fressmengeStand","fressmengeVorAbgleich","fressmengeBetrieb","tabletAnsehen","vorTabletAnsehen","ansichtGross","ansichtDunkel","tsSeite",
-  "bereich","kopieHochgeladen","kopieGesehen","nurSpiegel"];
+  "bereich","kopieHochgeladen","kopieGesehen","nurSpiegel","einfuehrung","einfuehrungSchritt"];
 // „nurSpiegel“: dieses Gerät bleibt bewusst im Spiegel (selbst gewählt mit „Zurück zum Spiegel“) – kein automatisches Anschließen
 function testNurLesen(){ try{ return !!localStorage.getItem("nurSpiegel"); }catch(e){ return false; } }
 let testTabletStand=null, testTabletIntern=false;   // _stand des Tablets (Spiegel: für den Knopf) · true = Übernahme schreibt gerade
@@ -11753,6 +11753,120 @@ fmBauen=function(){
   fmSicher(()=>{ const m=document.getElementById("fm-mischungen"), h=bmBullenHtml(); if(m && h && !document.getElementById("bm-bullen")) m.insertAdjacentHTML("afterend", h); });
   return r;
 };
+
+/* === 📖 EINFÜHRUNG (Wunsch Fritz 22.12.2026) – nur Anzeige, rechnet nichts, ändert keine Daten ===
+   Einmal Schritt für Schritt erklären, was wofür ist; mit „OK, verstanden“ bestätigen, danach nicht mehr von selbst.
+   Je Bereich getrennt: Milchvieh nur bei einem neuen Betrieb (noch keine History, keine Lieferung) – wer schon eingerichtet hat,
+   sieht sie nicht; Bullen beim ersten Öffnen des Bullen-Bereichs. Gemerkt je Gerät („einfuehrung“ = { milch, bullen }),
+   der offene Schritt in „einfuehrungSchritt“ (falls zwischendurch neu geladen wird, z. B. Lager umstellen).
+   Wieder ansehen: Einstellungen › Sonstiges › „Einführung ansehen“. In automatischen Tests aus (window.einfuehrungTestAus). */
+function einfStand(){ try{ const o=JSON.parse(localStorage.getItem("einfuehrung")||"{}"); return o && typeof o==="object" ? o : {}; }catch(e){ return {}; } }
+function einfMerken(bereich){ const o=einfStand(); o[bereich]=fmIso(new Date()); try{ localStorage.setItem("einfuehrung", JSON.stringify(o)); localStorage.removeItem("einfuehrungSchritt"); }catch(e){} }
+const EINF_MILCH=[
+  ["👋 Willkommen", `Der Futterrechner rechnet für jede Mischung aus, wie viel von jedem Futter in den Wagen kommt.
+    Dazu führt er das Lager für Mineralfutter und Wasser und merkt sich jeden Fütterungstag.`],
+  ["🧮 Rechner", `Hier trägst du jeden Tag je Mischung die Tierzahl ein – die App zeigt die kg für jedes Futter.
+    <b>Speichern</b> merkt den Tag in der History und zieht Mineralfutter vom Lager ab.`],
+  ["🥣 Einstellungen › Rationen", `Für jede Mischung (Karte) die Futtermittel mit kg je Tier eintragen und die Karte benennen.
+    Karten, die du nicht brauchst, schaltest du unter <b>Sonstiges › Karten anzeigen</b> aus.`],
+  ["⚖️ Einstellungen › Dosierer", `Namen von Mineralfutter und Wasser und wie viel kg der Dosierer je Sekunde schafft.`],
+  ["📜 History", `Alle gespeicherten Tage, der <b>Lagerbestand</b> und die <b>Lieferungen</b>. Hier auch regelmäßig <b>Backup erstellen</b>.`],
+  ["🐄 Fressmenge", `Wertet aus, was die Tiere wirklich fressen, und schlägt Mengen vor. Einschalten unter <b>Einstellungen › Sonstiges › Fressmengen-Auswertung</b>.`],
+  ["👥 Betrieb & Geräte", `Weitere Handys oder Tablets per PIN oder QR-Code dazunehmen – alle Geräte des Betriebs sehen dieselben Daten.
+    Oben kannst du zwischen <b>🐄 Milchvieh</b> und <b>🐂 Bullen</b> umschalten.`]
+];
+function einfBullenSchritte(){
+  return [
+    ["🐂 Bullenmast", `Ein eigener Bereich mit eigenen Mischungen (z. B. Endmast, Mittelmast, Anfangsmast), eigener History und eigener Fressmenge.
+      Oben schaltest du zwischen <b>🐄 Milchvieh</b> und <b>🐂 Bullen</b> um. Geräte, Herdenmanager und Bundesland gelten für beide.`],
+    ["📦 Lager", `Sollen Mineralfutter und Wasser ein gemeinsames Lager mit Milchvieh haben oder ein eigenes?
+      <label style="display:block;margin:10px 0 4px"><input type="radio" name="einf-lager" ${bereichLagerGetrennt()?"":"checked"} onchange="bmLagerUmstellen(false)"> gemeinsam mit Milchvieh</label>
+      <label style="display:block;margin:4px 0"><input type="radio" name="einf-lager" ${bereichLagerGetrennt()?"checked":""} onchange="bmLagerUmstellen(true)"> getrennt (eigener Bestand)</label>
+      Später änderbar unter <b>Einstellungen › 🐂 Bullenmast</b>.`],
+    ["🥣 Rationen", `Unter <b>Einstellungen › Rationen</b> je Mischung die Futtermittel mit kg je Tier eintragen. Die Namen der Mischungen kannst du dort ändern.`],
+    ["🏠 Ställe und Gewicht", `Unter <b>Fressmenge › Einrichtung</b> die Ställe anlegen (oder aus dem Herdenmanager), je Stall die Mischung wählen und das
+      <b>Ø Gewicht</b> eintragen. Aus zwei Wiegungen mit mindestens 7 Tagen Abstand rechnet die App die <b>Tageszunahme</b>.
+      Ställe, die bei Milchvieh schon eine Mischung haben, erscheinen hier nicht.`],
+    ["📊 Bullen je Mischung", `Im Reiter Fressmenge steht je Mischung der <b>Bedarf</b> (Energie, Eiweiß, Calcium, Phosphor nach LfL-Tabelle), wie viel die Tiere
+      etwa fressen und <b>Hinweise zur Ration</b>. Dort wählst du auch die Tierart: <b>Bullen, Ochsen oder Färsen</b>.`],
+    ["⚙️ Eigene Werte", `Unter <b>Fressmenge › Erweitert › Bullen: Bedarf (LfL)</b> kannst du anpassen: Zunahme, solange nicht gewogen ist,
+      Energie und Eiweiß (z. B. für eine andere Rasse), TS der Mischung und ab wann „knapp“ gemeldet wird.`],
+    ["🧮 Rechner und History", `Wie bei Milchvieh: jeden Tag Tierzahl eintragen und speichern. Die History der Bullen ist getrennt von Milchvieh.`]
+  ];
+}
+let einfOffen=null;   // { bereich, schritt }
+function einfSchritte(b){ return b==="bullen" ? einfBullenSchritte() : EINF_MILCH; }
+function einfZeigen(bereich, schritt){
+  einfOffen={ bereich, schritt: Math.max(0, Math.min(schritt||0, einfSchritte(bereich).length-1)) };
+  try{ localStorage.setItem("einfuehrungSchritt", JSON.stringify(einfOffen)); }catch(e){}
+  einfBauen();
+}
+function einfBauen(){
+  let el=document.getElementById("einfuehrung");
+  if(!einfOffen){ if(el) el.remove(); return; }
+  const l=einfSchritte(einfOffen.bereich), i=einfOffen.schritt, [titel, text]=l[i], letzter=i===l.length-1;
+  if(!el){ el=document.createElement("div"); el.id="einfuehrung"; document.body.appendChild(el); }
+  el.setAttribute("role","dialog"); el.setAttribute("aria-modal","true");
+  el.style.cssText="position:fixed;inset:0;z-index:9000;background:rgba(0,0,0,.45);display:flex;align-items:flex-end;justify-content:center";
+  el.innerHTML=`<div class="history-box einf-karte" style="margin:0;width:100%;max-width:560px;max-height:85vh;overflow:auto;border-radius:18px 18px 0 0;padding:18px 18px 22px;box-sizing:border-box">
+    <div style="font-size:13px;color:#888">Einführung ${einfOffen.bereich==="bullen"?"Bullen":"Milchvieh"} · Schritt ${i+1} von ${l.length}</div>
+    <h3 style="margin:6px 0 10px">${titel}</h3>
+    <div class="einf-text" style="font-size:16px;line-height:1.45">${text}</div>
+    <div style="display:flex;gap:8px;margin-top:16px">
+      ${i>0 ? `<button class="einf-zurueck" style="flex:1" onclick="einfZeigen(einfOffen.bereich, einfOffen.schritt-1)">Zurück</button>` : ""}
+      ${letzter ? `<button class="save-btn einf-ok" style="flex:2" onclick="einfFertig()">OK, verstanden</button>`
+        : `<button class="save-btn einf-weiter" style="flex:2" onclick="einfZeigen(einfOffen.bereich, einfOffen.schritt+1)">Weiter</button>`}
+    </div></div>`;
+}
+function einfFertig(){ if(einfOffen) einfMerken(einfOffen.bereich); einfOffen=null; einfBauen(); }
+// Von selbst zeigen (einmal): offener Schritt nach Neuladen, sonst neuer Betrieb (Milchvieh) bzw. erster Besuch (Bullen)
+async function einfPruefen(){
+  if(window.einfuehrungTestAus || einfOffen || !betriebId) return;
+  const b=BEREICH==="bullen" ? "bullen" : "milch", st=einfStand();
+  let s=null; try{ s=JSON.parse(localStorage.getItem("einfuehrungSchritt")||"null"); }catch(e){}
+  if(s && s.bereich===b){ einfZeigen(b, s.schritt); return; }   // war offen (z. B. Neuladen beim Lager-Umstellen) – auch beim erneuten Ansehen
+  if(st[b]) return;
+  if(b==="milch"){
+    // schon eingerichtet (History oder Lieferungen da) → nie von selbst. Die History kommt aus dem Betrieb evtl. erst nach dem Start –
+    // darum im Betrieb nachsehen; ohne Netz/Antwort lieber nichts zeigen (nächster Start fragt wieder)
+    const hat=()=>(Array.isArray(historyData) && historyData.length) || (Array.isArray(lieferungen) && lieferungen.length);
+    if(hat()){ einfMerken("milch"); return; }
+    if(!testEigeneDaten()){
+      try{ const q=await db.collection("betriebe").doc(betriebId).collection("history").limit(1).get({ source:"server" }); if(!q.empty){ einfMerken("milch"); return; } }
+      catch(e){ return; }
+    }
+    if(hat()){ einfMerken("milch"); return; }
+    if(einfOffen || einfStand().milch) return;
+  }
+  einfZeigen(b, 0);
+}
+const _zeigeAppVorEinf=zeigeApp;
+zeigeApp=function(){ const r=_zeigeAppVorEinf.apply(this, arguments); setTimeout(()=>fmSicher(einfPruefen), 800); return r; };
+// Einstellungen › Sonstiges: „Einführung ansehen“ (für den offenen Bereich)
+const _buildSettingsVorEinf=buildSettings;
+buildSettings=function(){
+  try{ return _buildSettingsVorEinf.apply(this, arguments); }
+  finally{ fmSicher(()=>{
+    const s=document.getElementById("settings"); if(!s || document.getElementById("einf-knopf")) return;
+    const d=document.createElement("div"); d.className="einst-teil"; d.dataset.gruppe="sonstiges"; d.style.order="39";
+    d.innerHTML=`<button id="einf-knopf" style="margin:8px 0" onclick="einfZeigen(BEREICH==='bullen'?'bullen':'milch',0)">📖 Einführung ansehen</button>`;
+    s.appendChild(d); einstZustandZeigen();
+  }); }
+};
+// 🐂 Bullenmast-Kasten in den Einstellungen nur noch als zuklappbare Gruppe (Standard zu, Wunsch Fritz 22.12.)
+EINST_GRUPPEN.push({ id:"bullenmast", symbol:"🐂", titel:"Bullenmast", text:()=>"Lager gemeinsam oder getrennt, Futterwerte" });
+const _bmBereichBauenVorGruppe=bmBereichBauen;
+bmBereichBauen=function(){
+  const r=_bmBereichBauenVorGruppe.apply(this, arguments);
+  const el=document.getElementById("bereich-wahl");
+  if(el && fmBullenmast() && el.innerHTML && !document.getElementById("bm-einst-inhalt")){
+    el.innerHTML=einstKopfHtml(EINST_GRUPPEN.find(g=>g.id==="bullenmast"))+`<div id="bm-einst-inhalt"${einstGruppeZu("bullenmast")?' class="hidden"':""}>${el.innerHTML}</div>`;
+  }
+  return r;
+};
+const _einstZustandZeigenVorBm=einstZustandZeigen;
+einstZustandZeigen=function(){ const r=_einstZustandZeigenVorBm.apply(this, arguments); const i=document.getElementById("bm-einst-inhalt"); if(i) i.classList.toggle("hidden", einstGruppeZu("bullenmast")); return r; };
+fmSicher(bmBereichBauen);
 
 // Start: Freigabe-Link (?approve= / ?deny=), Einladung per QR-Code (?einladung=) oder normale App
 (async()=>{
