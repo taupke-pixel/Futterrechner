@@ -122,7 +122,8 @@ async function main() {
       await einrichten(page, ["Stall Nord", "Stall Süd"]);
       const t = (await fmText()).split("(ohne Milch)").join("").split("Milchvieh").join("");
       for (const w of ["Milch", "MLP", "ECM", "Fett ohne", "Eiweiß ohne", "Erhaltungsbedarf", "Laktierende Kuh", " je Kuh", "nXP je kg"]) assert(!t.includes(w), "noch sichtbar: " + w + " " + umgebung(t, w));
-      assert(t.includes("Lebendgewicht (für „Fressmenge höchstens“)") && t.includes("Fressmenge höchstens"));
+      // Kuh-Werte „Fressmenge höchstens (vom Lebendgewicht)“, „bei Lebendgewicht“ und Richtwerte Ration gelten bei Bullen nicht (LfL-Tabellen)
+      for (const w of ["vom Lebendgewicht", "bei Lebendgewicht", "Calcium mindestens", "Rohprotein (XP) mindestens", "TS der Mischung mindestens"]) assert(!t.includes(w), "Kuh-Wert sichtbar: " + w);
       assert.strictEqual(await page.locator("#fm-milchpreis").count(), 0);
       const opt = await page.evaluate(() => [...document.querySelectorAll(".fm-eigen-art option")].map(o => o.value));
       assert(opt.length && opt.every(v => /^(kalb|bulle)/.test(v)), "Tierarten: " + opt.join(","));
@@ -161,19 +162,38 @@ async function main() {
         const d = n => fmIso(new Date(Date.now() - n * 864e5)), e = fmCfg.eigeneStaelle.find(x => x.id === "eigen_a");
         e.kg = 450; e.kgVerlauf = [{ datum: d(30), kg: 408 }, { datum: d(0), kg: 450 }]; fmSpeichern();
       });
-      const f = await page.evaluate(() => ({ me: bmMeBedarf(450, 1400), xp: bmMeBedarf(450, 1400) * bmXpJeMe(450), tm: bmTmErwartung(450), z: bmZunahme(fmCfg.eigeneStaelle.find(x => x.id === "eigen_a")) }));
-      assert(Math.abs(f.me - 95.2) < 0.1 && Math.abs(f.xp - 980) < 2 && Math.abs(f.tm - 8.5) < 0.01 && f.z === 1400, JSON.stringify(f));
+      // Werte 1:1 aus der LfL Gruber Tabelle Rindermast 2024: Tab. 12/13 (Mastbullen), Tab. 1/2 (Fresser), Tab. 10 (TM), Tab. 18 (Ca/P)
+      const f = await page.evaluate(() => { const r = (x, d) => Math.round(x * Math.pow(10, d || 0)) / Math.pow(10, d || 0);
+        return { t1: [r(bmMeBedarf(450, 1470), 1), r(bmXpBedarf(450, 1470))], t2: [r(bmMeBedarf(400, 1500), 1), r(bmXpBedarf(400, 1500)), r(bmTmErwartung(400, 1500), 1)],
+          t3: [r(bmMeBedarf(800, 1070), 1), r(bmXpBedarf(800, 1070)), r(bmTmErwartung(800, 1070), 1)], t4: [r(bmMeBedarf(160, 1460), 1), r(bmXpBedarf(160, 1460)), r(bmTmErwartung(160, 1460), 1)],
+          t5: [r(bmMeBedarf(250, 1250), 1), r(bmMeBedarf(250, 1350), 1)], ca: bmMineralBedarf(400, 8), sprung: [r(bmMeBedarf(199, 1400), 1), r(bmMeBedarf(201, 1400), 1)],
+          me: bmMeBedarf(450, 1400), xp: bmXpBedarf(450, 1400), tm: bmTmErwartung(450, 1400), nel: r(bmMeAusNel(7.0), 2),
+          z: bmZunahme(fmCfg.eigeneStaelle.find(x => x.id === "eigen_a")) }; });
+      assert.deepStrictEqual([f.t1, f.t2, f.t3, f.t4], [[101, 1109], [94.2, 1050, 8.2], [132.2, 1415, 11.7], [49.3, 626, 4.1]], JSON.stringify(f));
+      assert.deepStrictEqual(f.t5, [63.1, 65.6], "unter der ersten Spalte mit deren Steigung weiter: " + JSON.stringify(f.t5));
+      assert.deepStrictEqual(f.ca, { ca: 53, p: 26 }, JSON.stringify(f.ca));
+      assert(Math.abs(f.sprung[1] - f.sprung[0]) < 1, "kein Sprung bei 200 kg: " + f.sprung);
+      assert(Math.abs(f.me - 98.69) < 0.01 && Math.abs(f.xp - 1080.4) < 0.2 && Math.abs(f.tm - 8.62) < 0.01 && f.nel === 11.43 && f.z === 1400, JSON.stringify(f));
       await page.evaluate(() => { fmEinrichtungZu = false; showTab("fressmenge"); fmBauen(); });
       assert.strictEqual((await page.locator('tr.fm-zeile[data-platz="eigen_a"] .bm-zunahme').innerText()).trim(), "+1400 g/T");
       const k = await page.locator("#bm-bullen").innerText();
-      assert(/Ø 450 kg/.test(k) && /1400 g\/Tag \(aus Ø kg\)/.test(k) && /95 MJ ME, 980 g XP/.test(k) && /etwa 8,5 kg TM, höchstens 9,4 kg TM/.test(k), k);
+      assert(/Ø 450 kg/.test(k) && /1400 g\/Tag \(aus Ø kg\)/.test(k) && /99 MJ ME, 1080 g XP, 53 g Ca, 27 g P/.test(k) && /etwa 8,6 kg TM, höchstens 9,5 kg TM/.test(k) && /LfL Gruber Tabelle Rindermast 2024/.test(k), k);
       const r = await breite(); assert(r.scroll <= 400 && !r.breit.length, `Seite ${r.scroll} ${r.breit.join(" ")}`);
     });
 
     await pruefe("Bullen: Rations-Hinweise Energie/XP knapp und zu viel TM (gleiches Aussehen wie bei Kühen), Kuh-Rohprotein-% entfällt", async () => {
       const h = await page.evaluate(() => { const g = fmGruppen().find(x => x.id === "g_bullen");
         return { wenig: fmRationHinweise({ komplett: [{ name: "Maissilage", typ: "futter", kg: 15 }] }, g), viel: fmRationHinweise({ komplett: [{ name: "Maissilage", typ: "futter", kg: 30 }, { name: "Rapsschrot", typ: "futter", kg: 2 }] }, g) }; });
-      assert(h.wenig.some(x => /^Energie knapp: 57 MJ ME je Tier, Bedarf 95 MJ \(Ø 450 kg, 1400 g\/Tag\)/.test(x)), h.wenig.join(" | "));
+      assert(h.wenig.some(x => /^Energie knapp: 57 MJ ME je Tier, Bedarf 99 MJ \(Ø 450 kg, 1400 g\/Tag\)/.test(x)), h.wenig.join(" | "));
+      assert(h.wenig.some(x => /^TS der Mischung niedrig \(35,0 %, Bullen 38–42 %\)/.test(x)), "TS nach LfL: " + h.wenig.join(" | "));
+      assert(!h.wenig.concat(h.viel).some(x => /g\/kg TM\)|^TS der Mischung (niedrig|hoch) \([0-9,]+ %\)$/.test(x)), "Kuh-Richtwerte bei Bullen: " + h.wenig.join(" | "));
+      assert(h.wenig.some(x => /^Calcium knapp: \d+ g je Tier, Bedarf 53 g$/.test(x)) && h.wenig.some(x => /^Phosphor knapp: \d+ g je Tier, Bedarf 27 g$/.test(x)), h.wenig.join(" | "));
+      // „Fressmenge hoch“ bei Bullen aus Ø kg der Mischung (nicht mehr 3,8 % von 650 kg Kuhgewicht)
+      const gr = await page.evaluate(() => { const g = fmGruppen().find(x => x.id === "g_bullen"); const a = fmGrenzen(g, []); return { lg: a.lg, p: a.p, max: Math.round(a.max * 100) / 100, tmHoch: a.tmHoch }; });
+      assert.deepStrictEqual(gr, { lg: 450, p: 2.1, max: 9.48, tmHoch: false }, JSON.stringify(gr));
+      // Ø kg auch für Ställe aus dem Herdenmanager (fmCfg.hmKg), Prüfung der Daten
+      const hm = await page.evaluate(() => [fmTeilOk("hmKg", { s1: { kg: 300, kgVerlauf: [{ datum: "2026-12-01", kg: 300 }] } }), fmTeilOk("hmKg", { s1: { kg: -1 } }), fmTeilOk("hmKg", [])]);
+      assert.deepStrictEqual(hm, [true, false, false]);
       assert(h.wenig.some(x => /^Eiweiß \(XP\) knapp/.test(x)) && !h.wenig.some(x => /^Rohprotein/.test(x)), h.wenig.join(" | "));
       assert(h.viel.some(x => /^Mehr TM als erwartet: 12,3 kg je Tier/.test(x)), h.viel.join(" | "));
       await page.evaluate(() => { fmVergleichOffen = "bullen"; fmEinrichtungZu = false; showTab("fressmenge"); fmBauen(); });
@@ -347,6 +367,15 @@ async function main() {
       assert.strictEqual(await page.evaluate(() => fmOffeneTiere(fmPlatz("s3"))), 0);
       assert.strictEqual(await page.evaluate(() => document.getElementById("fm-tab").classList.contains("tab-orange") && fmOffenePlaetze().length > 0), false);
       assert.strictEqual(await zeilen(B.page), "s2,s3,s3:b", "Bullen-Tabelle danach");
+      // Ø kg auch für Ställe aus dem Herdenmanager (Fritz 22.12.): Feld in der Zeile, gemerkt in fmCfg.hmKg, zählt für Bedarf und Hinweise
+      await B.page.evaluate(() => { fmEinrichtungZu = false; showTab("fressmenge"); fmBauen(); });
+      const tiere = () => B.page.evaluate(() => { const t = bmGruppeTiere(fmGruppen().find(x => x.karte === "bullen")); return t ? t.tiere : 0; });
+      const vorher = await tiere();
+      const f = B.page.locator('.fm-eigen-kg[data-platz="s2"]'); await f.fill("380"); await f.dispatchEvent("change");
+      const k = await B.page.evaluate(() => ({ kg: fmCfg.hmKg.s2.kg, verlauf: fmCfg.hmKg.s2.kgVerlauf.length, von: bmKgVon("s2"), ok: fmTeilOk("hmKg", fmCfg.hmKg) }));
+      assert.deepStrictEqual(k, { kg: 380, verlauf: 1, von: 380, ok: true }, JSON.stringify(k));
+      assert.strictEqual(await tiere(), vorher + await B.page.evaluate(() => fmPlatz("s2").anzahl), "Stall 2 zählt jetzt für den Bedarf mit");
+      assert.strictEqual(await page.evaluate(() => document.querySelectorAll(".fm-eigen-kg").length), 0, "Milchvieh ohne Ø kg");
     });
 
     await pruefe("Offline: Umschalten auf Bullenmast ohne Verbindung zeigt den Bereich aus dem Gerätespeicher", async () => {
