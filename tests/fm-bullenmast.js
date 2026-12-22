@@ -86,16 +86,16 @@ async function main() {
     vorherFm = await fmText(); vorherCalc = await calcText();
     vorherCloud = await milchStand(betrieb); vorherGeraet = await milchGeraet(page);
 
-    await pruefe("Milchvieh: Umschalter oben in den Einstellungen („Milchvieh“ an), kein Kennzeichen im Kopf, Milch-Teile wie bisher, keine Spalte „Ø kg“", async () => {
+    await pruefe("Milchvieh: Umschalter oben im Kopf („Milchvieh“ an, auch auf dem Rechner), kein Kasten in den Einstellungen, Speicherstatus nicht abgeschnitten, Milch-Teile wie bisher, keine Spalte „Ø kg“", async () => {
       await page.evaluate(() => showTab("settings"));
-      assert(await page.locator("#bereich-wahl").isVisible());
+      assert(await page.locator("#bereich-kopf").isVisible(), "Umschalter im Kopf fehlt"); assert(!(await page.locator("#bereich-wahl").isVisible()), "Kasten in den Einstellungen bei Milchvieh");
       assert.strictEqual(await page.locator('.bereich-knopf.an').getAttribute("data-bereich"), "milch");
-      assert.strictEqual(await page.locator("#bereich-kopf").count(), 0);
+      assert.strictEqual(await page.evaluate(() => document.querySelector("header").firstChild.nodeValue.includes("🐄") && getComputedStyle(document.querySelector(".tab[onclick*=fressmenge]"), "::before").content), "\"🐄\"");
       assert.strictEqual(await page.evaluate(() => fmBullenmast()), false);
       assert(vorherFm.includes("Milchpreis") && vorherFm.includes("Fett ohne MLP") && vorherFm.includes("Ration und Milch"));
       assert(!vorherFm.includes("Ø kg"));
       await page.evaluate(() => showTab("calc"));
-      assert(!(await page.locator("#bereich-wahl").isVisible()), "Umschalter auf dem Rechner sichtbar");
+      assert(await page.locator("#bereich-kopf").isVisible(), "Umschalter auf dem Rechner nicht sichtbar"); const st = await page.evaluate(() => { const s = document.getElementById("sync-status"); return [s.scrollWidth, s.parentElement.clientWidth, s.innerText]; }); assert(st[0] <= st[1], "Speicherstatus abgeschnitten " + JSON.stringify(st));
     });
 
     await pruefe("Ställe-Tabelle bei Milchvieh nicht breiter als der Bildschirm (Mischung unter dem Namen)", async () => {
@@ -104,16 +104,16 @@ async function main() {
       assert.strictEqual(await page.locator('#fm-staelle .fm-zuordnung-zeile select.fm-zuordnung').count(), 2);
     });
 
-    await pruefe("Umschalten auf Bullenmast: neuer Bereich mit 3 Mischungen (Endmast, Mittelmast, Anfangsmast), leere History, Kennzeichen im Kopf, Milchvieh unberührt", async () => {
+    await pruefe("Umschalten auf Bullenmast: neuer Bereich mit 3 Mischungen (Endmast, Mittelmast, Anfangsmast), leere History, 🐂 im Kopf und am Reiter, Milchvieh unberührt", async () => {
       await wechseln(page, "bullen");
-      assert.strictEqual(await page.locator("#bereich-kopf").innerText(), "Bullenmast");
+      assert.strictEqual(await page.evaluate(() => document.querySelector("header").firstChild.nodeValue.includes("🐂") && getComputedStyle(document.querySelector(".tab[onclick*=fressmenge]"), "::before").content), "\"🐂\""); const st = await page.evaluate(() => { const s = document.getElementById("sync-status"); return [s.scrollWidth, s.parentElement.clientWidth, s.innerText]; }); assert(st[0] <= st[1], "Speicherstatus abgeschnitten " + JSON.stringify(st));
       const k = await page.evaluate(() => [...document.querySelectorAll("#calc .category .cat-header")].map(h => h.innerText.split("\n")[0].trim()).filter(Boolean));
       assert(k.length === 3 && ["Endmast", "Mittelmast", "Anfangsmast"].every(n => k.some(x => x.includes(n))), k.join(" | "));
       assert.deepStrictEqual(await page.evaluate(() => [historyData.length, fmAn(), (fmCfg.eigeneStaelle || []).length]), [0, false, 0]);
       assert.strictEqual(await page.evaluate(() => globalCfg.bundesland), "Bayern");
       await page.evaluate(() => showTab("settings"));
       assert(await page.evaluate(() => [...document.querySelectorAll("#settings select")].some(s => s.disabled && /bundesland/.test(s.getAttribute("onchange")))), "Bundesland nicht gesperrt");
-      assert.strictEqual(await page.locator('.bereich-knopf.an').getAttribute("data-bereich"), "bullen");
+      assert.strictEqual(await page.locator('.bereich-knopf.an').getAttribute("data-bereich"), "bullen"); assert(await page.locator("#bm-lager-gemeinsam").isVisible(), "Bullen-Kasten in den Einstellungen fehlt");
       assert.strictEqual(await milchStand(betrieb), vorherCloud, "Milchvieh im Betrieb verändert");
       assert.strictEqual(await milchGeraet(page), vorherGeraet, "Milchvieh im Gerät verändert");
     });
@@ -180,7 +180,7 @@ async function main() {
 
     await pruefe("Zurück auf Milchvieh: alles genau wie vorher (Reiter Fressmenge, Rechner, Betrieb, Gerät); wieder Bullenmast: Bullen-Daten noch da", async () => {
       await wechseln(page, "milch");
-      assert.strictEqual(await page.locator("#bereich-kopf").count(), 0);
+      assert.strictEqual(await page.locator(".bereich-knopf.an").getAttribute("data-bereich"), "milch");
       const nachFm = await fmText(), nachCalc = await calcText();
       assert.strictEqual(nachFm, vorherFm, "Fressmenge anders – " + ersteAbweichung(vorherFm, nachFm));
       assert.strictEqual(nachCalc, vorherCalc, "Rechner anders – " + ersteAbweichung(vorherCalc, nachCalc));

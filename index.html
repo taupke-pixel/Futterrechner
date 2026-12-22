@@ -11299,34 +11299,47 @@ function bmImportAnwenden(){
   _importBackupVorBereiche({ target:{ files:[bmAlsDatei(z.teil)] } });
 }
 
-// --- Anzeige: Umschalter oben in den Einstellungen, Kennzeichen im Kopf, Lager-Schalter, Futterwerte übernehmen ---
+// --- Anzeige: Umschalter immer oben im Kopf (Fritz 21.12.: wie Vorschau 1b), im Bullen-Bereich 🐂 statt 🐄 (Kopf und
+// Reiter Fressmenge); in den Einstellungen nur im Bullen-Bereich ein Kasten mit Lager-Schalter und „Futterwerte übernehmen“ ---
 (function(){
   const st=document.createElement("style");
   st.textContent=`
-#bereich-wahl .bereich-knoepfe{display:flex;gap:8px;margin:8px 0 4px}
-.bereich-knopf{flex:1;padding:12px 6px;border-radius:12px;border:2px solid #c9ced3;background:#fff;color:#333;font-size:17px;cursor:pointer}
-.bereich-knopf.an{border-color:#2e7d32;background:#e8f5e9;color:#1b5e20;font-weight:bold}
+header{flex-wrap:wrap}
+#bereich-kopf{flex-basis:100%;order:9;display:flex;justify-content:center;margin-top:6px;font-size:14px;font-weight:normal;letter-spacing:0}
+html:not(.bereich-bereit) #bereich-kopf{display:none}
+.bereich-knopf{border:1px solid rgba(255,255,255,.35);background:rgba(255,255,255,.12);color:#e6ebef;padding:5px 14px;margin:0;font-size:14px;cursor:pointer;min-width:0;box-shadow:none}
+.bereich-knopf:first-child{border-radius:14px 0 0 14px;border-right:none}
+.bereich-knopf:last-child{border-radius:0 14px 14px 0}
+.bereich-knopf.an{background:#43a047;border-color:#43a047;color:#fff;font-weight:bold}
+html.dunkel .bereich-knopf{background:#1f262c;border-color:#4a535c;color:#c9d1d8}
+html.dunkel .bereich-knopf.an{background:#2e7d32;border-color:#4caf50;color:#fff}
+html.bereich-bullen .tabs .tab[onclick*="'fressmenge'"]::before{content:"🐂"}
 #bereich-wahl .bm-klein{font-size:13px;color:#666}
-#bereich-kopf{display:inline-block;background:#8d5a2b;color:#fff;border-radius:10px;padding:1px 8px;font-size:12px;font-weight:bold;margin-left:6px;vertical-align:middle}
-html.dunkel .bereich-knopf{background:#2a3138;color:#dde3e8;border-color:#4a535c}
-html.dunkel .bereich-knopf.an{background:#1d3a24;color:#c8f0cf;border-color:#4caf50}
 html.dunkel #bereich-wahl .bm-klein{color:#aab4bd}`;
   document.head.appendChild(st);
+  if(BEREICH==="bullen") document.documentElement.classList.add("bereich-bullen");
   const s=document.getElementById("settings");
   if(s && !document.getElementById("bereich-wahl")){
-    const p=document.createElement("div"); p.id="bereich-wahl"; p.className="panel"+(s.classList.contains("hidden") ? " hidden" : "");
+    const p=document.createElement("div"); p.id="bereich-wahl"; p.className="panel hidden";
     s.before(p);
   }
-  if(BEREICH==="bullen"){
-    const h=document.querySelector("header");
-    if(h && h.firstChild && h.firstChild.nodeType===3) h.firstChild.nodeValue=h.firstChild.nodeValue.replace("🐄","🐂");
-    if(h && !document.getElementById("bereich-kopf")){ const b=document.createElement("span"); b.id="bereich-kopf"; b.textContent="Bullenmast"; h.firstChild.after(b); }
+  const h=document.querySelector("header");
+  if(h){
+    if(BEREICH==="bullen" && h.firstChild && h.firstChild.nodeType===3) h.firstChild.nodeValue=h.firstChild.nodeValue.replace("🐄","🐂");
+    if(!document.getElementById("bereich-kopf")){
+      const knopf=(z, t)=>`<button type="button" class="bereich-knopf${BEREICH===z?" an":""}" data-bereich="${z}" aria-pressed="${BEREICH===z}" onclick="bereichWechseln('${z}')">${t}</button>`;
+      const d=document.createElement("div"); d.id="bereich-kopf"; d.setAttribute("role","group"); d.setAttribute("aria-label","Bereich");
+      d.innerHTML=knopf("milch","🐄 Milchvieh")+knopf("bullen","🐂 Bullen");
+      h.appendChild(d);
+    }
   }
 })();
 function bmBereichBauen(){
   const el=document.getElementById("bereich-wahl"); if(!el) return;
-  const knopf=(z, t)=>`<button type="button" class="bereich-knopf${BEREICH===z?" an":""}" data-bereich="${z}" onclick="bereichWechseln('${z}')">${BEREICH===z?"✓ ":""}${t}</button>`;
-  const lager = !fmBullenmast() ? "" : `
+  if(!fmBullenmast()){ el.innerHTML=""; el.classList.add("hidden"); return; }
+  el.innerHTML=`<div class="history-box" style="margin:0">
+    <div style="font-weight:bold;font-size:17px">🐂 Bullenmast</div>
+    <div class="bm-klein">Eigene Karten, Rationen, History und Fressmenge. Geräte, Herdenmanager und Bundesland gelten für beide Bereiche.</div>
     <div style="margin-top:12px"><b>Lager und Lieferungen</b> (${fmEsc(globalCfg.agfName)}, ${fmEsc(globalCfg.mlfName)}, ${fmEsc(globalCfg.wasserName)})</div>
     <label style="display:block;margin:6px 0"><input type="radio" name="bm-lager" id="bm-lager-gemeinsam" ${bereichLagerGetrennt()?"":"checked"} onchange="bmLagerUmstellen(false)"> gemeinsam mit Milchvieh</label>
     <label style="display:block;margin:6px 0"><input type="radio" name="bm-lager" id="bm-lager-getrennt" ${bereichLagerGetrennt()?"checked":""} onchange="bmLagerUmstellen(true)"> getrennt (eigener Bestand für Bullenmast)</label>
@@ -11334,17 +11347,14 @@ function bmBereichBauen(){
       <b>Startbestand Bullenmast</b><div class="bm-klein">Einmal eintragen, was gerade für Bullenmast da ist (kg).</div>
       ${["agf","mlf","wasser"].map(p=>`<div style="display:flex;justify-content:space-between;align-items:center;margin:4px 0"><span>${fmEsc(globalCfg[p+"Name"])}</span><input id="bm-start-${p}" type="text" inputmode="decimal" style="width:90px" value="${lagerData[p] ? String(lagerData[p].bestand).replace(".",",") : 0}"></div>`).join("")}
       <button class="save-btn" style="margin-top:6px" onclick="bmStartbestand()">Startbestand übernehmen</button></div>` : ""}
-    ${fmAn() ? `<button id="bm-futterwerte" style="margin-top:8px" onclick="bmFutterwerteUebernehmen()">Futterwerte aus Milchvieh übernehmen</button>` : ""}`;
-  el.innerHTML=`<div class="history-box" style="margin:0">
-    <div style="font-weight:bold;font-size:17px">Bereich</div>
-    <div class="bereich-knoepfe">${knopf("milch","🐄 Milchvieh")}${knopf("bullen","🐂 Bullenmast")}</div>
-    <div class="bm-klein">Jeder Bereich hat eigene Karten, Rationen, History und Fressmenge. Geräte, Herdenmanager und Bundesland gelten für beide.</div>
-    ${lager}</div>`;
+    ${fmAn() ? `<button id="bm-futterwerte" style="margin-top:8px" onclick="bmFutterwerteUebernehmen()">Futterwerte aus Milchvieh übernehmen</button>` : ""}</div>`;
+  const s=document.getElementById("settings");
+  el.classList.toggle("hidden", !s || s.classList.contains("hidden"));
 }
 const _showTabVorBereich=showTab;
 showTab=function(t){
   _showTabVorBereich.apply(this, arguments);
-  const el=document.getElementById("bereich-wahl"); if(el) el.classList.toggle("hidden", t!=="settings");
+  const el=document.getElementById("bereich-wahl"); if(el) el.classList.toggle("hidden", t!=="settings" || !el.innerHTML);
 };
 const _buildSettingsVorBereich=buildSettings;
 buildSettings=function(){ try{ return _buildSettingsVorBereich.apply(this, arguments); } finally { fmSicher(bmBereichBauen); fmSicher(bmGemeinsamSperren); } };
@@ -11353,6 +11363,7 @@ fmBauen=function(){ const r=_fmBauenVorBereich.apply(this, arguments); fmSicher(
 const _zeigeAppVorBereich=zeigeApp;
 zeigeApp=function(){
   const r=_zeigeAppVorBereich.apply(this, arguments);
+  document.documentElement.classList.add("bereich-bereit");
   fmSicher(bmBereichBauen);
   if(BEREICH==="bullen"){ fmSicher(bmGemeinsamAbo); fmSicher(bmLagerZusammenFuehren); try{ localStorage.setItem("bereichBullenDa","1"); }catch(e){} }
   else if(betriebId && bereichRoh("bereichBullenDa")!=="1"){
