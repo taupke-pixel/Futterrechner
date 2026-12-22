@@ -11376,6 +11376,147 @@ zeigeApp=function(){
 };
 fmSicher(bmBereichBauen);
 
+// --- Ställe nie in beiden Bereichen (Fritz 22.12.): ein Stall/eine Bucht aus dem Herdenmanager, die im ANDEREN Bereich einer
+// Mischung gehört, erscheint hier nicht (nicht in der Tabelle, nicht als „ohne Mischung“, nicht wählbar); ihre Tiere zählen in
+// einem geteilten Stall nicht als offen. „Nicht füttern“ im anderen Bereich zählt nicht als belegt (so sind oft die Bullenställe
+// im Bereich Milchvieh markiert). Gehört ein Stall hier selbst schon einer Mischung, bleibt er hier sichtbar (nichts wird still
+// umgestellt). Eigene Ställe (von Hand) gibt es ohnehin nur im eigenen Bereich. Ohne zweiten Bereich ändert sich nichts.
+// Quelle: Fressmenge-Einstellungen des anderen Bereichs aus der Cloud (ein Dokument, offline aus dem Zwischenspeicher),
+// sonst aus dem Gerätespeicher (falls der andere Bereich hier schon offen war).
+let bmAndereCloud=null, bmAndereStand="";
+function bmZugeordneteIds(gruppen){
+  return new Set((Array.isArray(gruppen) ? gruppen : []).flatMap(x=>x && Array.isArray(x.staelle) ? x.staelle : [])
+    .filter(id=>typeof id==="string" && !/^eigen_/.test(id)));
+}
+function bmAndereStaelle(){
+  if(bmAndereCloud) return bmAndereCloud;
+  const roh=bereichRoh(BEREICH==="bullen" ? "fressmenge" : "fressmenge~bullen");
+  if(roh===bmAndereLokal.roh) return bmAndereLokal.ids;
+  let c=null; try{ c=JSON.parse(roh||"null"); }catch(e){}
+  bmAndereLokal={ roh, ids:bmZugeordneteIds(c && c.gruppen) };
+  return bmAndereLokal.ids;
+}
+let bmAndereLokal={ roh:undefined, ids:new Set() };
+function bmFremd(p, a){
+  if(!p || p.eigen || !a.size) return false;
+  if(fmGruppeVon(p.id) || (p.stall && fmGruppeVon(p.stall))) return false;   // hier schon zugeordnet → bleibt
+  return a.has(p.id) || (!!p.stall && a.has(p.stall));
+}
+const _fmPlaetzeVorBereich=fmPlaetze;
+fmPlaetze=function(){
+  const l=_fmPlaetzeVorBereich.apply(this, arguments), a=bmAndereStaelle();
+  return a.size ? l.filter(p=>!bmFremd(p, a)) : l;
+};
+const _fmOffeneTiereVorBereich=fmOffeneTiere;
+fmOffeneTiere=function(p){
+  const r=_fmOffeneTiereVorBereich.apply(this, arguments), a=bmAndereStaelle();
+  if(!a.size || !r || !p || !fmStall) return r;
+  const fremd=Object.values(fmStall.eintraege||{}).filter(b=>b && !b.entfernt && b.stall===p.id && a.has(b.id) && !fmGruppeVon(b.id)).reduce((s,b)=>s+(b.anzahl||0),0);
+  return Math.max(0, r-fremd);
+};
+let bmAndereLaeuft=false;
+function bmAndereAbo(){
+  if(bmAndereLaeuft || !betriebId || !cloud.aktiv) return;
+  bmAndereLaeuft=true;
+  const name=istTestversion ? "fressmengeTestversion" : "fressmenge";
+  const ref = BEREICH==="bullen" ? db.collection("test").doc(betriebId).collection("daten").doc(name)
+    : db.collection("test").doc(betriebId).collection("bereiche").doc("bullen").collection("daten").doc(name);
+  bmAndereStand=[...bmAndereStaelle()].sort().join("|");
+  cloud.abos.push(ref.onSnapshot(s=>{
+    let g=[]; try{ const t=s.exists ? (s.data().teile||{}) : {}; if(t.gruppen!==undefined){ const v=JSON.parse(t.gruppen); if(Array.isArray(v) && fmTeilOk("gruppen", v)) g=v; } }catch(e){}
+    if(!s.exists && s.metadata.fromCache) return;   // offline und nie geladen: Gerätespeicher gilt weiter
+    bmAndereCloud=bmZugeordneteIds(g);
+    const neu=[...bmAndereCloud].sort().join("|");
+    if(neu===bmAndereStand) return;
+    bmAndereStand=neu;
+    fmBauen(); fmRechnerNeu();
+  }, e=>console.log("Ställe anderer Bereich:", e)));
+}
+const _zeigeAppVorAndere=zeigeApp;
+zeigeApp=function(){ const r=_zeigeAppVorAndere.apply(this, arguments); fmSicher(bmAndereAbo); return r; };
+
+// --- Bullen: Tageszunahme, Vorschläge aus Ø kg, Rations-Hinweise (Fritz 22.12.; Formeln in tests/.tmp/bullen-formeln.md) ---
+// Nur im Bullen-Bereich, nur Anzeige: Mengen, Vorschläge und Lernen rechnen wie bisher.
+const BM_ME_JE_NEL=1.65;          // ME ≈ NEL × 1,65 (Futterwerte kennen nur NEL; DLG: NEL = 0,6 × (1 + 0,004 × (q − 57)) × ME, q ≈ 60)
+const BM_ZUNAHME_STANDARD=1400;   // g/Tag, wenn aus den Wiegungen noch keine Zunahme bekannt ist
+const BM_TM_HOECHSTENS=1.10;      // höchstens 10 % über der erwarteten TM-Aufnahme
+const BM_KNAPP=0.95;              // Hinweis „knapp“ unter 95 % des Bedarfs
+function bmMeBedarf(lm, zunahme){ return 0.53*Math.pow(lm,0.75) + zunahme/1000*(13+0.04*lm); }   // MJ ME je Tier und Tag
+function bmXpJeMe(lm){ return lm<250 ? 13.0 : lm<350 ? 12.0 : lm<450 ? 11.2 : 10.3; }            // g XP je MJ ME (GfE 1995)
+function bmTmErwartung(lm){ return lm*(2.7-0.0018*lm)/100; }                                         // kg TM je Tier und Tag
+// Tageszunahme eines Stalls (g/Tag) aus kgVerlauf: neueste Wiegung gegen die älteste der letzten 6 Monate, mindestens 7 Tage
+// auseinander; nur wenn sie steigt (fällt Ø kg, sind meist neue Tiere eingestallt → keine Zunahme)
+function bmZunahme(e){
+  const t=d=>new Date(d+"T12:00:00").getTime();
+  const v=(e && Array.isArray(e.kgVerlauf) ? e.kgVerlauf : []).filter(x=>x && /^\d{4}-\d\d-\d\d$/.test(x.datum) && x.kg>0).slice().sort((a,b)=>a.datum<b.datum?-1:a.datum>b.datum?1:0);
+  if(v.length<2) return null;
+  const neu=v[v.length-1], alt=v.find(x=>t(neu.datum)-t(x.datum)<=183*864e5);
+  const tage=Math.round((t(neu.datum)-t(alt.datum))/864e5);
+  if(tage<7 || neu.kg<=alt.kg) return null;
+  return Math.round((neu.kg-alt.kg)/tage*1000);
+}
+// Bullen einer Mischung: Ø Gewicht und Ø Zunahme über die eigenen Ställe mit Ø kg (gewichtet nach Tierzahl)
+function bmGruppeTiere(g){
+  let n=0, lm=0, nz=0, z=0;
+  (g && g.staelle || []).forEach(id=>{
+    const e=bmEigener(id), p=fmPlatz(id); if(!e || !p || !(e.kg>0) || !(p.anzahl>0)) return;
+    n+=p.anzahl; lm+=p.anzahl*e.kg;
+    const zu=bmZunahme(e); if(zu!==null){ nz+=p.anzahl; z+=p.anzahl*zu; }
+  });
+  return n ? { tiere:n, lm:lm/n, zunahme: nz ? z/nz : null } : null;
+}
+function bmBedarf(t){
+  const zunahme=t.zunahme!==null ? t.zunahme : BM_ZUNAHME_STANDARD, me=bmMeBedarf(t.lm, zunahme), tm=bmTmErwartung(t.lm);
+  return { zunahme, angenommen:t.zunahme===null, me, xp:me*bmXpJeMe(t.lm), tm, tmMax:tm*BM_TM_HOECHSTENS };
+}
+const _fmRationHinweiseVorBullen=fmRationHinweise;
+fmRationHinweise=function(r, g){
+  const h=_fmRationHinweiseVorBullen.apply(this, arguments);
+  if(!fmBullenmast()) return h;
+  const t=g ? bmGruppeTiere(g) : null;
+  if(!t || t.lm<150) return h;   // Formeln gelten für Mastbullen ab etwa 150 kg
+  // Rohprotein in % der TM nach Kuh-Richtwerten passt für Bullen nicht – statt dessen XP-Bedarf in g je Tier
+  const ohne=h.filter(x=>!/^Rohprotein (niedrig|hoch)/.test(x)), fehlt=ohne.filter(x=>/^Ohne Werte/.test(x)), out=ohne.filter(x=>!/^Ohne Werte/.test(x));
+  const n=fmNaehrstoffe(r.komplett);
+  if(n.tm>0){
+    const b=bmBedarf(t), me=n.nel*BM_ME_JE_NEL;
+    const fuer=`Ø ${Math.round(t.lm)} kg, ${Math.round(b.zunahme)} g/Tag${b.angenommen ? " angenommen" : ""}`;
+    if(me<b.me*BM_KNAPP) out.push(`Energie knapp: ${fmZahl(me.toFixed(0))} MJ ME je Tier, Bedarf ${fmZahl(b.me.toFixed(0))} MJ (${fuer})`);
+    if(n.rp<b.xp*BM_KNAPP) out.push(`Eiweiß (XP) knapp: ${fmZahl(n.rp.toFixed(0))} g je Tier, Bedarf ${fmZahl(b.xp.toFixed(0))} g (${fuer})`);
+    if(n.tm>b.tmMax) out.push(`Mehr TM als erwartet: ${fmZahl(n.tm.toFixed(1))} kg je Tier, Bullen mit Ø ${Math.round(t.lm)} kg fressen etwa ${fmZahl(b.tm.toFixed(1))} kg (höchstens ${fmZahl(b.tmMax.toFixed(1))} kg)`);
+  }
+  return [...out, ...fehlt];
+};
+// Anzeige: Zunahme unter Ø kg in der Ställe-Tabelle; Kasten „Bullen je Mischung“ unter den Mischungen
+const _bmKgZelleVorZunahme=bmKgZelle;
+bmKgZelle=function(p){
+  const h=_bmKgZelleVorZunahme.apply(this, arguments), e=p && p.eigen ? bmEigener(p.id) : null, z=e ? bmZunahme(e) : null;
+  return h && z!==null ? h+`<div class="bm-zunahme" style="font-size:11px;color:#2e7d32;white-space:nowrap" title="Tageszunahme aus den Wiegungen">+${z} g/T</div>` : h;
+};
+function bmBullenHtml(){
+  if(!fmBullenmast() || !fmAn()) return "";
+  const zeilen=fmGruppen().map(g=>{ const t=bmGruppeTiere(g); return t && t.lm>=150 ? { g, t, b:bmBedarf(t) } : null; }).filter(Boolean);
+  if(!zeilen.length) return "";
+  const z=(x,d)=>fmZahl(x.toFixed(d||0));
+  return `<div class="history-box" id="bm-bullen" style="margin-top:8px">
+    <h3 style="margin-top:0">Bullen je Mischung</h3>
+    ${zeilen.map(({ g, t, b })=>`<div class="bm-gruppe" data-gruppe="${fmEsc(g.id)}" style="padding:6px 0;border-bottom:1px solid #eee">
+      <b>${fmEsc(g.name)}</b> · ${t.tiere} Tiere · Ø ${Math.round(t.lm)} kg
+      <div style="font-size:13px">Zunahme ${Math.round(b.zunahme)} g/Tag${b.angenommen ? " (angenommen – noch keine zwei Wiegungen mit 7 Tagen Abstand)" : " (aus Ø kg)"}</div>
+      <div style="font-size:13px">Bedarf je Tier: ${z(b.me)} MJ ME, ${z(b.xp)} g XP</div>
+      <div style="font-size:13px">Vorschlag Fressmenge: etwa ${z(b.tm,1)} kg TM, höchstens ${z(b.tmMax,1)} kg TM (${z(b.tmMax/t.lm*100,1)} % vom Gewicht)</div>
+      ${g.art==="rest" && fmOffen===g.id ? "" : fmRationZeileHtml(g)}
+    </div>`).join("")}
+    <div style="font-size:12px;color:#666;margin-top:6px">Zur Orientierung (Formeln nach GfE 1995 / LfL) – an den Mengen ändert sich nichts.</div>
+  </div>`;
+}
+const _fmBauenVorBullenKasten=fmBauen;
+fmBauen=function(){
+  const r=_fmBauenVorBullenKasten.apply(this, arguments);
+  fmSicher(()=>{ const m=document.getElementById("fm-mischungen"), h=bmBullenHtml(); if(m && h && !document.getElementById("bm-bullen")) m.insertAdjacentHTML("afterend", h); });
+  return r;
+};
+
 // Start: Freigabe-Link (?approve= / ?deny=), Einladung per QR-Code (?einladung=) oder normale App
 (async()=>{
   if(approveID || denyID){

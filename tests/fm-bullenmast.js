@@ -156,6 +156,32 @@ async function main() {
       await page.evaluate(id => { fmNeuStallOffen = false; fmEigenerStallWeg(id); }, k.id);
     });
 
+    await pruefe("Bullen: Tageszunahme aus kgVerlauf (+1400 g/T), Kasten „Bullen je Mischung“ mit Bedarf/Vorschlag, Formeln wie in bullen-formeln.md", async () => {
+      await page.evaluate(() => {
+        const d = n => fmIso(new Date(Date.now() - n * 864e5)), e = fmCfg.eigeneStaelle.find(x => x.id === "eigen_a");
+        e.kg = 450; e.kgVerlauf = [{ datum: d(30), kg: 408 }, { datum: d(0), kg: 450 }]; fmSpeichern();
+      });
+      const f = await page.evaluate(() => ({ me: bmMeBedarf(450, 1400), xp: bmMeBedarf(450, 1400) * bmXpJeMe(450), tm: bmTmErwartung(450), z: bmZunahme(fmCfg.eigeneStaelle.find(x => x.id === "eigen_a")) }));
+      assert(Math.abs(f.me - 95.2) < 0.1 && Math.abs(f.xp - 980) < 2 && Math.abs(f.tm - 8.5) < 0.01 && f.z === 1400, JSON.stringify(f));
+      await page.evaluate(() => { fmEinrichtungZu = false; showTab("fressmenge"); fmBauen(); });
+      assert.strictEqual((await page.locator('tr.fm-zeile[data-platz="eigen_a"] .bm-zunahme').innerText()).trim(), "+1400 g/T");
+      const k = await page.locator("#bm-bullen").innerText();
+      assert(/Ø 450 kg/.test(k) && /1400 g\/Tag \(aus Ø kg\)/.test(k) && /95 MJ ME, 980 g XP/.test(k) && /etwa 8,5 kg TM, höchstens 9,4 kg TM/.test(k), k);
+      const r = await breite(); assert(r.scroll <= 400 && !r.breit.length, `Seite ${r.scroll} ${r.breit.join(" ")}`);
+    });
+
+    await pruefe("Bullen: Rations-Hinweise Energie/XP knapp und zu viel TM (gleiches Aussehen wie bei Kühen), Kuh-Rohprotein-% entfällt", async () => {
+      const h = await page.evaluate(() => { const g = fmGruppen().find(x => x.id === "g_bullen");
+        return { wenig: fmRationHinweise({ komplett: [{ name: "Maissilage", typ: "futter", kg: 15 }] }, g), viel: fmRationHinweise({ komplett: [{ name: "Maissilage", typ: "futter", kg: 30 }, { name: "Rapsschrot", typ: "futter", kg: 2 }] }, g) }; });
+      assert(h.wenig.some(x => /^Energie knapp: 57 MJ ME je Tier, Bedarf 95 MJ \(Ø 450 kg, 1400 g\/Tag\)/.test(x)), h.wenig.join(" | "));
+      assert(h.wenig.some(x => /^Eiweiß \(XP\) knapp/.test(x)) && !h.wenig.some(x => /^Rohprotein/.test(x)), h.wenig.join(" | "));
+      assert(h.viel.some(x => /^Mehr TM als erwartet: 12,3 kg je Tier/.test(x)), h.viel.join(" | "));
+      await page.evaluate(() => { fmVergleichOffen = "bullen"; fmEinrichtungZu = false; showTab("fressmenge"); fmBauen(); });
+      const t = await page.locator('#bm-bullen .fm-ration[data-karte="bullen"]').innerText().catch(() => "");
+      assert(/Ration:/.test(t) && /Hinweis|unauffällig/.test(t), "Rationszeile fehlt: " + t);
+      await page.evaluate(() => { fmOffen = null; fmVergleichOffen = null; fmBauen(); });
+    });
+
     await pruefe("Bullen-Bereich: Ställe-Tabelle mit Ø kg nicht breiter als der Bildschirm", async () => {
       const r = await breite();
       assert(r.scroll <= 400 && !r.breit.length, `Seite ${r.scroll} ${r.breit.join(" ")}`);
@@ -187,7 +213,7 @@ async function main() {
       assert.strictEqual(await milchStand(betrieb), vorherCloud, "Milchvieh im Betrieb verändert");
       await wechseln(page, "bullen");
       const b = await page.evaluate(() => [globalCfg.kueheName, fmCfg.eigeneStaelle.map(x => x.name + ":" + (x.kg || "")).join(","), fmAn()]);
-      assert.deepStrictEqual(b, ["Endmast", "Stall Nord:455,Stall Süd:", true]);
+      assert.deepStrictEqual(b, ["Endmast", "Stall Nord:450,Stall Süd:", true]);
     });
 
     await pruefe("History getrennt: Speichern im Bullen-Bereich landet nur unter test/…/bereiche/bullen/history; Lager gemeinsam: Abzug im gemeinsamen Lager", async () => {
@@ -211,7 +237,7 @@ async function main() {
       await B.page.reload(); await zugang.warteAufApp(B.page, "emulator", true); await bereit(B.page);
       await B.page.waitForFunction(() => (fmCfg.eigeneStaelle || []).length === 2 && historyData.length === 1, null, { timeout: 30000 }).catch(() => {});
       const r = await B.page.evaluate(() => ({ b: BEREICH, n: globalCfg.kueheName, s: (fmCfg.eigeneStaelle || []).map(x => x.name + ":" + (x.kg || "")).join(","), h: historyData.length }));
-      assert.deepStrictEqual(r, { b: "bullen", n: "Endmast", s: "Stall Nord:455,Stall Süd:", h: 1 });
+      assert.deepStrictEqual(r, { b: "bullen", n: "Endmast", s: "Stall Nord:450,Stall Süd:", h: 1 });
       assert.deepStrictEqual(B.meldungen.filter(m => m.startsWith("SEITENFEHLER")), []);
     });
 
@@ -265,7 +291,7 @@ async function main() {
       const bk = JSON.parse(fs.readFileSync(datei, "utf8"));
       assert.strictEqual(bk.globalCfg.kueheName, "Kühe"); assert.strictEqual(bk.historyData.length, 1);
       assert.strictEqual(bk.bereichBullen.globalCfg.kueheName, "Endmast"); assert.strictEqual(bk.bereichBullen.historyData.length, 1);
-      assert.strictEqual(bk.bereichBullen.zusatz.fressmenge.eigeneStaelle[0].kg, 455);
+      assert.strictEqual(bk.bereichBullen.zusatz.fressmenge.eigeneStaelle[0].kg, 450);
       await page.evaluate(() => { data.bullen.anz = 77; save(); });
       await page.setInputFiles("#backupFile", datei);
       await page.waitForFunction(() => data.bullen.anz === 70, null, { timeout: 20000 });
@@ -283,6 +309,44 @@ async function main() {
       await page.setInputFiles("#backupFile", alt);
       await page.waitForTimeout(1500);
       assert.strictEqual(await page.evaluate(() => localStorage.getItem("bereichImport")), null);
+    });
+
+    // Herdenmanager (ausgedacht): Stall 1 (33), Stall 2 (49), Stall 3 mit zwei Buchten (10 + 12)
+    const HM = { bid: "TEST", stand: "2026-12-22T06:00:00Z", eintraege: {
+      s1: { id: "s1", name: "Stall 1", typ: "stall", stall: null, anzahl: 33, gruppen: [] },
+      s2: { id: "s2", name: "Stall 2", typ: "stall", stall: null, anzahl: 49, gruppen: [] },
+      s3: { id: "s3", name: "Stall 3", typ: "stall", stall: null, anzahl: 22, gruppen: [] },
+      "s3:a": { id: "s3:a", name: "Bucht A", typ: "bucht", stall: "s3", anzahl: 10, gruppen: [] },
+      "s3:b": { id: "s3:b", name: "Bucht B", typ: "bucht", stall: "s3", anzahl: 12, gruppen: [] } } };
+    const hmRein = (p) => p.evaluate(hm => { fmStall = JSON.parse(JSON.stringify(hm)); fmEinrichtungZu = false; showTab("fressmenge"); fmBauen(); }, HM);
+    const zeilen = p => p.evaluate(() => [...document.querySelectorAll("#fm-staelle tr.fm-zeile")].map(t => t.dataset.platz).filter(x => !/^eigen_/.test(x)).sort().join(","));
+    const offen = p => p.evaluate(() => fmOffenePlaetze().map(x => x.id).filter(x => !/^eigen_/.test(x)).sort().join(","));
+
+    await pruefe("Ställe nie doppelt: in Milchvieh zugeordnet (Stall 1, Bucht A) → im Bullen-Bereich eines anderen Geräts (nie Milchvieh offen) weg, nicht „ohne Mischung“, nicht wählbar", async () => {
+      await hmRein(page);
+      assert.strictEqual(await page.evaluate(() => BEREICH), "milch");
+      assert.strictEqual(await zeilen(page), "s1,s2,s3", "Milchvieh vorher");
+      await page.evaluate(() => { fmZuordnen("s1", "k:kuehe"); fmAufteilen.add("s3"); fmZuordnen("s3:a", "k:kuehe2"); fmZuordnen("s2", "nf"); });
+      await page.evaluate(async () => { fmSendenJetzt(); await db.waitForPendingWrites(); });
+      await hmRein(B.page);
+      await B.page.waitForFunction(() => bmAndereCloud && bmAndereCloud.has("s1") && bmAndereCloud.has("s3:a"), null, { timeout: 30000 });
+      await hmRein(B.page);
+      assert.strictEqual(await zeilen(B.page), "s2,s3", "Bullen-Tabelle");
+      assert.strictEqual(await offen(B.page), "s2,s3", "offen im Bullen-Bereich");
+      assert.strictEqual(await B.page.evaluate(() => fmOffeneTiere(fmPlatz("s3"))), 12);
+      assert(!(await B.page.evaluate(() => fmPlaetze().some(p => p.id === "s1" || p.id === "s3:a"))));
+    });
+
+    await pruefe("…und umgekehrt: im Bullen-Bereich zugeordnet (Stall 2, Bucht B) → in Milchvieh weg (auch „nicht füttern“ von Stall 2), Reiter nicht orange deswegen", async () => {
+      await B.page.evaluate(() => { fmZuordnen("s2", "k:bullen"); fmAufteilen.add("s3"); fmZuordnen("s3:b", "k:bullen"); });
+      await B.page.evaluate(async () => { fmSendenJetzt(); await db.waitForPendingWrites(); });
+      await page.waitForFunction(() => bmAndereCloud && bmAndereCloud.has("s2") && bmAndereCloud.has("s3:b"), null, { timeout: 30000 });
+      await hmRein(page);
+      assert.strictEqual(await zeilen(page), "s1,s3,s3:a", "Milchvieh-Tabelle");
+      assert.strictEqual(await offen(page), "", "offen in Milchvieh");
+      assert.strictEqual(await page.evaluate(() => fmOffeneTiere(fmPlatz("s3"))), 0);
+      assert.strictEqual(await page.evaluate(() => document.getElementById("fm-tab").classList.contains("tab-orange") && fmOffenePlaetze().length > 0), false);
+      assert.strictEqual(await zeilen(B.page), "s2,s3,s3:b", "Bullen-Tabelle danach");
     });
 
     await pruefe("Offline: Umschalten auf Bullenmast ohne Verbindung zeigt den Bereich aus dem Gerätespeicher", async () => {
