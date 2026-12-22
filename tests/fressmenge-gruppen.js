@@ -73,7 +73,8 @@ async function main() {
   const block = (p, k) => p.locator(`#fm-mischungen .fm-gruppe[data-karte="${k}"]`);
   const kopf = async (p, k) => (await block(p, k).innerText()).replace(/\s+/g, " ");
   const waehle = (p, id, wert) => p.locator(`select.fm-zuordnung[data-platz="${id}"]`).selectOption(wert);
-  const zeile = async (p, id) => (await p.locator(`tr.fm-zeile[data-platz="${id}"]`).innerText()).replace(/\s+/g, " ");
+  // Zeilentext ohne die Auswahlfelder (Ställe-Tabelle fürs Handy: Tierart/Mischung unter dem Namen, Fritz 21.12.)
+  const zeile = async (p, id) => (await p.locator(`tr.fm-zeile[data-platz="${id}"]`).evaluate(tr => { const c = tr.cloneNode(true); c.querySelectorAll("select").forEach(x => x.remove()); document.body.appendChild(c); const t = c.innerText; c.remove(); return t; })).replace(/\s+/g, " ").trim();
   const da = (p, id) => p.locator(`tr.fm-zeile[data-platz="${id}"]`).count();
   const wert = (p, id) => p.locator(`select.fm-zuordnung[data-platz="${id}"]`).inputValue();
 
