@@ -123,7 +123,8 @@ async function main() {
       const t = (await fmText()).split("(ohne Milch)").join("").split("Milchvieh").join("");
       for (const w of ["Milch", "MLP", "ECM", "Fett ohne", "Eiweiß ohne", "Erhaltungsbedarf", "Laktierende Kuh", " je Kuh", "nXP je kg"]) assert(!t.includes(w), "noch sichtbar: " + w + " " + umgebung(t, w));
       // Kuh-Werte „Fressmenge höchstens (vom Lebendgewicht)“, „bei Lebendgewicht“ und Richtwerte Ration gelten bei Bullen nicht (LfL-Tabellen)
-      for (const w of ["vom Lebendgewicht", "bei Lebendgewicht", "Calcium mindestens", "Rohprotein (XP) mindestens", "TS der Mischung mindestens"]) assert(!t.includes(w), "Kuh-Wert sichtbar: " + w);
+      for (const w of ["vom Lebendgewicht", "bei Lebendgewicht", "Calcium mindestens", "Rohprotein (XP) mindestens"]) assert(!t.includes(w), "Kuh-Wert sichtbar: " + w);
+      assert.strictEqual(await page.evaluate(() => /id="fm-rw(TsMin|CaMin|XpMin)"/.test(fmErweitertGruppenHtml())), false, "Kuh-Richtwerte TS/Ca/XP sichtbar");
       assert.strictEqual(await page.locator("#fm-milchpreis").count(), 0);
       const opt = await page.evaluate(() => [...document.querySelectorAll(".fm-eigen-art option")].map(o => o.value));
       assert(opt.length && opt.every(v => /^(kalb|bulle)/.test(v)), "Tierarten: " + opt.join(","));
@@ -202,6 +203,46 @@ async function main() {
       await page.evaluate(() => { fmOffen = null; fmVergleichOffen = null; fmBauen(); });
     });
 
+    await pruefe("Tierart je Mischung (Bullen/Ochsen/Färsen nach LfL Tab. 42/43, 47/48) und einstellbare Werte unter „Erweitert › Bullen: Bedarf (LfL)“", async () => {
+      // LfL-Werte 1:1 (Tabellenpunkte), Ochsen/Färsen ohne Ca/P (LfL gibt dafür keine Werte), angenommene Zunahme je Tierart
+      const f = await page.evaluate(() => { const r = (x, d) => x === null ? null : Math.round(x * Math.pow(10, d || 0)) / Math.pow(10, d || 0), b = t => { const x = bmBedarf(t); return [r(x.me, 1), r(x.xp), r(x.tm, 1), x.ca, x.zunahme]; };
+        return { o1: b({ lm: 450, zunahme: 1060, typ: "ochse" }), o2: b({ lm: 650, zunahme: 1040, typ: "ochse" }), o3: b({ lm: 300, zunahme: null, typ: "ochse" }),
+          f1: b({ lm: 400, zunahme: 974, typ: "faerse" }), f2: b({ lm: 150, zunahme: 885, typ: "faerse" }), f3: b({ lm: 500, zunahme: null, typ: "faerse" }),
+          bu: b({ lm: 450, zunahme: null }), ab: [bmAb({ typ: "ochse" }), bmAb({ typ: "faerse" }), bmAb({})],
+          ok: [fmTeilOk("gruppen", [{ id: "g1", bmTyp: "ochse" }]), fmTeilOk("gruppen", [{ id: "g1", bmTyp: "kuh" }])] }; });
+      assert.deepStrictEqual(f.o1.slice(0, 2), [91.9, 1054], JSON.stringify(f));
+      assert.deepStrictEqual(f.o2.slice(0, 2), [117.3, 1351], JSON.stringify(f));
+      assert(f.o1[3] === null && f.o3[4] === 1000 && f.o3[0] === 68.3, JSON.stringify(f));
+      assert.deepStrictEqual(f.f1.slice(0, 3), [85.8, 987, 8], JSON.stringify(f));
+      assert.deepStrictEqual(f.f2.slice(0, 3), [43.1, 487, 3.7], JSON.stringify(f));
+      assert(f.f3[4] === 900 && f.f3[3] === null && f.bu[4] === 1400 && f.bu[3] !== null, JSON.stringify(f));
+      assert.deepStrictEqual(f.ab, [150, 150, 80]); assert.deepStrictEqual(f.ok, [true, false]);
+      // Auswahl im Kasten → Ochsen: Bedarf ohne Ca/P, Hinweise mit „Ochsen“, keine Ca/P-Hinweise; zurück auf Bullen = nichts gespeichert
+      await page.evaluate(() => { fmEinrichtungZu = false; showTab("fressmenge"); fmBauen(); });
+      const sel = page.locator('#bm-bullen .bm-gruppe[data-gruppe="g_bullen"] select.bm-typ');
+      assert.strictEqual(await sel.inputValue(), "bulle");
+      await sel.selectOption("ochse");
+      assert.strictEqual(await page.evaluate(() => fmGruppen().find(x => x.id === "g_bullen").bmTyp), "ochse");
+      const k = await page.locator('#bm-bullen .bm-gruppe[data-gruppe="g_bullen"]').innerText();
+      assert(/Bedarf je Tier: \d+ MJ ME, \d+ g XP\n/.test(k + "\n") && !/g Ca/.test(k) && /1400 g\/Tag \(aus Ø kg\)/.test(k), k);
+      const h = await page.evaluate(() => fmRationHinweise({ komplett: [{ name: "Maissilage", typ: "futter", kg: 15 }] }, fmGruppen().find(x => x.id === "g_bullen")));
+      assert(h.some(x => /^TS der Mischung niedrig \(35,0 %, Ochsen 38–42 %\)/.test(x)) && h.some(x => /^Energie knapp/.test(x)) && !h.some(x => /^(Calcium|Phosphor)/.test(x)), h.join(" | "));
+      await page.locator('#bm-bullen .bm-gruppe[data-gruppe="g_bullen"] select.bm-typ').selectOption("bulle");
+      assert.strictEqual(await page.evaluate(() => "bmTyp" in fmGruppen().find(x => x.id === "g_bullen")), false);
+      // Erweitert: eigene Gruppe nur bei Bullen; Energie −5 % wirkt auf den Bedarf und steht unter dem Kasten; TS-Bereich einstellbar
+      assert(await page.evaluate(() => fmErweitertGruppenHtml().includes("Bullen: Bedarf (LfL)") && !fmErweitertGruppenHtml().includes("Fressmenge höchstens (vom Lebendgewicht)")));
+      const setze = (k, v) => page.evaluate(([k, v]) => fmWertSetzen(k, { value: v }), [k, v]);
+      const me0 = await page.evaluate(() => bmBedarf({ lm: 450, zunahme: 1400 }).me);
+      await setze("bmEnergie", "-5"); await setze("bmTsMin", "34");
+      const n = await page.evaluate(() => ({ me: bmBedarf({ lm: 450, zunahme: 1400 }).me, k: document.getElementById("bm-bullen").innerText,
+        h: fmRationHinweise({ komplett: [{ name: "Maissilage", typ: "futter", kg: 15 }] }, fmGruppen().find(x => x.id === "g_bullen")) }));
+      assert(Math.abs(n.me - me0 * 0.95) < 1e-9 && /angepasst: Energie -5 %, Eiweiß 0 %/.test(n.k) && !n.h.some(x => /^TS der Mischung/.test(x)), JSON.stringify(n));
+      const meld = meldungen.length; await setze("bmTsMin", "45");
+      assert(meldungen.slice(meld).some(m => /TS Bullen/.test(m)), "mindestens > höchstens nicht abgefangen");
+      await setze("bmEnergie", "0"); await setze("bmTsMin", "38");
+      assert.deepStrictEqual(await page.evaluate(() => Object.keys(fmCfg.werte || {}).filter(k => /^bm/.test(k))), []);
+    });
+
     await pruefe("Bullen-Bereich: Ställe-Tabelle mit Ø kg nicht breiter als der Bildschirm", async () => {
       const r = await breite();
       assert(r.scroll <= 400 && !r.breit.length, `Seite ${r.scroll} ${r.breit.join(" ")}`);
@@ -227,6 +268,7 @@ async function main() {
     await pruefe("Zurück auf Milchvieh: alles genau wie vorher (Reiter Fressmenge, Rechner, Betrieb, Gerät); wieder Bullenmast: Bullen-Daten noch da", async () => {
       await wechseln(page, "milch");
       assert.strictEqual(await page.locator(".bereich-knopf.an").getAttribute("data-bereich"), "milch");
+      assert(await page.evaluate(() => !fmErweitertGruppenHtml().includes("Bullen: Bedarf") && !/id="fm-bm[A-Z]/.test(fmErweitertGruppenHtml())), "Bullen-Werte bei Milchvieh sichtbar");
       const nachFm = await fmText(), nachCalc = await calcText();
       assert.strictEqual(nachFm, vorherFm, "Fressmenge anders – " + ersteAbweichung(vorherFm, nachFm));
       assert.strictEqual(nachCalc, vorherCalc, "Rechner anders – " + ersteAbweichung(vorherCalc, nachCalc));

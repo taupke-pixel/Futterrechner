@@ -6071,10 +6071,20 @@ const FM_WERTE=[
   ["rwXpMax","Rohprotein (XP) höchstens",17,8,30,"% der TM"],
   // Milch aus nXP (Freigabe Fritz 02.12.): (nXP der Ration − Erhaltung) ÷ nXP je kg Milch
   ["erhaltungNxp","Erhaltungsbedarf nXP (bei 650 kg)",450,100,1000,"g/Tag"],
-  ["nxpJeKgMilch","nXP je kg Milch",85,50,120,"g"]
+  ["nxpJeKgMilch","nXP je kg Milch",85,50,120,"g"],
+  // Bullenmast (22.12.2026): nur im Bullen-Bereich sichtbar (bmWertAus); Standard = LfL Gruber Tabelle Rindermast 2024
+  ["bmZunahmeBulle","Zunahme ohne Wiegung – Bullen",1400,500,2000,"g/Tag"],
+  ["bmZunahmeOchse","Zunahme ohne Wiegung – Ochsen",1000,400,1600,"g/Tag"],
+  ["bmZunahmeFaerse","Zunahme ohne Wiegung – Färsen",900,400,1400,"g/Tag"],
+  ["bmEnergie","Energiebedarf anpassen (z. B. andere Rasse)",0,-30,30,"%"],
+  ["bmEiweiss","Eiweißbedarf anpassen (z. B. andere Rasse)",0,-30,30,"%"],
+  ["bmTsMin","TS der Mischung mindestens",38,10,70,"%"],
+  ["bmTsMax","TS der Mischung höchstens",42,10,90,"%"],
+  ["bmKnapp","„knapp“ melden unter (vom Bedarf)",95,50,100,"%"],
+  ["bmTmMehr","Fressmenge höchstens über erwartet",10,0,50,"%"]
 ];
 // Paare „mindestens“/„höchstens“ der Richtwerte: mindestens muss kleiner sein als höchstens
-const FM_RW_PAARE=[["rwTsMin","rwTsMax","TS"],["rwRnbMin","rwRnbMax","RNB"],["rwCaMin","rwCaMax","Calcium"],["rwPMin","rwPMax","Phosphor"],["rwXpMin","rwXpMax","Rohprotein"]];
+const FM_RW_PAARE=[["rwTsMin","rwTsMax","TS"],["rwRnbMin","rwRnbMax","RNB"],["rwCaMin","rwCaMax","Calcium"],["rwPMin","rwPMax","Phosphor"],["rwXpMin","rwXpMax","Rohprotein"],["bmTsMin","bmTsMax","TS Bullen"]];
 // „Regen/Hitze“: es wird nur ein Vorschlag gezeigt, geändert wird erst nach „übernehmen“ (Namen seit 04.12., Schlüssel unverändert)
 const FM_SCHALTER=[["tierzahlHM","Tierzahl aus den Ställen"],["regen","Regen-Vorschlag zeigen"],["hitze","Hitze-Vorschlag zeigen"],["rationsvergleich","Rationsvergleich"]];
 // Neue Betriebe starten mit AUS; die Testversion (nur Fritz' Betrieb) einmalig AN
@@ -6134,7 +6144,8 @@ function fmTeilOk(u, wert){
   if(A.liste.includes(u)){
     if(!Array.isArray(wert)) return false;
     if(u==="gruppen") return wert.every(g=>fmIstObjekt(g) && fmIdOk(g.id) && (g.staelle===undefined || (Array.isArray(g.staelle) && g.staelle.every(fmIdOk)))
-      && (g.hmBasis===undefined || (fmEndlich(g.hmBasis) && g.hmBasis>=0)) && (g.prozent===undefined || fmEndlich(g.prozent)));
+      && (g.hmBasis===undefined || (fmEndlich(g.hmBasis) && g.hmBasis>=0)) && (g.prozent===undefined || fmEndlich(g.prozent))
+      && (g.bmTyp===undefined || ["ochse","faerse"].includes(g.bmTyp)));   // Tierart Bullenmast (22.12.2026), fehlt = Bullen
     if(u==="varianten") return wert.every(x=>fmIstObjekt(x) && fmIdOk(x.id));
     if(u==="nichtFuettern") return wert.every(fmIdOk);
     if(u==="eigeneStaelle") return wert.every(x=>fmIstObjekt(x) && fmIdOk(x.id) && typeof x.name==="string" && fmEndlich(x.anzahl) && x.anzahl>=0
@@ -6423,6 +6434,7 @@ const FM_ERW_GRUPPEN=[
   ["Wetter (Regen, Hitze, Standort)", ["regenMm","hitzeMax","wetterLat","wetterLon"]],
   ["Ration und Milch", ["neuRechnenTage","tmMaxLg","fett1","eiweiss1","fett2","eiweiss2"]],
   ["Richtwerte Ration", ["rwTsMin","rwTsMax","rwRnbMin","rwRnbMax","rwCaMin","rwCaMax","rwPMin","rwPMax","rwXpMin","rwXpMax"]],
+  ["Bullen: Bedarf (LfL)", ["bmZunahmeBulle","bmZunahmeOchse","bmZunahmeFaerse","bmEnergie","bmEiweiss","bmTsMin","bmTsMax","bmKnapp","bmTmMehr"]],
   ["MLP-Check", ["harnstoffMin","harnstoffMax"]],
   ["Feineinstellungen Rechnung", ["kleineAenderung","ansatzAbw","ohneAnstiegTage","mlpAbstand","erhaltungNel","erhaltungKg","erhaltungNxp","nxpJeKgMilch",
     "lernTage","lernZeitraum","regenLernTage","mlpFrischAnteil","fruehTm","fruehTage","wochenendTm","lernfrageTage","lernfrageNeinTage","lernfrageMinAbw"]]
@@ -6451,7 +6463,7 @@ function fmErweitertGruppenHtml(){
   };
   // ohne Milchkontrolle (Herdenmanager) bleibt der MLP-Check ohne Wirkung → ausblenden
   return (fmCfg.tierzahlHM===false ? "" : kopf("Herdenmanager", fmCfg.kopplung ? "verbunden" : "", false) + teil("Herdenmanager", fmKopplungHtml()))
-    + gruppen.filter(([name])=>(name!=="MLP-Check" || fmMlp) && !(fmBullenmast() && name==="MLP-Check")).map(([name, ks])=>{ const n=ks.filter(k=>anders(k) && !bmWertAus(k)).length; return kopf(name, n ? n+" geändert" : "", n>0) + teil(name, inhalt(name, ks)); }).join("")
+    + gruppen.filter(([name])=>(name!=="MLP-Check" || fmMlp) && !(fmBullenmast() && name==="MLP-Check") && (fmBullenmast() || name!=="Bullen: Bedarf (LfL)")).map(([name, ks])=>{ const n=ks.filter(k=>anders(k) && !bmWertAus(k)).length; return kopf(name, n ? n+" geändert" : "", n>0) + teil(name, inhalt(name, ks)); }).join("")
     + kopf("Standard-Fressmengen (Gruppen ohne Reste)", "", false) + teil("Standard-Fressmengen (Gruppen ohne Reste)", fmStandardTabelleHtml())
     + kopf("Was die App gelernt hat", "", false) + teil("Was die App gelernt hat", fmLernstandHtml());
 }
@@ -10968,7 +10980,7 @@ zusammenSpeichern=function(nr){ const v=ruKarteGespeichert("kuehe", true); ruSta
 function fmBullenmast(){ return BEREICH==="bullen"; }
 function fmKuhTier(kuh, tier){ return fmBullenmast() ? tier : kuh; }
 const BM_MILCH_WERTE=["fett1","eiweiss1","fett2","eiweiss2","mlpAbstand","erhaltungNel","erhaltungNxp","nxpJeKgMilch","mlpFrischAnteil","harnstoffMin","harnstoffMax"];
-function bmWertAus(k){ return fmBullenmast() && BM_MILCH_WERTE.includes(k); }
+function bmWertAus(k){ return fmBullenmast() ? BM_MILCH_WERTE.includes(k) : /^bm[A-Z]/.test(k); }   // bm… = nur Bullen
 function bmWertName(k, t){ return fmBullenmast() && k==="erhaltungKg" ? "Lebendgewicht (für „Fressmenge höchstens“)" : t; }
 function bmGruppenName(n){ return fmBullenmast() && n==="Ration und Milch" ? "Ration" : n; }
 // Tierarten für die Auswahl: bei Bullenmast nur Kälber und Mastbullen (die gewählte bleibt immer drin)
@@ -11471,10 +11483,40 @@ const BM_TAB_FRESSER=[
 const BM_TAB_DICHTE=[[200,11.6],[300,11.5],[400,11.5],[500,11.4],[600,11.4],[700,11.3],[800,11.3]];
 // Calcium und Phosphor in g je Tier und Tag (Tab. 18, mittlere Zunahmen 1350 g); unter 200 kg: Tab. 36 Vormast 8,7 / 4,0 g je kg TM
 const BM_TAB_MINERAL=[[200,43,20],[300,50,24],[400,53,26],[500,53,27],[600,52,27],[700,51,27],[800,50,27]];
-const BM_ZUNAHME_STANDARD=1400;   // g/Tag, wenn aus den Wiegungen noch keine Zunahme bekannt ist
-const BM_TM_HOECHSTENS=1.10;      // „Fressmenge hoch“ erst 10 % über der erwarteten TM-Aufnahme
-const BM_KNAPP=0.95;              // Hinweis „knapp“ unter 95 % des Bedarfs
-const BM_TS=[38,42];              // TS der Gesamtration 38–42 % (LfL 2024, Kap. 3.3 und 3.5)
+// Ochsen und Mastfärsen (Fleckvieh), LfL 2024 Kap. 4 (Wunsch Fritz 22.12.: Tierart je Mischung wählbar, für andere Betriebe)
+// Ochsen 150–700 kg: Tab. 42 (MJ ME/Tag) und Tab. 43 (g XP/Tag), Spalten mittlere Zunahme 800/1000/1200 g [TZ, ME, XP].
+// Druckfehler in Tab. 42/43 bei 650 kg, Spalte 1200 g: dort steht als momentane Zunahme 1130 – richtig ist 1040 (alle Spalten
+// liegen 200 g auseinander, ME/XP der Zeile steigen gleichmäßig: 98,4 / 107,8 / 117,3).
+const BM_TAB_OCHSE=[
+  [150,[[630,36.7,401],[830,41.4,462],[1030,46.0,522]]], [200,[[710,45.9,512],[910,51.0,577],[1110,56.1,642]]],
+  [250,[[780,54.8,619],[980,60.3,687],[1180,65.9,756]]], [300,[[830,63.2,719],[1030,69.2,791],[1230,75.3,864]]],
+  [350,[[860,71.0,812],[1060,77.5,888],[1260,84.1,964]]], [400,[[870,78.1,896],[1070,85.1,976],[1270,92.2,1056]]],
+  [450,[[860,84.4,970],[1060,91.9,1054],[1260,99.4,1139]]], [500,[[830,89.7,1034],[1030,97.7,1122],[1230,105.7,1210]]],
+  [550,[[790,93.9,1087],[990,102.3,1178],[1190,110.8,1270]]], [600,[[730,96.8,1126],[930,105.8,1222],[1130,114.7,1318]]],
+  [650,[[640,98.4,1152],[840,107.8,1251],[1040,117.3,1351]]], [700,[[550,98.5,1162],[750,108.4,1266],[950,118.3,1370]]]
+];
+// Ochsen-TM: Energiedichte aus den LfL-Rationsbeispielen Tab. 44–46 (1000 g/Tag): ME-Bedarf ÷ Mitte der TM-Aufnahme
+// 275 kg: 64,75 MJ ÷ 5,8 kg; 440 kg: 90,5 ÷ 8,3; 615 kg: 106,4 ÷ 9,9
+const BM_TAB_DICHTE_OCHSE=[[275,11.16],[440,10.91],[615,10.75]];
+// Mastfärsen 150–650 kg: Tab. 47 (kg TM, MJ ME) und Tab. 48 (g XP), Spalten 800/900/1000 g [TZ, ME, XP, TM]
+const BM_TAB_FAERSE=[
+  [150,[[690,38.0,427,3.3],[785,40.6,457,3.5],[885,43.1,487,3.7]]], [200,[[770,48.3,548,4.3],[867,51.1,581,4.6],[967,53.9,614,4.8]]],
+  [250,[[830,58.0,663,5.3],[927,61.1,698,5.5],[1027,64.2,734,5.8]]], [300,[[870,67.0,767,6.2],[965,70.3,806,6.4],[1065,73.7,845,6.7]]],
+  [350,[[880,75.0,861,7.0],[981,78.6,903,7.3],[1081,82.3,945,7.5]]], [400,[[870,81.9,942,7.7],[974,85.8,987,8.0],[1074,89.7,1032,8.3]]],
+  [450,[[850,87.5,1007,8.3],[945,91.7,1055,8.7],[1045,95.9,1103,9.0]]], [500,[[790,91.7,1055,8.8],[894,96.1,1106,9.2],[994,100.6,1157,9.5]]],
+  [550,[[720,94.1,1084,9.2],[821,98.9,1138,9.5],[921,103.6,1192,9.9]]], [600,[[630,94.8,1092,9.3],[725,99.8,1149,9.8],[825,104.8,1205,10.2]]],
+  [650,[[510,93.3,1077,9.4],[607,98.6,1136,9.8],[707,103.9,1196,10.2]]]
+];
+// Tierart je Mischung (g.bmTyp, fehlt = Bullen). ab = kleinstes Gewicht der LfL-Tabellen (darunter keine Hinweise).
+// Calcium/Phosphor gibt die LfL nur für Mastbullen an (Tab. 18) → bei Ochsen und Färsen keine Ca/P-Hinweise.
+const BM_TYPEN={ bulle:{ name:"Bullen", ab:80, zunahme:"bmZunahmeBulle", mineral:true },
+  ochse:{ name:"Ochsen", ab:150, zunahme:"bmZunahmeOchse", mineral:false },
+  faerse:{ name:"Färsen", ab:150, zunahme:"bmZunahmeFaerse", mineral:false } };
+function bmTyp(t){ return t && BM_TYPEN[t.typ] ? t.typ : "bulle"; }
+function bmTypVon(g){ return g && BM_TYPEN[g.bmTyp] ? g.bmTyp : "bulle"; }
+function bmAb(t){ return BM_TYPEN[bmTyp(t)].ab; }
+// Einstellbar unter „Erweitert › Bullen: Bedarf (LfL)“ (Standard = bisherige feste Werte)
+const bmKnapp=()=>fmWert("bmKnapp")/100, bmTs=()=>[fmWert("bmTsMin"), fmWert("bmTsMax")];
 function bmLin(x, x0, y0, x1, y1){ return x1===x0 ? y0 : y0+(y1-y0)*(x-x0)/(x1-x0); }
 // Eine Tabellenzeile bei Tageszunahme tz: zwischen den drei Spalten gerade verbunden, außerhalb mit der Steigung der Randspalten
 function bmZeileBei(sp, tz, i){
@@ -11528,12 +11570,19 @@ function bmGruppeTiere(g){
     n+=p.anzahl; lm+=p.anzahl*e.kg;
     const zu=bmZunahme(e); if(zu!==null){ nz+=p.anzahl; z+=p.anzahl*zu; }
   });
-  return n ? { tiere:n, lm:lm/n, zunahme: nz ? z/nz : null } : null;
+  return n ? { tiere:n, lm:lm/n, zunahme: nz ? z/nz : null, typ:bmTypVon(g) } : null;
 }
+// Bedarf je Tier und Tag nach Tierart; Energie/Eiweiß mit dem Zu-/Abschlag aus „Erweitert“ (für andere Rassen), TM-Erwartung
+// und Ca/P bleiben bei den LfL-Werten. Ca/P = null, wo die LfL keinen Wert angibt (Ochsen, Färsen).
 function bmBedarf(t){
-  const zunahme=t.zunahme!==null ? t.zunahme : BM_ZUNAHME_STANDARD, me=bmMeBedarf(t.lm, zunahme), tm=bmTmErwartung(t.lm, zunahme);
-  const m=bmMineralBedarf(t.lm, tm);
-  return { zunahme, angenommen:t.zunahme===null, me, xp:bmXpBedarf(t.lm, zunahme), tm, tmMax:tm*BM_TM_HOECHSTENS, ca:m.ca, p:m.p };
+  const typ=bmTyp(t), T=BM_TYPEN[typ], zunahme=t.zunahme!==null && t.zunahme!==undefined ? t.zunahme : fmWert(T.zunahme);
+  let me, xp, tm;
+  if(typ==="ochse"){ me=bmTabelle(BM_TAB_OCHSE, t.lm, zunahme, 1); xp=bmTabelle(BM_TAB_OCHSE, t.lm, zunahme, 2); tm=me/bmReihe(BM_TAB_DICHTE_OCHSE, t.lm, 1); }
+  else if(typ==="faerse"){ me=bmTabelle(BM_TAB_FAERSE, t.lm, zunahme, 1); xp=bmTabelle(BM_TAB_FAERSE, t.lm, zunahme, 2); tm=bmTabelle(BM_TAB_FAERSE, t.lm, zunahme, 3); }
+  else { me=bmMeBedarf(t.lm, zunahme); xp=bmXpBedarf(t.lm, zunahme); tm=bmTmErwartung(t.lm, zunahme); }
+  const m=T.mineral ? bmMineralBedarf(t.lm, tm) : { ca:null, p:null };
+  return { typ, zunahme, angenommen:t.zunahme===null || t.zunahme===undefined, me:me*(1+fmWert("bmEnergie")/100), xp:xp*(1+fmWert("bmEiweiss")/100),
+    tm, tmMax:tm*(1+fmWert("bmTmMehr")/100), ca:m.ca, p:m.p };
 }
 const _fmRationHinweiseVorBullen=fmRationHinweise;
 fmRationHinweise=function(r, g){
@@ -11544,16 +11593,16 @@ fmRationHinweise=function(r, g){
   const fehlt=ohne.filter(x=>/^Ohne Werte/.test(x)), out=ohne.filter(x=>!/^Ohne Werte/.test(x));
   const n=fmNaehrstoffe(r.komplett);
   const ts = n.fm>0 ? n.tm/n.fm*100 : null;
-  if(ts!==null && n.tm>0 && (ts<BM_TS[0] || ts>BM_TS[1])) out.unshift(`TS der Mischung ${ts<BM_TS[0]?"niedrig":"hoch"} (${fmZahl(ts.toFixed(1))} %, Bullen ${BM_TS[0]}–${BM_TS[1]} %)`);
-  const t=g ? bmGruppeTiere(g) : null;
-  if(t && t.lm>=80 && n.tm>0){   // Tabellen gelten ab 80 kg (Fresser)
+  const t=g ? bmGruppeTiere(g) : null, TS=bmTs(), K=bmKnapp(), art=BM_TYPEN[bmTyp(t)].name;
+  if(ts!==null && n.tm>0 && (ts<TS[0] || ts>TS[1])) out.unshift(`TS der Mischung ${ts<TS[0]?"niedrig":"hoch"} (${fmZahl(ts.toFixed(1))} %, ${art} ${fmZahl(TS[0])}–${fmZahl(TS[1])} %)`);
+  if(t && t.lm>=bmAb(t) && n.tm>0){   // Tabellen gelten ab 80 kg (Bullen, Fresser) bzw. 150 kg (Ochsen, Färsen)
     const b=bmBedarf(t), me=n.tm*bmMeAusNel(n.nel/n.tm);
     const fuer=`Ø ${Math.round(t.lm)} kg, ${Math.round(b.zunahme)} g/Tag${b.angenommen ? " angenommen" : ""}`;
-    if(me<b.me*BM_KNAPP) out.push(`Energie knapp: ${fmZahl(me.toFixed(0))} MJ ME je Tier, Bedarf ${fmZahl(b.me.toFixed(0))} MJ (${fuer})`);
-    if(n.rp<b.xp*BM_KNAPP) out.push(`Eiweiß (XP) knapp: ${fmZahl(n.rp.toFixed(0))} g je Tier, Bedarf ${fmZahl(b.xp.toFixed(0))} g (${fuer})`);
-    if(n.ca<b.ca*BM_KNAPP) out.push(`Calcium knapp: ${fmZahl(n.ca.toFixed(0))} g je Tier, Bedarf ${fmZahl(b.ca.toFixed(0))} g`);
-    if(n.p<b.p*BM_KNAPP) out.push(`Phosphor knapp: ${fmZahl(n.p.toFixed(0))} g je Tier, Bedarf ${fmZahl(b.p.toFixed(0))} g`);
-    if(n.tm>b.tmMax) out.push(`Mehr TM als erwartet: ${fmZahl(n.tm.toFixed(1))} kg je Tier, Bullen mit Ø ${Math.round(t.lm)} kg fressen etwa ${fmZahl(b.tm.toFixed(1))} kg (höchstens ${fmZahl(b.tmMax.toFixed(1))} kg)`);
+    if(me<b.me*K) out.push(`Energie knapp: ${fmZahl(me.toFixed(0))} MJ ME je Tier, Bedarf ${fmZahl(b.me.toFixed(0))} MJ (${fuer})`);
+    if(n.rp<b.xp*K) out.push(`Eiweiß (XP) knapp: ${fmZahl(n.rp.toFixed(0))} g je Tier, Bedarf ${fmZahl(b.xp.toFixed(0))} g (${fuer})`);
+    if(b.ca!==null && n.ca<b.ca*K) out.push(`Calcium knapp: ${fmZahl(n.ca.toFixed(0))} g je Tier, Bedarf ${fmZahl(b.ca.toFixed(0))} g`);
+    if(b.p!==null && n.p<b.p*K) out.push(`Phosphor knapp: ${fmZahl(n.p.toFixed(0))} g je Tier, Bedarf ${fmZahl(b.p.toFixed(0))} g`);
+    if(n.tm>b.tmMax) out.push(`Mehr TM als erwartet: ${fmZahl(n.tm.toFixed(1))} kg je Tier, ${art} mit Ø ${Math.round(t.lm)} kg fressen etwa ${fmZahl(b.tm.toFixed(1))} kg (höchstens ${fmZahl(b.tmMax.toFixed(1))} kg)`);
   }
   return [...out, ...fehlt];
 };
@@ -11564,7 +11613,7 @@ fmGrenzen=function(g, reihe, zuschlagNeu){
   const gr=_fmGrenzenVorBullen.apply(this, arguments);
   if(!fmBullenmast()) return gr;
   const t=g ? bmGruppeTiere(g) : null;
-  if(!t || t.lm<80) return { ...gr, tmHoch:false, max:null };
+  if(!t || t.lm<bmAb(t)) return { ...gr, tmHoch:false, max:null };
   const b=bmBedarf(t), max=b.tmMax;
   return { ...gr, lg:Math.round(t.lm), p:Math.round(max/t.lm*1000)/10, max, tmHoch: gr.tm!==null && gr.tm>max };
 };
@@ -11576,21 +11625,30 @@ bmKgZelle=function(p){
   const h=_bmKgZelleVorZunahme.apply(this, arguments), e=p ? bmKgEintrag(p.id) : null, z=e ? bmZunahme(e) : null;
   return h && z!==null ? h+`<div class="bm-zunahme" style="font-size:11px;color:#2e7d32;white-space:nowrap" title="Tageszunahme aus den Wiegungen">+${z} g/T</div>` : h;
 };
+// Tierart einer Mischung (geht mit den Futtergruppen an alle Geräte des Betriebs); Bullen = Standard, dann nicht gespeichert
+function bmTypSetzen(id, typ){
+  if(!fmBullenmast() || bmNurLesen() || !BM_TYPEN[typ]) return;
+  const g=fmGruppen().find(x=>x.id===id); if(!g) return;
+  if(typ==="bulle") delete g.bmTyp; else g.bmTyp=typ;
+  fmSpeichern();
+}
 function bmBullenHtml(){
   if(!fmBullenmast() || !fmAn()) return "";
-  const zeilen=fmGruppen().map(g=>{ const t=bmGruppeTiere(g); return t && t.lm>=80 ? { g, t, b:bmBedarf(t) } : null; }).filter(Boolean);
+  const zeilen=fmGruppen().map(g=>{ const t=bmGruppeTiere(g); return t ? { g, t, b: t.lm>=bmAb(t) ? bmBedarf(t) : null } : null; }).filter(Boolean);
   if(!zeilen.length) return "";
   const z=(x,d)=>fmZahl(x.toFixed(d||0));
   return `<div class="history-box" id="bm-bullen" style="margin-top:8px">
     <h3 style="margin-top:0">Bullen je Mischung</h3>
     ${zeilen.map(({ g, t, b })=>`<div class="bm-gruppe" data-gruppe="${fmEsc(g.id)}" style="padding:6px 0;border-bottom:1px solid #eee">
-      <b>${fmEsc(g.name)}</b> · ${t.tiere} Tiere · Ø ${Math.round(t.lm)} kg
-      <div style="font-size:13px">Zunahme ${Math.round(b.zunahme)} g/Tag${b.angenommen ? " (angenommen – noch keine zwei Wiegungen mit 7 Tagen Abstand)" : " (aus Ø kg)"}</div>
-      <div style="font-size:13px">Bedarf je Tier: ${z(b.me)} MJ ME, ${z(b.xp)} g XP, ${z(b.ca)} g Ca, ${z(b.p)} g P</div>
-      <div style="font-size:13px">Vorschlag Fressmenge: etwa ${z(b.tm,1)} kg TM, höchstens ${z(b.tmMax,1)} kg TM (${z(b.tmMax/t.lm*100,1)} % vom Gewicht)</div>
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap"><span><b>${fmEsc(g.name)}</b> · ${t.tiere} Tiere · Ø ${Math.round(t.lm)} kg</span>
+        <select class="bm-typ" aria-label="Tierart" ${bmNurLesen() ? "disabled" : ""} onchange="bmTypSetzen(${fmJs(g.id)},this.value)">${Object.keys(BM_TYPEN).map(k=>`<option value="${k}"${bmTypVon(g)===k?" selected":""}>${BM_TYPEN[k].name}</option>`).join("")}</select></div>
+      ${b ? `<div style="font-size:13px">Zunahme ${Math.round(b.zunahme)} g/Tag${b.angenommen ? " (angenommen – noch keine zwei Wiegungen mit 7 Tagen Abstand)" : " (aus Ø kg)"}</div>
+      <div style="font-size:13px">Bedarf je Tier: ${z(b.me)} MJ ME, ${z(b.xp)} g XP${b.ca!==null ? `, ${z(b.ca)} g Ca, ${z(b.p)} g P` : ""}</div>
+      <div style="font-size:13px">Vorschlag Fressmenge: etwa ${z(b.tm,1)} kg TM, höchstens ${z(b.tmMax,1)} kg TM (${z(b.tmMax/t.lm*100,1)} % vom Gewicht)</div>`
+      : `<div style="font-size:13px">LfL-Tabelle für ${BM_TYPEN[bmTypVon(g)].name} erst ab ${BM_TYPEN[bmTypVon(g)].ab} kg</div>`}
       ${g.art==="rest" && fmOffen===g.id ? "" : fmRationZeileHtml(g)}
     </div>`).join("")}
-    <div style="font-size:12px;color:#666;margin-top:6px">Bedarf nach LfL Gruber Tabelle Rindermast 2024 (Fleckvieh) – an den Mengen ändert sich nichts.</div>
+    <div style="font-size:12px;color:#666;margin-top:6px">Bedarf nach LfL Gruber Tabelle Rindermast 2024 (Fleckvieh)${fmWert("bmEnergie")||fmWert("bmEiweiss") ? `, angepasst: Energie ${fmWert("bmEnergie")>0?"+":""}${fmZahl(fmWert("bmEnergie"))} %, Eiweiß ${fmWert("bmEiweiss")>0?"+":""}${fmZahl(fmWert("bmEiweiss"))} %` : ""} – an den Mengen ändert sich nichts.</div>
   </div>`;
 }
 const _fmBauenVorBullenKasten=fmBauen;
