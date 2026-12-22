@@ -83,6 +83,7 @@ async function main() {
   const A = await neueSeite();                                  // normale App
   const T = await neueSeite();                                  // Tablet (Testversion, eigene Kopie)
   const H = await neueSeite({ ...devices["Pixel 7"] });          // Handy (Testversion)
+  await H.context().addInitScript(() => { try { if (!localStorage.getItem("fmtest:nurSpiegelTest")) { localStorage.setItem("fmtest:nurSpiegel", "1"); localStorage.setItem("fmtest:nurSpiegelTest", "1"); } } catch (e) {} });   // Handy 1 bleibt im Spiegel (Ansehen-Test)
   let bid, kopieVorher;
   try {
     await pruefe("Vorbereitung: Betrieb (normale App), Tablet mit eigener Kopie (Kühe 77 Tiere) lädt hoch, Handy im Spiegel", async () => {
@@ -162,12 +163,9 @@ async function main() {
     // Gemeinsam mit dem Tablet (Wunsch Fritz 22.12.2026): zweites Handy übernimmt den Stand und darf ändern, beide Richtungen
     const H2 = await neueSeite({ ...devices["Pixel 7"] });
     const anzIn = p => p.evaluate(() => JSON.parse(localStorage.getItem("futter")).kuehe.anz);
-    await pruefe("Handy 2 (Spiegel) → „Mit dem Tablet gemeinsam arbeiten“ → hat den Stand vom Tablet (66) und darf speichern", async () => {
+    await pruefe("Handy 2 schließt sich beim Öffnen von selbst an (1 zu 1 wie das Tablet) → hat den Stand vom Tablet (66) und darf speichern", async () => {
       await perPin(H2, bid);
-      await H2.waitForFunction(() => historyData.length > 10);
-      await H2.evaluate(() => { localStorage.setItem("bereich", "milch"); showTab("fressmenge"); });
-      await H2.waitForSelector("#fm-testdaten .fm-gemeinsam", { timeout: 20000 });
-      await Promise.all([H2.waitForNavigation(), H2.click("#fm-testdaten .fm-gemeinsam")]);
+      await warteWert(H2, () => testEigeneDaten(), true, 60000);
       await zugang.warteAufApp(H2, "emulator", true);
       const r = await H2.evaluate(() => ({ anz: data.kuehe.anz, name: globalCfg.kueheName, eigen: testEigeneDaten(), ansehen: testTabletAnsehen(), nur: fmNurAnsehen(),
         status: document.getElementById("sync-status").textContent, hist: historyData.length }));

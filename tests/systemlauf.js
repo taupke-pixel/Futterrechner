@@ -32,6 +32,7 @@ async function betriebRoh(bid) {
   return t.join("\n");
 }
 
+const KOPIE_NICHT_HOCH_TEST = ["kopieHochgeladen", "kopieGesehen"];
 async function main() {
   const server = await starteServer(path.join(__dirname, ".."), PORT);
   const browser = await chromium.launch();
@@ -262,14 +263,16 @@ async function main() {
 
     await pruefe("Testkopie: ALLES aus dem Gerätespeicher der Testversion liegt im Testbereich test/{Betrieb}/kopie und lässt sich 1:1 zusammensetzen; Fehlerprotokoll dabei", async () => {
       await T.evaluate(() => { fmFehlerMerken("Probe-Fehler"); localStorage.setItem("history", JSON.stringify(historyData)); localStorage.setItem("grossTest", "x".repeat(1600000) + "ENDE"); });
-      await T.evaluate(() => fmKopieHochladen());
+      // erst holen, dann hochladen (gemeinsame Testdaten, 22.12.): warten, bis das Gerät bereit ist und kein Hochladen mehr läuft
+      await T.waitForFunction(() => testGemeinsamBereit && !fmKopieLaeuft, null, { timeout: 60000 });
+      await T.evaluate(() => { clearTimeout(fmKopieTimer); return fmKopieHochladen(); });
       const geraet = await T.evaluate(() => { const roh = Storage.prototype.key, e = {}; for (let i = 0; i < localStorage.length; i++) { const n = roh.call(localStorage, i); if (n && n.indexOf("fmtest:") === 0) e[n.slice(7)] = localStorage.getItem(n.slice(7)); } return e; });
       const r = await fetch(`${FS_URL}/test/${bid}/kopie?pageSize=300`, { headers: { Authorization: "Bearer owner" } });
       const docs = (await r.json()).documents || [];
       const teile = {};
       docs.forEach(d => { const f = d.fields; if (!f.teil) return; const k = f.schluessel.stringValue; (teile[k] = teile[k] || [])[+(f.teil.integerValue || 0)] = f.wert.stringValue || ""; });
       const kopie = Object.fromEntries(Object.entries(teile).map(([k, l]) => [k, l.join("")]));
-      const fehlt = Object.keys(geraet).filter(k => kopie[k] !== geraet[k]);
+      const fehlt = Object.keys(geraet).filter(k => !KOPIE_NICHT_HOCH_TEST.includes(k) && kopie[k] !== geraet[k]);   // Merker der gemeinsamen Testdaten gehören zum Gerät
       assert.deepStrictEqual(fehlt, [], "fehlt oder anders: " + fehlt.join(", "));
       for (const k of ["futter", "gCfg", "history", "lager", "lieferungen", "fressmenge", "fmTage", "fmFehler"]) assert(k in kopie, k + " fehlt in der Kopie");
       assert(JSON.parse(kopie.fmFehler).some(x => x.text === "Probe-Fehler"));

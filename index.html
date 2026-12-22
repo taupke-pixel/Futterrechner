@@ -853,7 +853,9 @@ function fmNurAnsehen(){ return istTestversion && (!testEigeneDaten() || testTab
 // Diese Einträge gehören zum Gerät und werden nicht vom Tablet übernommen
 const TABLET_EIGENE=["deviceID","betriebId","eigeneDaten","hiddenWarnings","calcHist","timer","einstellungenZu","einstGruppenZu","fmZu","fmFehler","lagerEigene",
   "fressmengeZeiten","fressmengeStand","fressmengeVorAbgleich","fressmengeBetrieb","tabletAnsehen","vorTabletAnsehen","ansichtGross","ansichtDunkel","tsSeite",
-  "bereich","kopieHochgeladen","kopieGesehen"];
+  "bereich","kopieHochgeladen","kopieGesehen","nurSpiegel"];
+// „nurSpiegel“: dieses Gerät bleibt bewusst im Spiegel (selbst gewählt mit „Zurück zum Spiegel“) – kein automatisches Anschließen
+function testNurLesen(){ try{ return !!localStorage.getItem("nurSpiegel"); }catch(e){ return false; } }
 let testTabletStand=null, testTabletIntern=false;   // _stand des Tablets (Spiegel: für den Knopf) · true = Übernahme schreibt gerade
 // Einträge der Kopie lesen (alle oder nur die seit „seit“ geänderten) → { schlüssel: Text }; unvollständige Teile → null (dann alles neu)
 async function testTabletLesen(seit){
@@ -907,7 +909,7 @@ function testTabletBeenden(){
     Object.keys(testTabletDatenSchluessel()).forEach(k=>localStorage.removeItem(k));
     let vor={}; try{ vor=JSON.parse(localStorage.getItem("vorTabletAnsehen")||"{}")||{}; }catch(e){}
     Object.entries(vor).forEach(([k,v])=>{ if(typeof v==="string") localStorage.setItem(k, v); });
-    localStorage.removeItem("vorTabletAnsehen"); localStorage.removeItem("tabletAnsehen");
+    localStorage.removeItem("vorTabletAnsehen"); localStorage.removeItem("tabletAnsehen"); localStorage.setItem("nurSpiegel","1");
   } finally { testTabletIntern=false; }
   location.reload();
 }
@@ -945,6 +947,8 @@ async function testTabletPruefen(){
     const st=await db.collection("test").doc(betriebId).collection("kopie").doc("_stand").get();
     const d=st.exists ? st.data() : null;
     testTabletStand = d && d.geraet && d.geraet!==geraeteUid ? { zeit: d.zeit && d.zeit.toDate ? d.zeit.toDate() : null } : null;
+    // gibt es ein Tablet mit Testdaten, zeigt dieses Gerät von selbst denselben Stand (gemeinsam, 1 zu 1) – nicht beim Lese-Gerät von Claude
+    if(testTabletStand && !testNurLesen()){ testGemeinsamStarten(true); return; }
     if(testTabletStand && typeof fmBauen==="function") fmBauen();
   }catch(e){}
 }
@@ -974,14 +978,17 @@ async function testKopieLesen(seit){
   }
   return { daten, zeit };
 }
-async function testGemeinsamStarten(){
+// auto = beim Öffnen von selbst (Wunsch Fritz 22.12.: „1 zu 1 wie auf dem Tablet, einfach eine Spiegelung“) – ohne Rückfrage
+async function testGemeinsamStarten(auto){
   if(!istTestversion || testEigeneDaten() || !betriebId) return;
-  if(!confirm("Mit dem Tablet gemeinsam arbeiten?\n\nDieses Gerät übernimmt den Stand vom Tablet. Danach kommt alles, was du auf einem der Geräte speicherst, auch auf dem anderen an.")) return;
+  const melden=t=>{ if(auto) console.log("Gemeinsame Testdaten:", t); else alert(t); };
+  if(!auto) localStorage.removeItem("nurSpiegel");
+  if(!auto && !confirm("Mit dem Tablet gemeinsam arbeiten?\n\nDieses Gerät übernimmt den Stand vom Tablet. Danach kommt alles, was du auf einem der Geräte speicherst, auch auf dem anderen an.")) return;
   try{
     const st=await db.collection("test").doc(betriebId).collection("kopie").doc("_stand").get({ source:"server" });
-    if(!st.exists){ alert("Vom Tablet ist noch kein Stand da."); return; }
+    if(!st.exists){ melden("Vom Tablet ist noch kein Stand da."); return; }
     const r=await testKopieLesen(null);
-    if(!r || !Object.keys(r.daten).length){ alert("Der Stand vom Tablet ist gerade unvollständig – bitte gleich noch einmal versuchen."); return; }
+    if(!r || !Object.keys(r.daten).length){ melden("Der Stand vom Tablet ist gerade unvollständig – bitte gleich noch einmal versuchen."); return; }
     const hoch={};
     Object.keys(testTabletDatenSchluessel()).forEach(k=>{ if(!testGemeinsamNicht(k) && !(k in r.daten)) localStorage.removeItem(k); });
     Object.entries(r.daten).forEach(([k,v])=>{ if(testGemeinsamNicht(k)) return; localStorage.setItem(k, v); hoch[k]=kopieHash(v); });
@@ -989,7 +996,7 @@ async function testGemeinsamStarten(){
     localStorage.setItem("kopieHochgeladen", JSON.stringify(hoch));
     const z=st.data().zeit; localStorage.setItem("kopieGesehen", (z && z.toDate ? z.toDate() : r.zeit || new Date()).toISOString());
     localStorage.setItem("eigeneDaten", tag);
-  }catch(e){ alert("Stand vom Tablet konnte nicht geladen werden ("+(e && (e.code||e.message))+")."); return; }
+  }catch(e){ melden("Stand vom Tablet konnte nicht geladen werden ("+(e && (e.code||e.message))+")."); return; }
   cloud.abos.forEach(a=>a()); cloud.abos=[]; cloud.aktiv=false;
   location.reload();
 }
@@ -1057,7 +1064,7 @@ function testDatenKopieren(){
 function testZurueckZumSpiegel(){
   if(!testEigeneDaten()) return;
   if(!confirm("Zurück zum Spiegel? Alles, was du seit der Kopie in der Testversion gespeichert hast (Mischungen, Lager, History), ist dann weg.\n\nVorher im Tab History „Backup erstellen“, wenn du es behalten willst.")) return;
-  localStorage.removeItem("eigeneDaten");
+  localStorage.removeItem("eigeneDaten"); localStorage.setItem("nurSpiegel","1");
   location.reload();
 }
 // Testversion: kurz zeigen, dass eine Änderung nicht gespeichert wird (die Hinweisleiste blinkt rot)
@@ -6193,7 +6200,8 @@ let fmCfg=(()=>{ let c=null; try{ c=JSON.parse(localStorage.getItem("fressmenge"
    und „rückgängig“ geht überall. Doppelt zurücksetzen schadet nicht (nur wo noch genau der „nachher“-Wert steht).
    Ein Stand von heute gewinnt immer gegen „gelöscht“ oder einen älteren Tag (fmTagesteilBehalten).
    Offline: Firestore-Offline-Speicher + Zeiten im Gerät. */
-const FM_GERAET_TEILE = istTestversion ? ["rationStand","tagesZuschlag","restNass"] : ["rationStand"];
+// Gemeinsame Testdaten (eigene Kopie, Tablet + Handy, 22.12.2026): wie die normale App – Regen/Hitze und nasse Reste gelten für alle Geräte
+const FM_GERAET_TEILE = istTestversion && !testEigeneDaten() ? ["rationStand","tagesZuschlag","restNass"] : ["rationStand"];
 const FM_TAGES_TEILE=["tagesZuschlag","restNass"];
 // Tagesteil im Gerät behalten statt den Stand aus dem Betrieb zu übernehmen: das Gerät hat einen Stand von HEUTE, der Betrieb
 // nur „gelöscht“ oder einen älteren Tag (z. B. Gerät B räumt den Zuschlag von gestern weg, während A schon den von heute übernimmt)
