@@ -11819,9 +11819,11 @@ function einfBauen(){
     </div></div>`;
 }
 function einfFertig(){ if(einfOffen) einfMerken(einfOffen.bereich); einfOffen=null; einfBauen(); }
+// Bereich Fressmenge aus → alles wie die normale App (kein Knopf, keine Einführung); Bullen öffnet man bewusst
+function einfAn(){ return fmAn() || BEREICH==="bullen"; }
 // Von selbst zeigen (einmal): offener Schritt nach Neuladen, sonst neuer Betrieb (Milchvieh) bzw. erster Besuch (Bullen)
 async function einfPruefen(){
-  if(window.einfuehrungTestAus || einfOffen || !betriebId) return;
+  if(window.einfuehrungTestAus || !einfAn() || einfOffen || !betriebId) return;   // Bereich Fressmenge aus → alles wie die normale App
   const b=BEREICH==="bullen" ? "bullen" : "milch", st=einfStand();
   let s=null; try{ s=JSON.parse(localStorage.getItem("einfuehrungSchritt")||"null"); }catch(e){}
   if(s && s.bereich===b){ einfZeigen(b, s.schritt); return; }   // war offen (z. B. Neuladen beim Lager-Umstellen) – auch beim erneuten Ansehen
@@ -11843,16 +11845,18 @@ async function einfPruefen(){
 const _zeigeAppVorEinf=zeigeApp;
 zeigeApp=function(){ const r=_zeigeAppVorEinf.apply(this, arguments); setTimeout(()=>fmSicher(einfPruefen), 800); return r; };
 // Einstellungen › Sonstiges: „Einführung ansehen“ (für den offenen Bereich)
+function einfKnopf(){
+  const s=document.getElementById("settings"), k=document.getElementById("einf-knopf"); if(!s) return;
+  if(!einfAn()){ if(k) k.closest(".einst-teil").remove(); return; }
+  if(k) return;
+  const d=document.createElement("div"); d.className="einst-teil"; d.dataset.gruppe="sonstiges"; d.style.order="39";
+  d.innerHTML=`<button id="einf-knopf" style="margin:8px 0" onclick="einfZeigen(BEREICH==='bullen'?'bullen':'milch',0)">📖 Einführung ansehen</button>`;
+  s.appendChild(d); einstZustandZeigen();
+}
 const _buildSettingsVorEinf=buildSettings;
-buildSettings=function(){
-  try{ return _buildSettingsVorEinf.apply(this, arguments); }
-  finally{ fmSicher(()=>{
-    const s=document.getElementById("settings"); if(!s || document.getElementById("einf-knopf")) return;
-    const d=document.createElement("div"); d.className="einst-teil"; d.dataset.gruppe="sonstiges"; d.style.order="39";
-    d.innerHTML=`<button id="einf-knopf" style="margin:8px 0" onclick="einfZeigen(BEREICH==='bullen'?'bullen':'milch',0)">📖 Einführung ansehen</button>`;
-    s.appendChild(d); einstZustandZeigen();
-  }); }
-};
+buildSettings=function(){ try{ return _buildSettingsVorEinf.apply(this, arguments); } finally{ fmSicher(einfKnopf); } };
+const _fmBauenVorEinf=fmBauen;   // Hauptschalter an/aus (auch von einem anderen Gerät): Knopf sofort da bzw. weg
+fmBauen=function(){ const r=_fmBauenVorEinf.apply(this, arguments); if(document.getElementById("settings").children.length) fmSicher(einfKnopf); return r; };
 // 🐂 Bullenmast-Kasten in den Einstellungen nur noch als zuklappbare Gruppe (Standard zu, Wunsch Fritz 22.12.)
 EINST_GRUPPEN.push({ id:"bullenmast", symbol:"🐂", titel:"Bullenmast", text:()=>"Lager gemeinsam oder getrennt, Futterwerte" });
 const _bmBereichBauenVorGruppe=bmBereichBauen;

@@ -28,7 +28,9 @@ async function main() {
     page.on("dialog", d => { meldungen.push(d.message()); d.accept(); });
     page.on("pageerror", e => meldungen.push("SEITENFEHLER: " + e.message));
     await zugang.vorbereiten(context, page, "emulator");
-    await context.addInitScript(() => { window.einfuehrungTestAus = false; window.einstGruppenTestOffen = false; });   // wie beim Landwirt
+    await context.addInitScript(() => { window.einfuehrungTestAus = false; window.einstGruppenTestOffen = false;   // wie beim Landwirt
+      // Bereich Fressmenge an (nur dann gibt es die Einführung)
+      if (localStorage.getItem("fressmenge") === null) localStorage.setItem("fressmenge", JSON.stringify({ an: true, tierzahlHM: true, regen: true, hitze: true, rationsvergleich: true, werte: {} })); });
     return page;
   };
   const da = p => p.locator("#einfuehrung").count();
@@ -110,6 +112,22 @@ async function main() {
       await Q.reload(); await zugang.warteAufApp(Q, "emulator"); await Q.waitForTimeout(1500);
       assert.strictEqual(await da(Q), 0);
       assert(await Q.evaluate(() => !!einfStand().milch), "nicht als erledigt gemerkt");
+      await Q.context().close();
+    });
+
+    await pruefe("Bereich Fressmenge aus: kein Knopf, keine Einführung von selbst – wie die normale App; wieder an: Knopf da", async () => {
+      const Q = await neueSeite();
+      await Q.goto(URL); await zugang.warteAufApp(Q, "emulator");
+      await Q.waitForSelector("#einfuehrung", { timeout: 15000 });
+      await Q.evaluate(() => { einfOffen = null; einfBauen(); localStorage.removeItem("einfuehrungSchritt"); fmHauptschalter(false); showTab("settings"); });
+      assert.strictEqual(await Q.locator("#einf-knopf").count(), 0, "Knopf noch da");
+      await Q.evaluate(async () => { await cloudSyncFertig(); });
+      await Q.reload(); await zugang.warteAufApp(Q, "emulator"); await Q.waitForTimeout(2500);
+      assert.strictEqual(await Q.evaluate(() => fmAn()), false);
+      assert.strictEqual(await da(Q), 0, "Einführung kam von selbst");
+      assert.strictEqual(await Q.locator("#einf-knopf").count(), 0);
+      await Q.evaluate(() => { fmHauptschalter(true); showTab("settings"); });
+      assert.strictEqual(await Q.locator("#einf-knopf").count(), 1, "Knopf fehlt nach dem Einschalten");
       await Q.context().close();
     });
 

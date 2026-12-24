@@ -296,7 +296,7 @@ async function main() {
       assert.deepStrictEqual(r.neu.meldungen, r.alt.meldungen);
       assert(r.neu.meldungen.includes("Backup geladen"));
       assert.strictEqual(r.neu.h, r.alt.h);
-      assert.strictEqual(r.neu.l, r.alt.l);
+      assert.deepStrictEqual(JSON.parse(r.neu.l), JSON.parse(r.alt.l));   // Werte gleich; die Reihenfolge der Felder hängt davon ab, ob der Cloud-Stand schon da ist
     });
 
     await pruefe("Keine Seitenfehler (aktuelle Fassung)", async () => {
