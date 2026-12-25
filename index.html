@@ -764,6 +764,28 @@ html.gross.dunkel #calc .cat-body > table td:nth-child(3),html.gross.dunkel #cal
 html.dunkel .ru-haken{background:#e6eaee;color:#1f7a42}
 html.dunkel .ru-stall1{background:#17351f;color:#9be3a8}
 </style>
+<style class="nur-neu">
+/* === BEDIENUNG (Paket 7, Fritz 25.12.2026): Knöpfe mindestens 44 hoch, Schrift mindestens 14 – nur Aussehen === */
+.save-btn,.kilo-btn,.sort-btn,button:not([class]),button[class=""]{min-height:44px}
+.save-btn,.kilo-btn{padding-left:18px;padding-right:18px;font-size:16px}
+#calc input:not([type=checkbox]):not([type=radio]),#settings input:not([type=checkbox]):not([type=radio]),#settings select,#history input:not([type=checkbox]),#history select{min-height:44px}
+.liefer-loeschen{min-width:44px;min-height:44px;opacity:.75}
+.futter-plus{min-height:44px}
+.futter-plus small,.einst-titel small,.ansicht-schalter small,.rest-ziel-hinweis,.ablade-klein,.timer-hinweis,.fm-hinweis-rechner,.rz-klein{font-size:14px!important}
+.link-knopf{font-size:14px;min-height:44px;padding:0 6px}
+.ansicht-knopf{width:44px;height:44px;min-width:44px}
+#bereich-kopf .bereich-knopf{min-height:44px;font-size:15px;padding:5px 18px}
+header>div{font-size:13px!important;opacity:.95!important}
+#history [style*="font-size:12px"]{font-size:14px!important}
+#calc .cat-body>table{font-size:16px}
+.history-header{min-height:30px;display:flex;align-items:center}
+.warning-banner.bed-warn{padding:8px 12px;font-size:16px;flex-wrap:nowrap;gap:10px}
+.warning-banner.bed-warn button{flex:none}
+@media (orientation:landscape) and (max-height:520px){
+  header{flex-wrap:nowrap!important;padding-top:6px!important;padding-bottom:6px!important}
+  #bereich-kopf{flex-basis:auto!important;order:0!important;margin:0 auto!important}
+}
+</style>
 <script>
 // SCHALTER FRESSMENGE: schon beim Laden die richtige Ansicht (nichts blitzt auf)
 if(!FRESSMENGE_START){ document.documentElement.classList.add("klassisch"); document.querySelectorAll("style.nur-neu").forEach(function(st){ st.media="not all"; }); }
@@ -905,7 +927,7 @@ function fmNurAnsehen(){ return istTestversion && (!testEigeneDaten() || testTab
 // Diese Einträge gehören zum Gerät und werden nicht vom Tablet übernommen
 const TABLET_EIGENE=["deviceID","betriebId","eigeneDaten","hiddenWarnings","calcHist","timer","einstellungenZu","einstGruppenZu","fmZu","fmFehler","lagerEigene",
   "fressmengeZeiten","fressmengeStand","fressmengeVorAbgleich","fressmengeBetrieb","tabletAnsehen","vorTabletAnsehen","ansichtGross","ansichtDunkel","tsSeite",
-  "bereich","kopieMerker","nurSpiegel","einfuehrung","einfuehrungSchritt","datenBetrieb","cloudLeer"];
+  "bereich","kopieMerker","nurSpiegel","einfuehrung","einfuehrungSchritt","datenBetrieb","cloudLeer","nochOffen"];
 const kopieStamm=k=>String(k).split("~")[0];   // "futter~bullen" → "futter"
 // „nurSpiegel“: dieses Gerät bleibt bewusst im Spiegel (selbst gewählt mit „Zurück zum Spiegel“) – kein automatisches Anschließen
 function testNurLesen(){ try{ return !!localStorage.getItem("nurSpiegel"); }catch(e){ return false; } }
@@ -4139,7 +4161,7 @@ border:1px solid #ddd;
 <br>
 
 Tiere:
-${e.tiere}
+${historyTiere(e)}
 
 <br>
 
@@ -4312,7 +4334,7 @@ ${datum}
         ">
 
         Tiere:
-        ${e.tiere}
+        ${historyTiere(e)}
 
         <br>
 
@@ -4376,6 +4398,7 @@ Löschen
 
 ?"Bestand leer"
 
+:neuAn() && !(calcAverage("agf")>0) ? "kein Verbrauch"
 :`Reicht noch ca.
 ${agfRest.toFixed(1)} Tage`
 
@@ -4412,6 +4435,7 @@ ${formatDatum(
 
 ?"Bestand leer"
 
+:neuAn() && !(calcAverage("mlf")>0) ? "kein Verbrauch"
 :`Reicht noch ca.
 ${mlfRest.toFixed(1)} Tage`
 
@@ -4448,6 +4472,7 @@ ${formatDatum(
 
 ?"Bestand leer"
 
+:neuAn() && !(calcAverage("wasser")>0) ? "kein Verbrauch"
 :`Reicht noch ca.
 ${wasserRest.toFixed(1)} Tage`
 
@@ -4764,6 +4789,17 @@ function exportBackup(){
     return !!b && typeof b==="object" && !Array.isArray(b) && !!b.data && typeof b.data==="object" &&
       Object.keys(b.data).some(k=>b.data[k] && Array.isArray(b.data[k].items));
   }
+  // Ein Backup, dem Teile fehlen, machte die App halb leer (25.12.) → vorher prüfen und sagen, was fehlt
+  function backupFehlt(b){
+    const obj=x=>!!x && typeof x==="object" && !Array.isArray(x), fehlt=[];
+    ["kuehe","faersen","bullen","trocken","kaelber"].forEach(k=>{ if(!obj(b.data[k]) || !Array.isArray(b.data[k].items)) fehlt.push("Ration "+(globalCfg[k+"Name"]||k)); });
+    if(!obj(b.globalCfg)) fehlt.push("Einstellungen");
+    const teil=!!b.bereich;   // nur ein Bereich mit gemeinsamem Lager: Lager und Lieferungen stehen absichtlich nicht drin
+    if(!(teil && b.lagerData===undefined) && (!obj(b.lagerData) || !["agf","mlf"].every(p=>obj(b.lagerData[p]) && Number.isFinite(b.lagerData[p].bestand)))) fehlt.push("Lager");
+    if(!Array.isArray(b.historyData) || !b.historyData.every(e=>obj(e) && typeof e.datum==="string")) fehlt.push("History");
+    if(!(teil && b.lieferungen===undefined) && (!Array.isArray(b.lieferungen) || !b.lieferungen.every(obj))) fehlt.push("Lieferungen");
+    return fehlt;
+  }
   function importBackup(event){
 
   let file =
@@ -4791,6 +4827,11 @@ function exportBackup(){
       alert("Diese Datei ist kein Futterrechner-Backup.\n\nEs wurde nichts geändert.");
       return;
     }
+    const fehlt=backupFehlt(backup);
+    if(fehlt.length){
+      alert("Dieses Backup ist nicht vollständig.\n\nEs fehlt: "+fehlt.join(", ")+"\n\nEs wurde nichts geändert.");
+      return;
+    }
 
    data =
 backup.data || data;
@@ -4805,7 +4846,7 @@ lagerData =
 backup.lagerData || lagerData;
 
 lieferungen =
-backup.lieferungen || [];
+backup.lieferungen || (backup.bereich ? lieferungen : []);
 
 hiddenWarnings =
 backup.hiddenWarnings || {};
@@ -5992,9 +6033,9 @@ function lagerZusammen(inhalt, buchungen){
 // Karten (Kühe, Färsen …) werden je Feld verglichen (Tierzahl, Futterliste …).
 const istKarte=o=>!!o && typeof o==="object" && !Array.isArray(o);
 function cloudAenderungen(art, neu){
-  const alt=cloud.basis[art]||{}, inhalt={}, felder=[], F=firebase.firestore, weg=()=>F.FieldValue.delete();
+  const alt=cloud.basis[art]||{}, inhalt={}, felder=[], roh=[], F=firebase.firestore, weg=()=>F.FieldValue.delete();
   const anders=(a,b)=>gleicherStand([a===undefined ? null : a])!==gleicherStand([b===undefined ? null : b]);
-  const dazu=(pfad, w)=>{ if(pfad.length===1) inhalt[pfad[0]]=w; else (inhalt[pfad[0]]=inhalt[pfad[0]]||{})[pfad[1]]=w; felder.push(new F.FieldPath("inhalt", ...pfad)); };
+  const dazu=(pfad, w)=>{ if(pfad.length===1) inhalt[pfad[0]]=w; else (inhalt[pfad[0]]=inhalt[pfad[0]]||{})[pfad[1]]=w; felder.push(new F.FieldPath("inhalt", ...pfad)); roh.push(w instanceof F.FieldValue ? { p:pfad } : { p:pfad, w }); };
   new Set([...Object.keys(neu), ...Object.keys(alt)]).forEach(a=>{
     if(!a) return;
     // Ration der Restmischung ist nur eine eben gemachte Kopie und der Server hat noch nicht geantwortet: nicht schicken (F1)
@@ -6007,7 +6048,7 @@ function cloudAenderungen(art, neu){
       else if(!(b in alt[a]) || anders(neu[a][b], alt[a][b])) dazu([a,b], neu[a][b]===undefined ? null : neu[a][b]);
     });
   });
-  return { inhalt, felder };
+  return { inhalt, felder, roh };
 }
 // Stand merken, von dem aus Änderungen gezählt werden (nach dem Übernehmen aus der Cloud)
 function cloudBasisMerken(art, wert){
@@ -6090,6 +6131,51 @@ function eintragDokIds(liste){
   return ids;
 }
 
+// NACHSENDEN (25.12.2026): Wer etwas eintippt und die App im selben Augenblick schließt oder neu lädt, verlor die Änderung – sie war noch
+// nicht im Zwischenspeicher der Datenbank, und beim Öffnen galt wieder der Stand des Betriebs. Darum steht jede Änderung ein paar Sekunden
+// zusätzlich im Gerät („nochOffen“) und wird beim nächsten Öffnen noch einmal geschickt. Doppelt schicken schadet nicht: es sind dieselben
+// Felder bzw. dieselben Einträge (Hinzufügen/Entfernen genau dieses Eintrags). Das Lager merkt sich seine Summe schon selbst (F12).
+let offenNr=0;
+function offenLesen(){
+  try{ const o=JSON.parse(localStorage.getItem("nochOffen")||"null"); return o && o.betrieb===betriebId && o.geraet===geraeteUid && Array.isArray(o.liste) ? o.liste.filter(x=>x && x.t>Date.now()-30*86400000) : []; }catch(e){ return []; }
+}
+function offenSchreiben(liste){
+  try{ if(liste.length) localStorage.setItem("nochOffen", JSON.stringify({ betrieb:betriebId, geraet:geraeteUid, liste })); else localStorage.removeItem("nochOffen"); }catch(e){}
+}
+function offenMerken(teile){
+  if(!teile.length) return null;
+  const nr=Date.now()+"-"+(++offenNr), text=JSON.stringify(teile);
+  if(text.length>300000) return null;   // ganzes Backup geladen: zu groß für den Gerätespeicher
+  offenSchreiben([...offenLesen(), { nr, t:Date.now(), teile:JSON.parse(text) }]);
+  return nr;
+}
+function offenWeg(nr){ if(nr) offenSchreiben(offenLesen().filter(x=>x.nr!==nr)); }
+// nach 5 Sekunden liegt die Änderung sicher im Zwischenspeicher der Datenbank (auch ohne Netz) – oder früher, wenn der Server sie bestätigt
+function offenFertig(nr, fertig){ if(!nr) return; fertig.then(()=>offenWeg(nr)); setTimeout(()=>offenWeg(nr), 5000); }
+// Beim Öffnen, bevor der Stand des Betriebs gelesen wird
+function offenNachsenden(){
+  if(istTestversion) return;
+  const F=firebase.firestore, FV=F.FieldValue;
+  offenLesen().forEach(x=>{
+    try{
+      const b=db.batch(); let n=0;
+      (x.teile||[]).forEach(o=>{
+        const dok=db.doc(o.pfad);
+        if(o.dazu){ b.set(dok, { eintraege:FV.arrayUnion(...o.dazu) }, { merge:true }); n++; }
+        else if(o.weg){ b.set(dok, { eintraege:FV.arrayRemove(...o.weg) }, { merge:true }); n++; }
+        else if(o.felder && o.felder.length){
+          const inhalt={}, felder=["geaendert","von"];
+          o.felder.forEach(f=>{ const w="w" in f ? f.w : FV.delete(); if(f.p.length===1) inhalt[f.p[0]]=w; else (inhalt[f.p[0]]=inhalt[f.p[0]]||{})[f.p[1]]=w; felder.push(new F.FieldPath("inhalt", ...f.p)); });
+          b.set(dok, { geaendert:FV.serverTimestamp(), von:geraeteUid, inhalt }, { mergeFields:felder }); n++;
+        }
+      });
+      if(!n){ offenWeg(x.nr); return; }
+      cloud.unterwegs++;
+      offenFertig(x.nr, b.commit().catch(cloudFehler).then(()=>{ cloud.unterwegs--; zeigeSyncStatus(); }));
+    }catch(e){ console.log("Nachsenden:", e); offenWeg(x.nr); }
+  });
+}
+
 // Lokale Änderungen in den Betrieb schreiben
 function cloudSchreiben(){
   clearTimeout(cloud.timer);
@@ -6100,7 +6186,7 @@ function cloudSchreiben(){
   const ref=db.collection("betriebe").doc(betriebId);
   const FV=firebase.firestore.FieldValue;
   const kopf={ geaendert:FV.serverTimestamp(), von:geraeteUid };
-  const ops=[];
+  const ops=[], protokoll=[];
 
   // Rationen und Einstellungen: nur die geänderten Felder schicken (F1/F2)
   ["futter","einstellungen"].forEach(art=>{
@@ -6109,7 +6195,10 @@ function cloudSchreiben(){
     const rationWartet = art==="futter" && !!neu.restRation && !(cloud.basis.futter||{}).restRation && !cloud.vomServer.futter;
     cloud.basis[art]=neu;
     if(rationWartet) delete neu.restRation;
-    if(a.felder.length) ops.push(b=>b.set(datenDok(art), {...kopf, inhalt:a.inhalt}, { mergeFields:["geaendert","von",...a.felder] }));
+    if(a.felder.length){
+      ops.push(b=>b.set(datenDok(art), {...kopf, inhalt:a.inhalt}, { mergeFields:["geaendert","von",...a.felder] }));
+      protokoll.push({ pfad:datenDok(art).path, felder:a.roh });
+    }
   });
 
   if(offen.lager){
@@ -6183,8 +6272,8 @@ function cloudSchreiben(){
       // überholte Fassungen (zwei Geräte haben denselben Eintrag geändert) aufräumen
       (cloud.ueberholt[art]||[]).forEach(x=>{ (weg[x.monat]=weg[x.monat]||[]).push(x.obj); });
       cloud.ueberholt[art]=[];
-      Object.entries(weg).forEach(([m,objs])=>ops.push(b=>b.set(col.doc(m), { eintraege:FV.arrayRemove(...objs) }, {merge:true})));
-      Object.entries(dazu).forEach(([m,objs])=>ops.push(b=>b.set(col.doc(m), { eintraege:FV.arrayUnion(...objs) }, {merge:true})));
+      Object.entries(weg).forEach(([m,objs])=>{ ops.push(b=>b.set(col.doc(m), { eintraege:FV.arrayRemove(...objs) }, {merge:true})); protokoll.push({ pfad:col.doc(m).path, weg:objs }); });
+      Object.entries(dazu).forEach(([m,objs])=>{ ops.push(b=>b.set(col.doc(m), { eintraege:FV.arrayUnion(...objs) }, {merge:true})); protokoll.push({ pfad:col.doc(m).path, dazu:objs }); });
     } else {
       const monate={};
       ids.forEach((id,i)=>{
@@ -6205,13 +6294,14 @@ function cloudSchreiben(){
 
   if(!ops.length) return Promise.resolve();
   // in Paketen (Firestore erlaubt höchstens 500 Schreibvorgänge je Paket)
-  const fertig=[];
+  const fertig=[], nr=offenMerken(protokoll);
   for(let i=0;i<ops.length;i+=400){
     const b=db.batch();
     ops.slice(i,i+400).forEach(f=>f(b));
     cloud.unterwegs++;
     fertig.push(b.commit().then(()=>{ cloud.abgelehnt=false; }).catch(cloudFehler).then(()=>{ cloud.unterwegs--; zeigeSyncStatus(); }));
   }
+  offenFertig(nr, Promise.all(fertig));
   zeigeSyncStatus();
   return Promise.resolve();
 }
@@ -6445,7 +6535,7 @@ async function pruefeGeraetNochDa(){
 // Gerät wurde entfernt: Daten des Betriebs von diesem Gerät löschen, Zugangsseite zeigen
 const BETRIEB_EINTRAEGE=["futter","gCfg","history","lager","lieferungen","lagerEigene","hiddenWarnings","fressmenge","fressmengeZeiten","fressmengeStand",
   "fressmengeVorAbgleich","fressmengeBetrieb","fmTage","fmRestZuletzt","fmZu","fmMlp","fmStallzahlen","fmFehler","tsSeite","bereich","bereichBullenDa","bereichImport",
-  "bereichLagerWechsel","bereichLagerZusammen","betriebVorUebernahme","cloudLeer","standVon","eigeneDaten","kopieMerker","tabletAnsehen","vorTabletAnsehen","datenBetrieb"];
+  "bereichLagerWechsel","bereichLagerZusammen","betriebVorUebernahme","cloudLeer","nochOffen","standVon","eigeneDaten","kopieMerker","tabletAnsehen","vorTabletAnsehen","datenBetrieb"];
 function betriebDatenWeg(){
   const vorn=istTestversion ? "fmtest:" : "", weg=[], schluessel=Storage.prototype.key;
   for(let i=0;i<localStorage.length;i++){ const n=schluessel.call(localStorage,i); if(n && n.indexOf(vorn)===0 && BETRIEB_EINTRAEGE.includes(n.slice(vorn.length).split("~")[0])) weg.push(n.slice(vorn.length)); }
@@ -10213,7 +10303,7 @@ showTab = function(t){
 // Zurück-Taste des Handys (Wunsch Fritz 13.12.2026, nur Bedienung): die Android-App fragt zuerst hier.
 // true = erledigt (Fenster zu / zum Rechner / nach oben); false = nichts mehr zu tun → App geht in den Hintergrund
 function zurueckTaste(){
-  const fenster=[["fm-import", ()=>fmImportSchliessen()], ["fm-hand", ()=>fmFutterHandZu()], ["fm-anders", ()=>fmAndersZu()]];
+  const fenster=[["fm-import", ()=>fmImportSchliessen()], ["fm-hand", ()=>fmFutterHandZu()], ["fm-anders", ()=>fmAndersZu()], ["einfuehrung", ()=>einfFertig()]];
   for(const [id, zu] of fenster) if(document.getElementById(id)){ zu(); return true; }
   const pin=document.getElementById("pinDialog");
   if(pin && pin.style.display && pin.style.display!=="none"){ const ab=document.getElementById("pinDialog-abbrechen"); if(ab) ab.click(); return true; }
@@ -11238,7 +11328,7 @@ function fmRestNassZurueck(){
 // Gerätespeicher der Testversion nach test/{betriebId}/kopie/… geschrieben – je Eintrag ein Dokument (große in Teilen),
 // nur geänderte Einträge. Dazu ein Fehlerprotokoll (fmFehler). Lesen/schreiben dürfen dort nur Geräte des Betriebs (Regel).
 let fmKopieTimer=null, fmKopieLaeuft=false;
-const KOPIE_NICHT_HOCH=["kopieMerker","datenBetrieb","cloudLeer","standVon"];   // Merker der gemeinsamen Testdaten (gehört zum Gerät)
+const KOPIE_NICHT_HOCH=["kopieMerker","datenBetrieb","cloudLeer","standVon","nochOffen"];   // Merker der gemeinsamen Testdaten (gehört zum Gerät)
 function fmKopieAktiv(){ return istTestversion && testEigeneDaten() && !testTabletAnsehen() && !!betriebId && !!(auth && auth.currentUser); }
 function fmKopieAnstossen(sofort, ms){
   if(!istTestversion || !testEigeneDaten() || testTabletAnsehen()) return;   // „Tablet ansehen“: nie hochladen
@@ -11572,6 +11662,7 @@ async function starten(){
     testTabletAbo(); testGemeinsamAbo(); if(!testTabletAnsehen()) fmSicher(testGemeinsamZurueckholen);
     return;
   }
+  offenNachsenden();
   try{
     await cloudAbonnieren();
   }catch(e){
@@ -11799,10 +11890,6 @@ function designLieferliste(){
     item.removeAttribute("style"); item.classList.add("liefer-zeile");
     b.className="liefer-loeschen"; b.textContent="🗑"; b.title="Lieferung löschen"; b.setAttribute("aria-label","Lieferung löschen");
     item.innerHTML=`<span class="design-neu">${teile.join(" · ")}</span>`; item.appendChild(b);
-    // Der kleine 🗑 fragt vorher (Fritz 29.11.): nur bei „Abbrechen“ passiert nichts, sonst derselbe Löschen-Knopf wie bisher
-    item.addEventListener("click", e=>{
-      if(e.target.closest(".liefer-loeschen") && !confirm("Lieferung wirklich löschen?")){ e.stopPropagation(); e.preventDefault(); }
-    }, true);
   });
 }
 const _buildHistoryVorDesign=buildHistory;
@@ -12157,7 +12244,7 @@ document.addEventListener("click", ev=>{
 // 1. Nach dem Speichern zuklappen: nur wenn die Karte dadurch gerade „heute gespeichert“ geworden ist
 function ruNachSpeichern(k, zusammen, vorher){
   if(ruAus() || vorher || !data[k] || !ruKarteGespeichert(k, zusammen)) return;
-  data[k].collapsed=true; save(); buildCalc();
+  tippGespeichert=Date.now(); data[k].collapsed=true; save(); buildCalc();
 }
 const _saveHistoryVorUebersicht=saveHistory;
 saveHistory=function(cat){ const v=alreadySavedToday(cat); _saveHistoryVorUebersicht(cat); ruNachSpeichern(cat, false, v); };
@@ -13000,6 +13087,151 @@ const _buildSettingsVorRegen=buildSettings;
 buildSettings=function(){ try{ return _buildSettingsVorRegen.apply(this, arguments); } finally{ fmSicher(rzBauen); } };
 const _fmBauenVorRegen=fmBauen;
 fmBauen=function(){ const r=_fmBauenVorRegen.apply(this, arguments); if(document.getElementById("settings").children.length) fmSicher(rzBauen); return r; };
+
+/* === BEDIENUNG (Paket 7, Fritz 25.12.2026) – rechnet nichts ===
+   1) Ein Tipp genügt: Wer eine Zahl tippt und dann gleich auf einen Knopf oder ein anderes Feld tippt, verlor diesen Tipp – beim Verlassen
+      des Felds wurde die Karte neu gezeichnet und der Knopf unter dem Finger ersetzt. Jetzt wird erst NACH dem Tipp neu gezeichnet;
+      ein dabei angetipptes Feld bleibt angetippt.
+   2) Löschen in der History fragt immer vorher. 3) Tageswechsel: neu zeichnen, vor dem Speichern gilt der neue Tag.
+   4) Fressmenge: echte Tierzahl in der History, getippte Tierzahl geht beim Schließen der App nicht verloren. */
+let tippUnten=false, tippUhr=null, tippGespeichert=0, tippStelle=null;
+const tippWarten=new Map();
+["buildCalc","buildHistory","buildSettings","fmBauen","rzBauen"].forEach(name=>{
+  const zeichnen=window[name];
+  window[name]=function(...werte){
+    if(tippUnten){ tippWarten.set(name, werte); return; }
+    tippWarten.delete(name);
+    return zeichnen.apply(this, werte);
+  };
+});
+function tippFeld(a){ return !!a && /^(INPUT|SELECT|TEXTAREA)$/.test(a.tagName); }
+function tippBeginn(ziel){
+  const a=document.activeElement;
+  if(!tippFeld(a) || a===ziel || !a.closest(".panel")) return false;
+  tippUnten=true; clearTimeout(tippUhr); return true;
+}
+document.addEventListener("mousedown", e=>{ if(tippBeginn(e.target)) tippUhr=setTimeout(tippFertig, 3000); }, true);
+document.addEventListener("mouseup", ()=>{ if(!tippUnten) return; tippUnten=false; clearTimeout(tippUhr); tippUhr=setTimeout(tippFertig, 0); }, true);
+document.addEventListener("keydown", e=>{ if(e.key==="Tab" && tippBeginn(null)) tippUhr=setTimeout(tippFertig, 0); }, true);
+function tippFertig(){
+  clearTimeout(tippUhr); tippUnten=false;
+  if(!tippWarten.size) return;
+  const a=document.activeElement;
+  // Auswahllisten, Datumsfelder und kurz eingeblendete Zahlenfelder (Gesamt mit kilo, „± %“): erst zeichnen, wenn sie fertig sind
+  if(tippFeld(a) && (a.tagName==="SELECT" || /^(date|time|month|datetime-local)$/.test(a.type) || (a.onblur && !a.hasAttribute("onblur")))){
+    const los=()=>{ a.removeEventListener("blur", los); a.removeEventListener("change", los); setTimeout(tippFertig, 0); };
+    a.addEventListener("blur", los); a.addEventListener("change", los);
+    return;
+  }
+  const zurueck=tippFeldMerken(a), liste=[...tippWarten]; tippWarten.clear();
+  liste.forEach(([name, werte])=>window[name](...werte));
+  zurueck();
+}
+// Angetipptes Feld nach dem Neuzeichnen wiederfinden (gleiche Art an gleicher Stelle)
+function tippFeldMerken(a){
+  const p=tippFeld(a) ? a.closest(".panel") : null; if(!p) return ()=>{};
+  const art=x=>[x.tagName, x.type, x.className, x.getAttribute("oninput"), x.getAttribute("onblur"), x.getAttribute("onchange")].join("|");
+  const alle=()=>[...p.querySelectorAll(a.tagName)].filter(x=>art(x)===gesucht), gesucht=art(a), nr=alle().indexOf(a), id=a.id;
+  return ()=>{ if(a.isConnected) return; const neu=(id && document.getElementById(id)) || alle()[nr]; if(neu && !neu.disabled) neu.focus({ preventScroll:true }); };
+}
+// Doppeltipp auf „Speichern“: die Karte klappt zu, der zweite Tipp trifft sonst die nächste Karte
+document.addEventListener("click", e=>{
+  if(!e.isTrusted) return;
+  if(Date.now()-tippGespeichert<700 && tippStelle && Math.abs(e.clientX-tippStelle.x)<40 && Math.abs(e.clientY-tippStelle.y)<40){ e.stopPropagation(); e.preventDefault(); return; }
+  tippStelle={ x:e.clientX, y:e.clientY };
+}, true);
+// Löschen fragt vorher – auch bei ausgeschalteter Fressmenge (ein Doppeltipp löschte dort zwei Lieferungen)
+document.addEventListener("click", e=>{
+  const b=e.target.closest && e.target.closest('button[onclick^="deleteLieferung("],button[onclick^="deleteHistory("]'); if(!b) return;
+  if(!confirm(/^deleteLieferung/.test(b.getAttribute("onclick")) ? "Lieferung wirklich löschen?" : "Eintrag wirklich löschen?\n\nDas Futter kommt zurück ins Lager.")){ e.stopPropagation(); e.preventDefault(); }
+}, true);
+
+// Tageswechsel: Die Karten stehen noch auf gestern („Gespeichert“, Zuschlag für gestern) → neu zeichnen, sobald niemand tippt
+let tagGezeichnet=getToday();
+const _buildCalcVorTag=buildCalc;
+buildCalc=function(){ if(!tippUnten) tagGezeichnet=getToday(); return _buildCalcVorTag.apply(this, arguments); };
+function tagPruefen(){
+  if(tagGezeichnet===getToday() || document.visibilityState==="hidden" || !document.getElementById("calc").children.length) return;
+  const d=document.getElementById("liefer-datum"); if(d && d.dataset.vonSelbst && d.value===d.dataset.vonSelbst) d.value="";
+  neuZeichnen();
+}
+setInterval(tagPruefen, 60000);
+document.addEventListener("visibilitychange", tagPruefen);
+["saveHistory","saveRestBullenHistory","kuehe2Speichern","zusammenSpeichern"].forEach(name=>{
+  const speichern=window[name];
+  window[name]=function(...werte){
+    if(tagGezeichnet!==getToday()) buildCalc();
+    const tiere=historyTiereJetzt(), vorher=historyData[0];
+    const e=speichern.apply(this, werte);
+    historyTiereMerken(tiere, vorher);
+    return e;
+  };
+});
+// History zeigt die echte Tierzahl: „90 (+4 %)“ statt „93.6“, Restmischung „46“ statt „0“. Gerechnet wird weiter mit e.tiere.
+function historyTiereJetzt(){
+  const t={};
+  if(fmAn()) ALLE_KATEGORIEN.forEach(k=>{ try{ const L=fmTierzahlLage(k); if(L && !L.leer) t[k]=L.hb; }catch(e){} });
+  return t;
+}
+function historyTiereMerken(tiere, vorher){
+  let neu=false;
+  for(const e of historyData){
+    if(e===vorher) break;
+    const n=tiere[e.kategorie];
+    if(n>0 && !e.tiereEcht && Math.abs((num(e.tiere)||0)-n)>0.05){ e.tiereEcht=n; neu=true; }
+  }
+  if(neu){ saveHistoryStorage(); buildHistory(); }
+}
+function historyTiere(e){
+  if(!(e.tiereEcht>0) || !fmAn()) return e.tiere;
+  const p=e.tiere>0 ? Math.round((e.tiere/e.tiereEcht-1)*100) : 0;
+  return fmZahl(e.tiereEcht)+(p ? " ("+(p>0?"+":"−")+Math.abs(p)+" %)" : "");
+}
+// Getippte, noch nicht verlassene Tierzahl übernehmen, wenn die App in den Hintergrund geht oder neu lädt
+function tiereFeldSichern(){
+  const a=document.activeElement;
+  if(a && a.classList && a.classList.contains("fm-tiere-feld") && a.value!==a.defaultValue) a.dispatchEvent(new FocusEvent("blur"));
+}
+// (capture = vor dem Schicken an den Betrieb, das am selben Ereignis hängt)
+document.addEventListener("visibilitychange", ()=>{ if(document.visibilityState==="hidden") tiereFeldSichern(); }, true);
+window.addEventListener("pagehide", tiereFeldSichern, true);
+
+// Nur mit Fressmenge: Lager-Warnungen in einer Zeile, Milchpreis-Frage unter den Karten, Lieferdatum = heute vorbelegt
+function bedWarnungen(){
+  const calc=document.getElementById("calc"), l=[...calc.querySelectorAll(":scope > .warning-banner")].filter(b=>b.querySelector('button[onclick^="hideWarning("]'));
+  if(!l.length) return;
+  const teile=l.map(b=>b.firstElementChild.textContent.replace(/\s+/g," ").trim().replace(/^⚠\s*/,"").replace(/ reicht nur noch ca\. ([\d.]+) Tage$/,(g,t)=>" "+fmZahl(parseFloat(t))+" Tage"));
+  l[0].classList.add("bed-warn"); l[0].firstElementChild.textContent="⚠ Nur noch: "+teile.join(" · ");
+  const knopf=l[0].querySelector("button"), aufruf=l.map(b=>b.querySelector("button").getAttribute("onclick")).join(";");
+  knopf.setAttribute("onclick", aufruf);
+  l.slice(1).forEach(b=>b.remove());
+}
+function bedMilchpreisUnten(){ const calc=document.getElementById("calc"), m=calc.querySelector(":scope > .fm-milchpreis-karte"); if(m) calc.appendChild(m); }
+const _buildCalcVorBedienung=buildCalc;
+buildCalc=function(){ const gezeichnet=!tippUnten, x=_buildCalcVorBedienung.apply(this, arguments); if(gezeichnet && neuAn()){ fmSicher(bedWarnungen); fmSicher(bedMilchpreisUnten); } return x; };
+function lieferDatumHeute(){
+  const d=document.getElementById("liefer-datum"); if(!d || d.value || !neuAn()) return;
+  d.value=d.dataset.vonSelbst=fmIso(new Date());
+}
+const _buildHistoryVorBedienung=buildHistory;
+buildHistory=function(){ const x=_buildHistoryVorBedienung.apply(this, arguments); fmSicher(lieferDatumHeute); return x; };
+const _neuZeichnenVorBedienung=neuZeichnen;
+neuZeichnen=function(){ const x=_neuZeichnenVorBedienung.apply(this, arguments); fmSicher(lieferDatumHeute); return x; };
+
+// Schalter und eigene Werte, die vor der ersten Antwort des Servers gestellt werden (App gerade erst geöffnet), gelten trotzdem für
+// den ganzen Betrieb: Ohne Zeitstempel blieb z. B. „Fressmenge an“ nur auf diesem Gerät.
+["fmHauptschalter","fmSchalter","fmWertSetzen","rzAendern"].forEach(name=>{
+  const setzen=window[name];
+  window[name]=function(...werte){
+    if(!fmSync.erst) return setzen.apply(this, werte);
+    const vor=fmTeile(fmCfg), x=setzen.apply(this, werte), nach=fmTeile(fmCfg);
+    new Set([...Object.keys(vor), ...Object.keys(nach)]).forEach(u=>{
+      if(vor[u]===nach[u]) return;
+      fmSync.zuletzt=Math.max(Date.now(), fmSync.zuletzt+1); fmSync.zeiten[u]=fmSync.zuletzt; fmSync.offen.add(u);
+    });
+    return x;
+  };
+});
 
 // Start: Freigabe-Link (?approve= / ?deny=), Einladung per QR-Code (?einladung=) oder normale App
 (async()=>{

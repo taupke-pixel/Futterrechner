@@ -132,6 +132,29 @@ async function main() {
       assert.strictEqual(alle.length, 1, "überholte Fassung liegt noch im Betrieb: " + alle.length);
     });
 
+    for (const netz of [true, false]) await pruefe("Eintippen und im selben Augenblick neu laden (" + (netz ? "mit" : "ohne") + " Internet) – nichts verloren, nichts doppelt, B bekommt es", async () => {
+      const datenbank = u => u.port === "8080" || u.port === "9099";
+      const zahl = netz ? 71 : 72, tag = netz ? "bullen" : "trocken";
+      await A.page.evaluate(() => { historyData = historyData.filter(e => e.datum !== getToday()); saveHistoryStorage(); }); await A.page.evaluate(() => cloudSyncFertig()); await A.page.waitForTimeout(600);
+      const lager = await A.page.evaluate(() => lagerData.agf.bestand), anzahl = await A.page.evaluate(() => historyData.length);
+      await A.page.route(datenbank, r => netz ? r.continue() : r.abort());
+      await A.page.evaluate(([zahl, tag]) => {
+        data.kaelber.anz = zahl; save(); globalCfg.agfName = "AGF " + zahl; saveGlobal();
+        data[tag].anz = 10; data[tag].items[0].name = "Mais"; data[tag].items[0].kg = 5; data[tag].items.find(i => i.type === "agf").kg = 1; save(); saveHistory(tag);
+        location.reload();
+      }, [zahl, tag]);
+      await A.page.waitForTimeout(500); await zugang.warteAufApp(A.page, "emulator", true); await A.page.waitForFunction(() => cloud.aktiv, null, { timeout: 60000 });
+      const stand = p => p.evaluate(tag => [data.kaelber.anz, globalCfg.agfName, historyData.length, historyData.filter(e => e.kategorie === tag && e.datum === getToday()).length, Math.round(lagerData.agf.bestand * 10) / 10], tag);
+      const soll = [zahl, "AGF " + zahl, anzahl + 1, 1, Math.round((lager - 10) * 10) / 10];
+      assert.deepStrictEqual(await stand(A.page), soll, "nach dem Neuladen auf A");
+      await A.page.unroute(datenbank);
+      if (!netz) await A.page.evaluate(() => db.disableNetwork().then(() => db.enableNetwork()));
+      await A.page.evaluate(() => cloudSyncFertig());
+      for (let i = 0; i < 100 && JSON.stringify(await stand(B.page)) !== JSON.stringify(soll); i++) await B.page.waitForTimeout(200);
+      assert.deepStrictEqual(await stand(B.page), soll, "auf B"); assert.deepStrictEqual(await stand(A.page), soll, "auf A nach dem Abgleich");
+      await A.page.waitForTimeout(5500); assert.strictEqual(await A.page.evaluate(() => localStorage.getItem("nochOffen")), null);
+    });
+
     await pruefe("F5: Speicher im Gerät voll – Meldung, nichts bricht ab, der Betrieb bekommt die Daten", async () => {
       await A.page.evaluate(() => {
         window.__echt = Storage.prototype.setItem;
