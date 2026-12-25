@@ -189,7 +189,7 @@ async function main() {
       await T.goto("about:blank");
       await H2.waitForFunction(() => testGemeinsamBereit, null, { timeout: 30000 });
       await H2.evaluate(() => { data.kuehe.anz = 33; save(); fmKopieAnstossen(true); });
-      await warteWert(H2, () => { const s = kopieHochgeladen(); return s.futter === kopieHash(localStorage.getItem("futter")); }, true, 30000);
+      await warteWert(H2, () => { const m = kopieMerker(); return !!m && m.hoch.futter === kopieMarke("futter", bereichRoh("futter")); }, true, 30000);
       await T.goto(TV); await zugang.warteAufApp(T, "emulator", true);
       await warteWert(T, () => JSON.parse(localStorage.getItem("futter")).kuehe.anz, 33);
       await zugang.warteAufApp(T, "emulator", true);
@@ -204,7 +204,7 @@ async function main() {
       await H2.evaluate(() => { data.kuehe.anz = 22; save(); localStorage.setItem("bereich", "bullen"); });
       await T.waitForFunction(() => testGemeinsamBereit, null, { timeout: 30000 });
       await T.evaluate(() => { data.kuehe.anz = 11; save(); fmKopieAnstossen(true); });
-      await warteWert(T, () => { const s = kopieHochgeladen(); return s.futter === kopieHash(localStorage.getItem("futter")); }, true, 30000);
+      await warteWert(T, () => { const m = kopieMerker(); return !!m && m.hoch.futter === kopieMarke("futter", bereichRoh("futter")); }, true, 30000);
       await H2.waitForTimeout(3000);
       assert.strictEqual(await anzIn(H2), 22, "offline-Änderung überschrieben");
       await H2.context().setOffline(false);
@@ -213,6 +213,127 @@ async function main() {
       await zugang.warteAufApp(T, "emulator", true);
       assert.strictEqual(await T.evaluate(() => localStorage.getItem("bereich")), null, "Bereich vom Handy übernommen");
       await H2.evaluate(() => localStorage.removeItem("bereich"));
+    });
+
+    // ---- Zusammenführen statt überschreiben (24.12.) ----
+    const bereit = async p => { await zugang.warteAufApp(p, "emulator", true); await p.waitForFunction(() => testGemeinsamBereit && !fmKopieLaeuft && !testGemeinsamLaeuft, null, { timeout: 60000 }); };
+    // warten, bis beide Geräte 7 s lang nicht neu geladen haben (alles ausgetauscht)
+    const ruhig = async () => {
+      for (let i = 0; i < 12; i++) {
+        await bereit(T); await bereit(H2);
+        try {
+          await T.evaluate(() => { window.steht = 1; }); await H2.evaluate(() => { window.steht = 1; }); await T.waitForTimeout(7000);
+          if (await T.evaluate(() => window.steht === 1) && await H2.evaluate(() => window.steht === 1)) return;
+        } catch (e) { }
+      }
+      throw new Error("Geräte kommen nicht zur Ruhe (Lade-Schleife)");
+    };
+    const L = (p, k) => p.evaluate(k => JSON.parse(bereichRoh(k) || "null"), k);
+    const beide = async (was, fn, ms = 90000) => {   // warten, bis auf beiden Geräten gilt
+      const ende = Date.now() + ms; let a, b;
+      while (Date.now() < ende) { try { a = await T.evaluate(fn); b = await H2.evaluate(fn); if (a === true && b === true) return; } catch (e) { } await new Promise(r => setTimeout(r, 500)); }
+      throw new Error(was + ": Tablet " + JSON.stringify(a) + ", Handy " + JSON.stringify(b));
+    };
+    const eintrag = (id, agf) => ({ id, datum: "24.12.2026", kategorie: "faersen", tiere: 10, gesamt: 100, agf, mlf: 0, futter: [], zeit: "07:00" });
+
+    await pruefe("Hochladen klappt auch, während die App offen im Vordergrund bleibt (nichts angestoßen)", async () => {
+      await bereit(T); await bereit(H2);
+      await T.evaluate(() => { data.kuehe.anz = 91; save(); });
+      await warteWert(H2, () => JSON.parse(localStorage.getItem("futter")).kuehe.anz, 91, 60000);
+    });
+
+    await pruefe("Beide ohne Netz: jedes Gerät speichert einen anderen History-Eintrag und zieht Lager ab (1000 − 15 − 10), jedes ändert eine andere Karte → danach ist auf beiden alles da", async () => {
+      await bereit(T); await bereit(H2);
+      await T.evaluate(() => { lagerData.agf.bestand = 1000; saveLagerStorage(); });
+      await beide("Lager 1000", () => JSON.parse(localStorage.getItem("lager")).agf.bestand === 1000);
+      await bereit(T); await bereit(H2);
+      await T.context().setOffline(true); await H2.context().setOffline(true);
+      await T.evaluate(e => { historyData.unshift(e); saveHistoryStorage(); lagerData.agf.bestand -= 15; saveLagerStorage(); data.faersen.anz = 31; save(); }, eintrag("tablet1", 15));
+      await H2.evaluate(e => { historyData.unshift(e); saveHistoryStorage(); lagerData.agf.bestand -= 10; saveLagerStorage(); data.trocken.anz = 17; save(); }, eintrag("handy1", 10));
+      await T.waitForTimeout(7000);
+      await T.context().setOffline(false); await H2.context().setOffline(false);
+      await T.evaluate(() => fmKopieAnstossen(true)); await H2.evaluate(() => fmKopieAnstossen(true));
+      await beide("beide Änderungen", () => { const h = JSON.parse(localStorage.getItem("history")), f = JSON.parse(localStorage.getItem("futter")), l = JSON.parse(localStorage.getItem("lager"));
+        const r = { t: h.filter(x => x.id === "tablet1").length, h: h.filter(x => x.id === "handy1").length, agf: l.agf.bestand, f: f.faersen.anz, tr: f.trocken.anz };
+        return r.t === 1 && r.h === 1 && r.agf === 975 && r.f === 31 && r.tr === 17 ? true : r; });
+    });
+
+    await pruefe("App mitten im Hochladen geschlossen (Betrieb hat die Änderung, Gerät weiß es nicht) → Lager wird nicht doppelt abgezogen", async () => {
+      await bereit(T); await bereit(H2);
+      await T.evaluate(() => { const echt = testKopieTransaktion; window.testKopieTransaktion = fn => echt(fn).then(() => new Promise(() => {}));   // Antwort kommt nie an
+        lagerData.agf.bestand -= 100; saveLagerStorage(); fmKopieAnstossen(true); });
+      await warteWert(H2, () => JSON.parse(localStorage.getItem("lager")).agf.bestand, 875, 60000);
+      await T.reload(); await bereit(T); await T.waitForTimeout(8000); await bereit(T); await bereit(H2);
+      assert.strictEqual((await L(T, "lager")).agf.bestand, 875); assert.strictEqual((await L(H2, "lager")).agf.bestand, 875);
+    });
+
+    await pruefe("Löschen auf dem einen, Neues auf dem anderen Gerät → Gelöschtes bleibt weg, Neues bleibt da", async () => {
+      await bereit(T); await bereit(H2);
+      await H2.context().setOffline(true);
+      await H2.evaluate(() => { historyData = historyData.filter(x => x.id !== "tablet1"); saveHistoryStorage(); });
+      await T.evaluate(e => { historyData.unshift(e); saveHistoryStorage(); fmKopieAnstossen(true); }, eintrag("tablet2", 0));
+      await T.waitForTimeout(6000);
+      await H2.context().setOffline(false); await H2.evaluate(() => fmKopieAnstossen(true));
+      await beide("History", () => { const h = JSON.parse(localStorage.getItem("history")).map(x => x.id); return !h.includes("tablet1") && h.includes("tablet2") && h.includes("handy1"); });
+    });
+
+    await pruefe("Während auf dem Handy getippt wird, kommt nichts dazwischen; danach wird übernommen", async () => {
+      await bereit(T); await bereit(H2);
+      await H2.evaluate(() => { showTab("calc"); window.nichtNeuGeladen = true; });
+      const feld = H2.locator("#calc input:visible").first();
+      if (!(await feld.count())) { await H2.evaluate(() => { data.kuehe.collapsed = false; buildCalc(); }); }
+      await H2.evaluate(() => { const i = [...document.querySelectorAll("#calc input")].find(x => x.offsetParent); i.focus(); });
+      await T.evaluate(() => { data.kaelber.anz = 23; save(); fmKopieAnstossen(true); });
+      await H2.waitForTimeout(12000);
+      assert.strictEqual(await H2.evaluate(() => window.nichtNeuGeladen === true), true, "mitten im Tippen neu geladen");
+      await H2.evaluate(() => document.activeElement.blur());
+      await warteWert(H2, () => JSON.parse(localStorage.getItem("futter")).kaelber.anz, 23, 30000);
+    });
+
+    await pruefe("Ruhe: Karte auf-/zuklappen und Wetter lösen auf dem anderen Gerät kein Neuladen aus, keine Lade-Schleife", async () => {
+      await ruhig();
+      await T.evaluate(() => { window.ruhe = 1; data.kuehe.collapsed = !data.kuehe.collapsed; save(); fmTag(fmIso(new Date())).wetter = { tmax: 1, rh: 2, regen: 3 }; fmTageMerken(); });
+      await H2.evaluate(() => { window.ruhe = 1; fmTag(fmIso(new Date())).wetter = { tmax: 9, rh: 8, regen: 7 }; fmTageMerken(); });
+      await T.waitForTimeout(15000);
+      assert.deepStrictEqual([await T.evaluate(() => window.ruhe), await H2.evaluate(() => window.ruhe)], [1, 1], "neu geladen");
+    });
+
+    await pruefe("Halb Eingetragenes bleibt: Liefermenge, noch nicht gespeicherter Rest und offener Reiter überstehen die Übernahme", async () => {
+      await bereit(T); await bereit(H2);
+      await H2.evaluate(() => { showTab("history"); document.getElementById("liefer-menge").value = "4321"; data.restbullen.rest = 222; window.alteSeite = 1; });
+      await T.evaluate(() => { data.kaelber.anz = 24; save(); fmKopieAnstossen(true); });
+      await warteWert(H2, () => JSON.parse(localStorage.getItem("futter")).kaelber.anz, 24, 30000);
+      await bereit(H2);
+      const r = await H2.evaluate(() => [window.alteSeite || 0, document.getElementById("history").classList.contains("hidden"), document.getElementById("liefer-menge").value, data.restbullen.rest]);
+      assert.deepStrictEqual(r, [0, false, "4321", 222]);
+      await H2.evaluate(() => showTab("calc"));
+    });
+
+    await pruefe("Milchvieh und Bullen bleiben getrennt: Tablet in Bullen, Handy in Milchvieh – jeder Bereich behält seine Daten", async () => {
+      await ruhig();
+      const milch = await H2.evaluate(() => { const f = JSON.parse(bereichRoh("futter")); return [f.kuehe.anz, f.faersen.anz, JSON.parse(bereichRoh("history")).length]; });
+      await Promise.all([T.waitForNavigation(), T.evaluate(() => { bereichWechseln("bullen"); })]);
+      await bereit(T);
+      await T.evaluate(e => { einfOffen = null; einfBauen(); data.bullen.anz = 210; save(); historyData.unshift(e); saveHistoryStorage(); fmKopieAnstossen(true); }, { ...eintrag("bulle1", 0), kategorie: "bullen" });
+      await warteWert(H2, () => { const f = JSON.parse(bereichRoh("futter~bullen") || "{}"), h = JSON.parse(bereichRoh("history~bullen") || "[]"); return !!f.bullen && f.bullen.anz === 210 && h.length === 1 && h[0].id === "bulle1"; }, true, 60000);
+      await ruhig();
+      assert.deepStrictEqual(await H2.evaluate(() => { const f = JSON.parse(bereichRoh("futter")); return [f.kuehe.anz, f.faersen.anz, JSON.parse(bereichRoh("history")).length]; }), milch, "Milchvieh auf dem Handy verändert");
+      await H2.evaluate(() => { data.kuehe.anz = 99; save(); fmKopieAnstossen(true); });
+      await warteWert(T, () => JSON.parse(bereichRoh("futter")).kuehe.anz, 99, 60000);
+      await bereit(T);
+      assert.deepStrictEqual(await T.evaluate(() => [data.bullen.anz, historyData.length, BEREICH]), [210, 1, "bullen"], "Bullen auf dem Tablet verändert");
+      await Promise.all([T.waitForNavigation(), T.evaluate(() => { bereichWechseln("milch"); })]);
+      await bereit(T);
+      assert.deepStrictEqual(await T.evaluate(() => [data.kuehe.anz, historyData.length]), [99, milch[2]]);
+    });
+
+    await pruefe("Sperre: Transaktionen gehen nur in die Testkopie, nie in den echten Betrieb", async () => {
+      await ruhig();
+      const r = await T.evaluate(async bid => { const v = async f => { try { await f(); return "GING"; } catch (e) { return "gesperrt"; } };
+        const ref = db.doc("betriebe/" + bid + "/daten/futter");
+        return [await v(() => db.runTransaction(async tx => { tx.set(ref, { x: 1 }); })), await v(() => testKopieTransaktion(async tx => { tx.set(ref, { x: 1 }); })),
+          await v(() => testKopieTransaktion(async tx => { tx.set(db.doc("test/" + bid + "/daten/fressmenge"), { x: 1 }); }))]; }, bid);
+      assert.deepStrictEqual(r, ["gesperrt", "gesperrt", "gesperrt"]);
     });
 
     await pruefe("Keine Seitenfehler", async () => {
