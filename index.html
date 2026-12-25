@@ -817,6 +817,10 @@ if(!FRESSMENGE_START){ document.documentElement.classList.add("klassisch"); docu
   document.addEventListener("focusout",function(){ setTimeout(pruefen,50); });
 })();
 </script>
+<style>
+.sicherung-knopf,.kalender-knopf{display:block;width:100%;min-height:48px;margin:8px 0 0;padding:10px 14px;font-size:16px;text-align:left;border-radius:10px;border:1px solid #c5ced6;background:#fff;color:#1f2a33;cursor:pointer}
+html.dunkel .sicherung-knopf,html.dunkel .kalender-knopf{background:#1f262c;border-color:#4a535c;color:#e6ebef}
+</style>
 </head>
 <body><header>🐄 Futterrechner — Stall Ultra<script>if(FRESSMENGE_START) document.currentScript.previousSibling.nodeValue="🐄 Futterrechner";</script><span id="ansicht-knoepfe"><button type="button" id="knopf-gross" class="ansicht-knopf" title="Große Schrift an/aus" aria-label="Große Schrift" aria-pressed="false" onclick="ansichtGrossSetzen()">Aa</button><button type="button" id="knopf-dunkel" class="ansicht-knopf" title="Dunkle Ansicht an/aus" aria-label="Dunkle Ansicht" aria-pressed="false" onclick="ansichtDunkelSetzen()">🌙</button></span><div style="font-size:12px;opacity:.9"><span id="sync-status"></span>
 <a id="betrieb-link" class="nur-klassisch" href="#" onclick="zumBetrieb();return false;" style="display:none;color:#fff;margin-left:10px">👥 Betrieb &amp; Geräte</a></div></header><div class="tabs">
@@ -4414,7 +4418,7 @@ ${formatDatum(
   getBestellDatum("agf")
 )}${bestellHinweis("agf")}
 
-      </span>
+      </span>${kalenderKnopf("agf")}
 
       </div>
 
@@ -4451,7 +4455,7 @@ ${formatDatum(
   getBestellDatum("mlf")
 )}${bestellHinweis("mlf")}
 
-      </span>
+      </span>${kalenderKnopf("mlf")}
 
       </div>
 
@@ -4488,7 +4492,7 @@ ${formatDatum(
   getBestellDatum("wasser")
 )}${bestellHinweis("wasser")}
 
-      </span>
+      </span>${kalenderKnopf("wasser")}
 
       </div>
 
@@ -4737,6 +4741,7 @@ document
 Backup laden
 
 </button>
+${neuAn() ? `<div id="sicherungen">${sicherungenHtml()}</div>` : ""}
 ${alteJahre().length ? `
 <button
 id="alte-jahre-loeschen"
@@ -4800,6 +4805,7 @@ function exportBackup(){
     if(!(teil && b.lieferungen===undefined) && (!Array.isArray(b.lieferungen) || !b.lieferungen.every(obj))) fehlt.push("Lieferungen");
     return fehlt;
   }
+  let importOhneFrage=false;
   function importBackup(event){
 
   let file =
@@ -4807,8 +4813,9 @@ function exportBackup(){
 
   if(!file) return;
 
+  const zurueck=importOhneFrage;   // „Stand von … zurückholen“ hat schon gefragt
   // F4: vorher fragen – das Backup ersetzt alle Daten des Betriebs (auf allen Geräten)
-  if(!confirm("Alle Daten des Betriebs durch dieses Backup ersetzen?\n\nDas gilt für alle Geräte des Betriebs.")){
+  if(!zurueck && !confirm("Alle Daten des Betriebs durch dieses Backup ersetzen?\n\nDas gilt für alle Geräte des Betriebs.")){
     if(event.target && "value" in event.target) event.target.value="";
     return false;
   }
@@ -4867,7 +4874,7 @@ buildSettings();
 buildCalc();
 buildHistory();
 
-alert("Backup geladen");
+alert(zurueck ? "Der alte Stand ist wieder da." : "Backup geladen");
 
   };
 
@@ -5229,7 +5236,7 @@ setInterval(timerAlarmMitte,250);
 
 // Fassungen von AGB und Datenschutzerklärung. Bei einer neuen Fassung HIER und in agb.html / datenschutz.html ändern.
 const AGB_FASSUNG = "AGB-2026-10-06";
-const DATENSCHUTZ_FASSUNG = "Datenschutz-2026-12-09";
+const DATENSCHUTZ_FASSUNG = "Datenschutz-2026-12-25";
 
 function esc(s){
   return String(s===undefined||s===null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -6540,6 +6547,7 @@ function betriebDatenWeg(){
   const vorn=istTestversion ? "fmtest:" : "", weg=[], schluessel=Storage.prototype.key;
   for(let i=0;i<localStorage.length;i++){ const n=schluessel.call(localStorage,i); if(n && n.indexOf(vorn)===0 && BETRIEB_EINTRAEGE.includes(n.slice(vorn.length).split("~")[0])) weg.push(n.slice(vorn.length)); }
   weg.forEach(n=>bereichRohWeg(n));
+  try{ indexedDB.deleteDatabase(SICHER_NAME); }catch(e){}
 }
 async function geraetEntfernt(){
   if(cloud.entfernt) return;
@@ -10750,7 +10758,7 @@ exportBackup=function(){
 };
 const _importBackupOriginal=importBackup;
 importBackup=function(event){
-  const datei=event && event.target && event.target.files && event.target.files[0];
+  const datei=event && event.target && event.target.files && event.target.files[0], zurueck=importOhneFrage;
   const ok=_importBackupOriginal(event);
   if(!ok || !datei) return ok;
   const r=new FileReader();
@@ -10760,7 +10768,7 @@ importBackup=function(event){
     // Fressmenge-Einstellungen gelten für alle Geräte des Betriebs: nur nach Rückfrage ersetzen (Sicherheitscheck S12),
     // Teile mit falscher Art fallen weg (S6)
     const fm=z.fressmenge!==undefined ? fmCfgPruefen(z.fressmenge) : null;
-    const fmJa=!!fm && confirm("Fressmenge-Einstellungen aus dem Backup übernehmen?\n\nSie gelten danach für ALLE Geräte des Betriebs.");
+    const fmJa=!!fm && (zurueck || confirm("Fressmenge-Einstellungen aus dem Backup übernehmen?\n\nSie gelten danach für ALLE Geräte des Betriebs."));
     FM_BACKUP_SPEICHER.forEach(k=>{ if(k==="fressmenge") return; if(z[k]!==undefined) try{ localStorage.setItem(k, JSON.stringify(z[k])); }catch(x){} });
     if(fmJa){ try{ localStorage.setItem("fressmenge", JSON.stringify(fm)); }catch(x){} fmCfg=fm; }
     if(z.fmTage && typeof z.fmTage==="object") fmTage=z.fmTage;
@@ -13232,6 +13240,111 @@ neuZeichnen=function(){ const x=_neuZeichnenVorBedienung.apply(this, arguments);
     return x;
   };
 });
+
+// BACKUP VON SELBST (Fritz 25.12.2026, E2) ---------------------------------------------------------------------------------------
+// Einmal in der Woche legt das Gerät den ganzen Stand des offenen Bereichs bei sich ab (eigene Ablage im Gerät, kostet nichts, geht ohne
+// Netz). Zurückholen geht über das normale „Backup laden“; vorher wird der jetzige Stand gesichert. Nur bei eingeschalteter Fressmenge.
+const SICHER_NAME=(istTestversion ? "fmtest-" : "")+"futterrechner-sicherungen";
+let sicherListe=null, sicherAlle=false, sicherLaeuft=false;
+function sicherBereit(){ return neuAn() && !!window.indexedDB && !!betriebId && !fmNurAnsehen() && (cloud.aktiv || testEigeneDaten()); }
+function sicherTun(art, tu){
+  return new Promise((ok, nein)=>{
+    const o=indexedDB.open(SICHER_NAME, 1);
+    o.onupgradeneeded=()=>{ o.result.createObjectStore("staende", { keyPath:"id", autoIncrement:true }); o.result.createObjectStore("inhalt"); };
+    o.onerror=()=>nein(o.error);
+    o.onsuccess=()=>{
+      const d=o.result; d.onversionchange=()=>d.close();
+      const t=d.transaction(["staende","inhalt"], art); let e;
+      t.oncomplete=()=>{ d.close(); ok(e); };
+      t.onabort=()=>{ d.close(); nein(t.error); };
+      tu(t.objectStore("staende"), t.objectStore("inhalt"), x=>{ e=x; });
+    };
+  });
+}
+async function sicherListeHolen(){
+  const alle=await sicherTun("readonly", (st, i, fertig)=>{ st.getAll().onsuccess=e=>fertig(e.target.result); });
+  sicherListe=(alle||[]).filter(x=>x.betrieb===betriebId && x.bereich===BEREICH).sort((a,b)=>b.zeit-a.zeit);
+}
+function sicherInhalt(){
+  if(BEREICH==="bullen") return { ...bmTeilJetzt(), hiddenWarnings, historyCollapsed };
+  const zusatz={};
+  FM_BACKUP_SPEICHER.forEach(k=>{ try{ const v=localStorage.getItem(k); if(v!==null) zusatz[k]=JSON.parse(v); }catch(e){} });
+  zusatz.fressmenge=fmCfg; zusatz.fmTage=fmTage;
+  return { data, globalCfg, historyData, lagerData, lieferungen, hiddenWarnings, historyCollapsed, zusatz };
+}
+// art: "woche" (von selbst, die letzten 8) oder "vorher" (vor dem Zurückholen, die letzten 3)
+async function sicherAblegen(art){
+  const inhalt=sicherInhalt();
+  if(!istFutterBackup(inhalt) || backupFehlt(inhalt).length) throw new Error("Stand unvollständig");
+  const text=JSON.stringify(inhalt);
+  await sicherTun("readwrite", (st, i)=>{ st.add({ betrieb:betriebId, bereich:BEREICH, zeit:Date.now(), art }).onsuccess=e=>i.put(text, e.target.result); });
+  await sicherListeHolen();
+  const alt=[...sicherListe.filter(x=>x.art==="woche").slice(8), ...sicherListe.filter(x=>x.art==="vorher").slice(3)];
+  if(alt.length){ await sicherTun("readwrite", (st, i)=>alt.forEach(x=>{ st.delete(x.id); i.delete(x.id); })); await sicherListeHolen(); }
+  sicherungenZeichnen();
+}
+async function sicherTakt(){
+  if(sicherLaeuft || !sicherBereit()) return;
+  sicherLaeuft=true;
+  try{
+    if(!sicherListe){ await sicherListeHolen(); sicherungenZeichnen(); }
+    const letzte=sicherListe.find(x=>x.art==="woche"), alter=letzte ? Date.now()-letzte.zeit : Infinity;
+    if((alter>=7*86400000 || alter<-86400000) && (historyData.length || lieferungen.length || ALLE_KATEGORIEN.some(k=>data[k] && Array.isArray(data[k].items) && data[k].items.some(it=>it.kg>0)))) await sicherAblegen("woche");
+  }catch(e){ console.log("Sicherung:", e); }
+  sicherLaeuft=false;
+}
+setTimeout(sicherTakt, 8000); setInterval(sicherTakt, 60000);
+function sicherTag(x){
+  const d=new Date(x.zeit), tag=d.toLocaleDateString("de-DE",{weekday:"short",day:"2-digit",month:"2-digit",year:"numeric"});
+  return x.art==="vorher" ? tag+", "+d.toLocaleTimeString("de-DE",{hour:"2-digit",minute:"2-digit"})+" Uhr" : tag;
+}
+function sicherungenHtml(){
+  if(!sicherListe || !sicherListe.length || !sicherBereit()) return "";
+  const l=sicherAlle ? sicherListe : sicherListe.slice(0,3);
+  return `<div style="font-weight:bold;margin:18px 0 4px">Jede Woche von selbst gesichert</div>`
+    +l.map(x=>`<button type="button" class="sicherung-knopf" onclick="sicherungZurueck(${Number(x.id)})">↩ Stand von ${sicherTag(x)} zurückholen</button>`).join("")
+    +(sicherListe.length>l.length ? `<button type="button" class="sicherung-knopf" onclick="sicherAlle=true;sicherungenZeichnen()">ältere zeigen</button>` : "");
+}
+function sicherungenZeichnen(){ const el=document.getElementById("sicherungen"); if(el) el.innerHTML=sicherungenHtml(); }
+async function sicherungZurueck(id){
+  const x=(sicherListe||[]).find(e=>e.id===id);
+  if(!x || !sicherBereit() || sicherLaeuft) return;
+  if(!confirm("Stand von "+sicherTag(x)+" zurückholen?\n\nAlles, was danach eingetragen wurde, ist dann weg – auf allen Geräten des Betriebs."
+    +(BEREICH==="bullen" && !bereichLagerGetrennt() ? "\n\nLager und Lieferungen bleiben, wie sie sind." : "")+"\n\nDer Stand von jetzt wird vorher gesichert.")) return;
+  sicherLaeuft=true;
+  try{
+    const text=await sicherTun("readonly", (st, i, fertig)=>{ i.get(id).onsuccess=e=>fertig(e.target.result); });
+    if(typeof text!=="string") throw new Error("Inhalt fehlt");
+    await sicherAblegen("vorher");
+    importOhneFrage=true;
+    try{ (BEREICH==="bullen" ? _importBackupVorBereiche : importBackup)({ target:{ files:[new File([text], "futterrechner-backup.json", { type:"application/json" })] } }); }
+    finally{ importOhneFrage=false; }
+  }catch(e){ console.log("Zurückholen:", e); alert("Das hat nicht geklappt. Es wurde nichts geändert."); }
+  sicherLaeuft=false;
+}
+
+// BESTELLTAG IN DEN KALENDER (Fritz 25.12.2026, E4): Android öffnet den fertig ausgefüllten Termin im Google Kalender (dort nur noch
+// „Speichern“), andere Geräte bekommen eine Kalender-Datei. Um 7 Uhr, damit das Handy morgens erinnert.
+function kalenderKnopf(p){
+  if(!neuAn() || !getBestellDatum(p) || bestellHinweis(p)) return "";
+  return `<button type="button" class="kalender-knopf" onclick="bestelltagInKalender('${p}')">📅 In den Kalender</button>`;
+}
+function bestelltagInKalender(p){
+  const d=getBestellDatum(p); if(!d) return;
+  const z=n=>String(n).padStart(2,"0"), tag=d.getFullYear()+z(d.getMonth()+1)+z(d.getDate());
+  const titel=globalCfg[p+"Name"]+" bestellen", text="Reicht ungefähr bis "+formatDatum(getLeerDatum(p))+".";
+  if(/Android/i.test(navigator.userAgent)){
+    const u="https://calendar.google.com/calendar/render?action=TEMPLATE&text="+encodeURIComponent(titel)+"&dates="+tag+"T070000/"+tag+"T073000&details="+encodeURIComponent(text);
+    if(window.FutterrechnerApp) location.href=u; else window.open(u, "_blank", "noopener");
+    return;
+  }
+  const sauber=t=>String(t).replace(/[\\;,]/g, "\\$&").replace(/\r?\n/g, " ");
+  const ics=["BEGIN:VCALENDAR","VERSION:2.0","PRODID:-//Futterrechner//DE","BEGIN:VEVENT","UID:bestellen-"+p+"-"+tag+"@futterrechner",
+    "DTSTAMP:"+new Date().toISOString().replace(/[-:]|\.\d+/g,""),"DTSTART:"+tag+"T070000","DTEND:"+tag+"T073000","SUMMARY:"+sauber(titel),"DESCRIPTION:"+sauber(text),
+    "BEGIN:VALARM","ACTION:DISPLAY","TRIGGER:PT0M","DESCRIPTION:"+sauber(titel),"END:VALARM","END:VEVENT","END:VCALENDAR",""].join("\r\n");
+  const a=document.createElement("a");
+  a.href=URL.createObjectURL(new Blob([ics], { type:"text/calendar" })); a.download="bestellen-"+p+".ics"; a.click();
+}
 
 // Start: Freigabe-Link (?approve= / ?deny=), Einladung per QR-Code (?einladung=) oder normale App
 (async()=>{
