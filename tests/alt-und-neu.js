@@ -119,13 +119,55 @@ async function main() {
       assert((await hinweis(M)).includes("Kühe · Tiere: 64 → 60"), JSON.stringify(await hinweis(M)));
       await M.click("#neuere-werte button >> nth=1"); assert.strictEqual(await hinweis(M), null); assert.strictEqual(await M.evaluate(() => data.kuehe.anz), 60);
       await M.reload(); await zugang.warteAufApp(M, "emulator", true); await M.waitForTimeout(1500); assert.strictEqual(await hinweis(M), null);
-      await N.goto(`http://localhost:${PORT_NEU}/?emulator=1`); await zugang.warteAufApp(N, "emulator", true); await N.waitForFunction(() => document.getElementById("neuere-werte"), null, { timeout: 30000 });
-      await N.click("#neuere-werte button >> nth=1");
+      await N.goto(`http://localhost:${PORT_NEU}/?emulator=1`); await zugang.warteAufApp(N, "emulator", true); await N.waitForFunction(() => cloud.aktiv); await N.waitForTimeout(1500);
+      assert.strictEqual(await hinweis(N), null, "„So lassen“ auf einem Gerät gilt für alle"); assert.strictEqual(await N.evaluate(() => data.kuehe.anz), 60);
     });
 
     await pruefe("Altes Gerät ändert einen Wert ganz normal (auf eine neue Zahl): kein Hinweis", async () => {
       await A.evaluate(() => { data.kuehe.anz = 59; data.kuehe.items[1].kg = 16; save(); });
       const s = await alleGleich(A, N, M); assert.strictEqual(s.kuehe[0], 59); assert.strictEqual(await hinweis(N), null); assert.strictEqual(await hinweis(M), null);
+    });
+
+    const aelter = p => p.evaluate(() => { neueWerte().forEach(x => { x.t -= 60000; }); neueWerteSichern(neueWerte()); });
+    await pruefe("Langsam getippt (100 → 10 → 105) und zweimal geändert (21 → 22): Das alte Gerät dreht auf den ersten Wert zurück → Hinweis, Zurückholen stellt den letzten her", async () => {
+      await N.evaluate(() => { data.kuehe.anz = 100; data.kuehe.items[0].kg = 20; save(); }); await fertig(N); await alleGleich(A, N, M);
+      await netz(A, false);
+      for (const [anz, kg] of [[10, 21], [105, 22]]) { await N.evaluate(([anz, kg]) => { data.kuehe.anz = anz; data.kuehe.items[0].kg = kg; save(); }, [anz, kg]); await fertig(N); await M.waitForFunction(a => data.kuehe.anz === a, anz); }
+      await aelter(N); await aelter(M);
+      await A.evaluate(() => { data.faersen.anz = 71; save(); }); await A.waitForTimeout(600); await netz(A, true); await fertig(A);
+      for (const g of [N, M]) await g.waitForFunction(() => document.getElementById("neuere-werte"), null, { timeout: 30000 });
+      const h = await hinweis(M); assert(h.includes("Kühe · Tiere: 105 → 100") && h.includes("Kühe · Mais: 22 → 20 kg"), JSON.stringify(h));
+      await M.click("#neuere-werte button >> nth=0"); await fertig(M);
+      const s = await alleGleich(A, N, M); assert.strictEqual(s.kuehe[0], 105); assert.strictEqual(s.kuehe[1][0][1], 22); assert.strictEqual(s.faersen, 71);
+      await N.waitForFunction(() => !document.getElementById("neuere-werte"), null, { timeout: 15000 });
+    });
+
+    await pruefe("Zurückgedreht, während ein anderes neues Gerät inzwischen etwas anderes gespeichert hat: Das später geöffnete Gerät meldet es trotzdem", async () => {
+      await netz(A, false); await N.evaluate(() => { data.kuehe.anz = 120; save(); }); await fertig(N); await aelter(N); await N.goto("about:blank");
+      await M.waitForFunction(() => data.kuehe.anz === 120); await M.goto("about:blank");
+      await A.evaluate(() => { data.faersen.anz = 72; save(); }); await A.waitForTimeout(600); await netz(A, true); await fertig(A);
+      const D = await geraet(PORT_NEU, betrieb, "Neu 3"); await D.waitForFunction(() => data.kuehe.anz === 105); await D.evaluate(() => { data.kaelber.anz = 13; save(); }); await fertig(D);
+      await N.goto(`http://localhost:${PORT_NEU}/?emulator=1`); await zugang.warteAufApp(N, "emulator", true);
+      await N.waitForFunction(() => document.getElementById("neuere-werte"), null, { timeout: 30000 }); assert((await hinweis(N)).includes("Kühe · Tiere: 120 → 105"), JSON.stringify(await hinweis(N)));
+      await N.click("#neuere-werte button >> nth=0"); await fertig(N); await M.goto(`http://localhost:${PORT_NEU}/?emulator=1`); await zugang.warteAufApp(M, "emulator", true); await M.waitForFunction(() => cloud.aktiv);
+      const s = await alleGleich(A, N, M, D); assert.strictEqual(s.kuehe[0], 120); assert.strictEqual(s.faersen, 72); await D.context().close();
+    });
+
+    await pruefe("Liste in den Einstellungen wieder geleert (Karte eingeblendet), das alte Gerät dreht sie zurück → Hinweis", async () => {
+      await N.evaluate(() => { globalCfg.kategorienAus = ["bullen"]; saveGlobal(); }); await fertig(N); await A.waitForFunction(() => (globalCfg.kategorienAus || []).length === 1); await M.waitForFunction(() => (globalCfg.kategorienAus || []).length === 1);
+      await netz(A, false); await N.evaluate(() => { globalCfg.kategorienAus = []; saveGlobal(); }); await fertig(N); await aelter(N); await M.waitForFunction(() => globalCfg.kategorienAus.length === 0); await aelter(M);
+      await A.evaluate(() => { globalCfg.agfKg = 1234; saveGlobal(); }); await A.waitForTimeout(600); await netz(A, true); await fertig(A);
+      await M.waitForFunction(() => document.getElementById("neuere-werte"), null, { timeout: 30000 }); await M.click("#neuere-werte button >> nth=0"); await fertig(M); await alleGleich(A, N, M);
+      for (const g of [N, M, A]) await g.waitForFunction(() => globalCfg.kategorienAus.length === 0 && globalCfg.agfKg === 1234, null, { timeout: 15000 });
+    });
+
+    await pruefe("Das alte Gerät stellt gleich danach bewusst wieder den alten Wert ein: höchstens einmal von selbst zurück, dann wird gefragt", async () => {
+      await N.evaluate(() => { data.trocken.anz = 9; save(); }); await fertig(N); await alleGleich(A, N, M);
+      await N.evaluate(() => { data.trocken.anz = 15; save(); }); await fertig(N); await A.waitForFunction(() => data.trocken.anz === 15);
+      for (let i = 0; i < 2; i++) { await A.evaluate(() => { data.trocken.anz = 9; save(); }); await fertig(A); await A.waitForTimeout(2500); if ((await A.evaluate(() => data.trocken.anz)) === 9) break; }
+      await A.waitForTimeout(1500); assert.strictEqual(await A.evaluate(() => data.trocken.anz), 9, "die bewusste Eingabe wurde zweimal überschrieben");
+      const da = (await hinweis(N)) ? N : M; await da.waitForFunction(() => document.getElementById("neuere-werte"), null, { timeout: 15000 }); await da.click("#neuere-werte button >> nth=1"); await fertig(da);
+      const s = await alleGleich(A, N, M); assert.strictEqual(s.trocken, 9); await A.waitForTimeout(1000); for (const g of [N, M]) assert.strictEqual(await hinweis(g), null);
     });
 
     await pruefe("Speichern und Lieferung auf beiden zur selben Zeit: alles genau einmal da, Lager stimmt", async () => {

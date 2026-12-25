@@ -27,6 +27,7 @@ async function main() {
   const meldungen = [];
   page.on("dialog", d => { meldungen.push(d.message()); d.accept(); });
   page.on("pageerror", e => meldungen.push("SEITENFEHLER: " + e.message));
+  await zugang.neueRechnung(context);   // gehört zum neuen Aussehen (4a, 25.12.)
   await zugang.vorbereiten(context, page, "emulator");
   await context.addInitScript(() => { window.rechnerUebersichtTestAus = false; });   // hier wie beim Landwirt: an
   await page.goto(`http://localhost:${PORT}/?emulator=1`);
@@ -59,7 +60,7 @@ async function main() {
       ["kuehe", "kuehe2", "faersen", "bullen", "trocken", "kaelber"].forEach((k, n) => {
         data[k].items.forEach(i => i.kg = 0); data[k].items[0].kg = 10 + n; data[k].anz = 20; data[k].collapsed = true;
       });
-      data.restbullen.collapsed = true;
+      data.restbullen.collapsed = true; restRation(); data.restRation.items[0].kg = 12; data.restbullen.anz = 9;   // leere Mischungen werden seit 25.12. nicht mehr gespeichert (R8)
       save(); showTab("calc"); buildCalc();
     });
 

@@ -81,7 +81,7 @@ App als APK-Link (`download.html`).
   - Schalter: `fmAn()` (Bereich Fressmenge, gilt für den ganzen Betrieb, Standard aus), `neuAn()` = Bullenmast oder Fressmenge an.
     Aus = „klassisch“ (sieht aus und rechnet wie main). Neues Aussehen/neue Rechnung nur hinter `neuAn()`; Fehlerbehebungen, Tempo, offline immer.
   - Abschnitte in index.html: OHNE INTERNET (mit `sw.js`, neue Fassung nie mitten in einer Eingabe), NACHSENDEN (`nochOffen`: Eingabe kurz vor dem
-    Schließen), ALTE UND NEUE FASSUNG GLEICHZEITIG (`neueWerte`, Kennzeichen `fassung` im Dokument), BACKUP VON SELBST (IndexedDB
+    Schließen), GLEICHZEITIGE ÄNDERUNGEN (`neueWerte` im Gerät, `gesetzt` im Dokument = bewusst eingetragene Werte je Feld/Futterzeile), BACKUP VON SELBST (IndexedDB
     `futterrechner-sicherungen`), KALENDER. Rationen/Einstellungen werden **je Feld** geschickt (`cloudAenderungen`), nie wieder im Ganzen.
   - History: geänderte Einträge tragen `geaendert` **im Eintrag** (sonst findet die alte Fassung sie beim Löschen nicht).
   - Neue Geräte-Schlüssel in localStorage immer auch in TABLET_EIGENE, BETRIEB_EINTRAEGE und KOPIE_NICHT_HOCH eintragen (Test systemlauf).
@@ -105,7 +105,7 @@ App als APK-Link (`download.html`).
   - `uebernahme.js` – alte Fassung → neue unter derselben Adresse, Datenübernahme 1:1, zweites altes Handy warnt.
   - `funktionen.js` – 22 Handgriffe (Lieferung löschen, Warnstufen, Sortieren, kilo, Umbenennen, Bundesland …) gleichzeitig
     in alter und neuer Fassung, Anzeige muss gleich sein. `handy.js` (Bildschirmbreite), `fehler.js` (F1–F10).
-  - Neu 25.12.: `klassisch.js` (Fressmenge aus = main), `rechenfehler.js` (R1–R9), `daten-sicher.js`, `alt-und-neu.js` (main und neue Fassung
+  - Neu 25.12.: `klassisch.js` (Fressmenge aus = main), `rechenfehler.js` (R1–R9), `daten-sicher.js`, `gleichzeitig.js` (Gegenprüfung: zwei Geräte zugleich, Lager, Uhr, Backup), `alt-und-neu.js` (main und neue Fassung
     gleichzeitig), `offline.js`, `regenzuschlag.js`, `bedienung.js`, `sicherung.js`. Tests der neuen Rechnung ohne eingeschaltete Fressmenge
     rufen vor `page.goto` `zugang.neueRechnung(context)` auf.
   - Achtung Ports: 5060 ist in Chrome gesperrt (ERR_UNSAFE_PORT).

@@ -24,6 +24,7 @@ const code = `const RESTMISCHUNG_GRUPPEN = ["kuehe","kuehe2","faersen","trocken"
 const RESTMISCHUNG_ZIELE = ["bullen","kuehe","kuehe2","faersen","trocken","kaelber"];
 function fmWert(n){ return n==="waageToleranz" ? 50 : 0; }
 function fmAn(){ return fmCfg.an===true; }
+function neuAn(){ return true; }   // „zusammen mischen“ und diese Rechnung gibt es nur mit Fressmenge (25.12.)
 function alreadySavedToday(){ return false; }
 function save(){} function saveHistoryStorage(){} function saveLagerStorage(){} function buildCalc(){} function buildHistory(){}
 function getToday(){ const d=new Date(); return String(d.getDate()).padStart(2,"0")+"."+String(d.getMonth()+1).padStart(2,"0")+"."+d.getFullYear(); }

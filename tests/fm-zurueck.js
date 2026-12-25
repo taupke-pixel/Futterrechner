@@ -24,6 +24,7 @@ async function main() {
   await page.setViewportSize({ width: 390, height: 700 });
   page.on("dialog", d => d.accept());
   page.on("pageerror", e => meldungen.push("SEITENFEHLER: " + e.message));
+  await zugang.neueRechnung(context);   // gehört zum neuen Aussehen (4a, 25.12.)
   await zugang.vorbereiten(context, page, "emulator");
   await page.goto(`http://localhost:${PORT}/?emulator=1`);
   await zugang.warteAufApp(page, "emulator");

@@ -23,7 +23,7 @@ function fmGruppen(){ return GRUPPEN; } function fmAbladenSoll(){ return 100; }
 var document={ getElementById:id=>id==="fm-anders-kg" ? FELD : null };
 ` + ["FM_TEIL_NAME", "FM_TEIL_ART", "fmIstObjekt", "fmEndlich", "FM_KG_GRENZE"].map(holConst).join("\n") + "\n"
   + ["fmEsc", "fmJs", "fmIdOk", "fmAnzahlOk", "fmTeilOk", "fmCfgPruefen", "fmTeilSetzen", "fmRest", "fmStallPruefen", "fmMlpPruefen",
-    "fmStandPruefen", "fmLern", "fmAbladenKorrigieren"].map(hol).join("\n");
+    "fmStandPruefen", "fmLern", "zahlLesen", "fmAbladenKorrigieren"].map(hol).join("\n");
 let fehler = 0;
 const pruefe = (n, ok, info) => { console.log((ok ? "✔ " : "✘ ") + n + (ok ? "" : "  → " + info)); if (!ok) fehler++; };
 function neu(fmCfg) {
@@ -82,7 +82,8 @@ pruefe("REST: __proto__/constructor übersprungen", ({}).boese === undefined && 
 // --- S9: Zeitstempel aus dem Betrieb ---
 { const jetzt = Date.now();
   const s = c.fmStandPruefen({ teile: { a: '"x"', b: '"y"', c: 5 }, zeiten: { a: jetzt, b: jetzt + 3 * 86400000, d: "1", e: -1 }, umfang: "viel" });
-  pruefe("Zeit in der Zukunft (> 1 Tag) ignoriert, normale bleibt", s.zeiten.a === jetzt && !("b" in s.zeiten), JSON.stringify(s.zeiten));
+  // Uhr geht vor: Zeit bleibt gültig, sonst schicken sich zwei Geräte den Wert endlos hin und her (Gegenprüfung 25.12.2026)
+  pruefe("Zeit in der Zukunft bleibt gültig, unsinnig große wird begrenzt", s.zeiten.a === jetzt && s.zeiten.b === jetzt + 3 * 86400000 && c.fmStandPruefen({ teile: {}, zeiten: { a: 1e300 } }).zeiten.a === 8e15, JSON.stringify(s.zeiten));
   pruefe("Zeit als Text / negativ ignoriert", !("d" in s.zeiten) && !("e" in s.zeiten), JSON.stringify(s.zeiten));
   pruefe("Teil nur als Text, umfang nur als Zahl", s.teile.a === '"x"' && !("c" in s.teile) && s.umfang === 0, JSON.stringify(s)); }
 // --- S1: pdf.js mit isEvalSupported:false und Prüfsummen ---

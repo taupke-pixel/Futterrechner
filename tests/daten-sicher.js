@@ -50,6 +50,22 @@ async function main() {
     await fertig(A.page);
     await bis(B.page, () => data.kuehe.items[0].name === "Mais");
 
+    await pruefe("Neuer Betrieb: die erste Eingabe bleibt, auch wenn ein zweites Gerät im selben Augenblick von selbst speichert; ohne Netz gehen nur ganze Karten in den Betrieb", async () => {
+      const neu = "neuer-betrieb-" + Date.now(); await zugang.adminSchreiben("betriebe/" + neu, { name: "Neu" });
+      const C = await neuesGeraet(browser), D = await neuesGeraet(browser);
+      for (const g of [C, D]) { await zugang.geraetEintragenOeffentlich(neu, await uidVon(g.page), "Gerät"); await g.page.reload(); await zugang.warteAufApp(g.page, "emulator", true); await g.page.waitForFunction(() => cloud.aktiv && cloud.vomServer.futter); }
+      // D kennt die Eingabe von C noch nicht und speichert von selbst (z. B. weil „Fressmenge an“ zuerst ankommt)
+      await C.page.evaluate(() => { data.kuehe.anz = 55; data.kuehe.items[0] = { name: "Mais", kg: 20 }; globalCfg.agfName = "AGF C"; save(); saveGlobal(); cloudSchreiben(); });
+      await D.page.evaluate(() => { save(); saveGlobal(); cloudSchreiben(); }); await fertig(C.page); await fertig(D.page);
+      for (const g of [C, D]) await bis(g.page, () => data.kuehe.anz === 55 && data.kuehe.items[0].kg === 20 && globalCfg.agfName === "AGF C");
+      await D.page.waitForTimeout(1500); for (const g of [C, D]) assert.strictEqual(await g.page.evaluate(() => data.kuehe.items[0].kg), 20);
+      // Karte steht noch nicht im Betrieb, Gerät ohne Netz neu geöffnet: Tierzahl geändert → die ganze Karte geht mit
+      await D.context.setOffline(true); await D.page.evaluate(() => { data.kaelber.anz = 27; save(); }); await D.page.waitForTimeout(700); await D.context.setOffline(false); await fertig(D.page);
+      await bis(C.page, () => data.kaelber.anz === 27);
+      const d = await dok("betriebe/" + neu + "/daten/futter"); Object.entries(d.inhalt).forEach(([k, w]) => { if (k !== "restbullen") assert(Array.isArray(w.items) && w.items.length >= 10, k + " nur halb im Betrieb: " + JSON.stringify(w)); });
+      await C.context.close(); await D.context.close();
+    });
+
     await pruefe("F2: zwei Geräte ändern gleichzeitig verschiedene Karten und Felder – alles bleibt", async () => {
       await Promise.all([
         A.page.evaluate(() => { data.kuehe.anz = 111; globalCfg.agfName = "AGF Neu"; save(); saveGlobal(); }),

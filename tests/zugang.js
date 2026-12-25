@@ -124,6 +124,7 @@ async function zweitesGeraet(browser, ersteSeite, url, sz, modus, schnappschuss)
   const page = await context.newPage();
   page.on("dialog", d => d.accept());
   await page.clock.setFixedTime(new Date(sz.heute));
+  if (neueRechnungAn) await neueRechnung(context);
   await vorbereiten(context, page, modus);
   await page.goto(url);
   const uid = await warteAufUid(page);
@@ -153,7 +154,9 @@ async function verwaltungsPinSetzen(betriebId, pin) {
 
 // Neue Rechenwege ohne die Fressmenge-Anzeige (so rechnet der Bereich Bullenmast, wenn dort die Fressmenge aus ist): alte Felder, neue Rechnung.
 // Im Bereich Milchvieh gibt es das seit 25.12.2026 nicht mehr (aus = wie die normale App) – hier für die Tests der Rechnung. Vor page.goto aufrufen.
+let neueRechnungAn = false;   // gilt dann auch für das zweite Gerät (zweitesGeraet)
 async function neueRechnung(context) {
+  neueRechnungAn = true;
   await context.addInitScript(() => document.addEventListener("DOMContentLoaded", () => { neuAn = () => true; }));
 }
 

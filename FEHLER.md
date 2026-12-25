@@ -144,9 +144,25 @@ Beschreibung der Fehler: `PRUEFBERICHT.md` (F1–F20 Abschnitt 2, R1–R9 Abschn
 - **N2 – Teil-Backup vom Bereich Bullen hätte beim Laden alle Lieferungen gelöscht** (nur Testversion, nur bei gemeinsamem Lager): 1705cab.
 - **N3 – Alte und neue Fassung gleichzeitig:** Die jetzige App schickt Rationen und Einstellungen immer im Ganzen. War ein altes Gerät offline,
   drehte es damit neuere Werte der anderen Geräte still zurück. Die neue Fassung erkennt das und bietet „Neuere Werte zurückholen“ an
-  (3d03397, `alt-und-neu.js`). Vorbei, sobald alle Geräte die neue Fassung haben.
+  (3d03397, nach der Gegenprüfung verbessert, `alt-und-neu.js`). Vorbei, sobald alle Geräte die neue Fassung haben.
+- **N4 – Ganz neuer Betrieb:** Das zweite Gerät konnte die ersten Eingaben des ersten mit leeren Rationen überschreiben (`daten-sicher.js`).
+- **N5 – Restmischung klappte nach jedem Neuladen auf** (nur Testversion, Folge von Paket 1): behoben (`fm-rechner-zuklappen.js`).
+
+**Von der unabhängigen Gegenprüfung gefunden und behoben** (Test `gleichzeitig.js`, wenn nichts anderes dabeisteht):
+- **G1** Uhr eines Geräts geht mehr als 1 Tag vor → Einstellungen sprangen endlos hin und her und hätten den kostenlosen Tagesvorrat verbraucht.
+- **G2** Altes Gerät dreht Werte zurück: auch bei mehrmaligem Ändern, geleerten Listen und einem dritten Gerät dazwischen erkannt; eine
+  bewusste Eingabe am alten Gerät wird höchstens einmal überschrieben, dann wird gefragt (`alt-und-neu.js`).
+- **G3** (auch jetzige App) Zwei Geräte löschen denselben Eintrag/dieselbe Lieferung → Futter wurde doppelt zurückgebucht.
+- **G4** (auch jetzige App) App zweimal im selben Browser offen → ein Lagerabzug ging verloren.
+- **G5** (auch jetzige App) Zwei Geräte ändern verschiedene Futter derselben Karte → eine Änderung verschwand still.
+- **G6** „Speicher voll“ verschwand sofort wieder. **G7** (auch jetzige App) Beschädigtes Backup legte den Betrieb lahm, jetzt abgelehnt.
+- **G8** Backup von einem Regentag ohne Fressmenge-Einstellungen: die nassen Mengen blieben für immer. **G9** Text aus Backups/anderen
+  Geräten konnte als Seitencode laufen (Rechner-Verlauf, Warnstufen). **G10** Selbst-Update lud mitten in „Stall hinzufügen“.
+- **G11** (beim Testen gefunden) Mit eingeschalteter Fressmenge hätte sich die App im laufenden Betrieb nie selbst aktualisiert.
 
 **Sichtbarer Unterschied bei „Fressmenge aus“:** In der leeren Restmischung steht „-“ statt „0 min 0 s“ (Folge von D1, Freigabe 29.11.).
 
-**Bekannt, nicht behoben:** Zwei Geräte **ohne Netz** löschen denselben Eintrag oder tragen dieselbe Lieferung ein → das Lager bucht doppelt.
+**Bekannt, nicht behoben:** Zwei Geräte tragen dieselbe Lieferung ein → sie steht zweimal da (sichtbar, einen Eintrag löschen).
+Restmischung mit so kleinem Zielgewicht, dass 0 Tiere herauskommen: jedes Futter bekommt das volle Zielgewicht (auch jetzige App) – **Rechenfehler,
+Fritz entscheidet**. Der Kasten „Reste nass“ erscheint erst über 0,5 % Zuschlag (beim Startwert also nicht).
 Gruppenliste und Regenzuschlag der Fressmenge gelten je als ein Stück: Ändern zwei Geräte gleichzeitig daran, gilt der letzte Stand.

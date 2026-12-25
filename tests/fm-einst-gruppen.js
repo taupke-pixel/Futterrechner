@@ -25,6 +25,7 @@ async function main() {
   page.on("dialog", d => { meldungen.push(d.message()); d.accept(); });
   page.on("pageerror", e => meldungen.push("SEITENFEHLER: " + e.message));
   await page.clock.setFixedTime(new Date(S1.heute));
+  await zugang.neueRechnung(context);   // gehört zum neuen Aussehen (4a, 25.12.)
   await zugang.vorbereiten(context, page, "emulator");
   await context.addInitScript(() => { window.einstGruppenTestOffen = false; });   // hier wie beim Landwirt: Standard zu
   await page.goto(`http://localhost:${PORT}/?emulator=1`);
