@@ -53,7 +53,8 @@ async function main() {
   })));
   const tippe = (karte, text) => page.evaluate(([karte, text]) => {
     const e = document.querySelector(`#calc .cat-header.cat-${karte}`).closest(".category").querySelector(".fm-wetter-vorschlag");
-    const b = e && [...e.querySelectorAll("button")].find(b => b.textContent === text); if (!b) throw new Error(`Knopf „${text}“ fehlt bei ${karte}: ${e ? e.textContent : "kein Kasten"}`);
+    fmWetterZuletzt2 = 0; const b = e && [...e.querySelectorAll("button")].find(b => b.textContent.startsWith(text));   // Paket 6: „übernehmen (alle Karten)“, kurze Sperre gegen Doppeltipp
+    if (!b) throw new Error(`Knopf „${text}“ fehlt bei ${karte}: ${e ? e.textContent : "kein Kasten"}`);
     b.click();
   }, [karte, text]);
   const normal = { kuehe: [20, 15, 1, 3], kuehe2: [20, 15, 3], restRation: [10, 5, 1, 2], trocken: [8, 4, 2], kaelber: [3, 1, 1], faersen: [5, 3, 0], bullen: [10, 0] };
