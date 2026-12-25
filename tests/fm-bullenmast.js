@@ -30,7 +30,8 @@ async function main() {
   const neuerKontext = async (bereich) => {
     const context = await browser.newContext({ timezoneId: "Europe/Berlin", locale: "de-DE", viewport: { width: 400, height: 860 }, isMobile: true, hasTouch: true, acceptDownloads: true });
     await context.route(/api\.open-meteo\.com|firestore\.googleapis\.com\/v1\/projects\/herdenmanager/, r => r.fulfill({ status: 404, body: "{}" }));
-    if (bereich) await context.addInitScript(b => { if (!sessionStorage.getItem("bmInit")) { sessionStorage.setItem("bmInit", "1"); localStorage.setItem("bereich", b); } }, bereich);
+    if (bereich) await context.addInitScript(b => { if (!sessionStorage.getItem("bmInit")) { sessionStorage.setItem("bmInit", "1"); localStorage.setItem("bereich", b); localStorage.setItem("fressmenge", '{"an":true}'); }   // den Bullen-Bereich gibt es nur bei eingeschalteter Fressmenge (25.12.)
+    }, bereich);
     const page = await context.newPage();
     const meldungen = [];
     page.on("dialog", d => { meldungen.push(d.message()); d.accept(); });
@@ -38,7 +39,7 @@ async function main() {
     await zugang.vorbereiten(context, page, "emulator");
     return { context, page, meldungen };
   };
-  const bereit = p => p.waitForFunction(() => typeof cloud !== "undefined" && cloud.aktiv && document.querySelector("#calc .category") && typeof fmSync !== "undefined" && !fmSync.erst && !!fmSync.stand, null, { timeout: 45000 });
+  const bereit = p => p.waitForFunction(() => typeof cloud !== "undefined" && cloud.aktiv && document.querySelector("html:not(.laedt) #calc .category") && typeof fmSync !== "undefined" && !fmSync.erst && !!fmSync.stand, null, { timeout: 45000 });
   const wechseln = async (p, ziel) => {
     await Promise.all([p.waitForEvent("load", { timeout: 45000 }), p.evaluate(z => { bereichWechseln(z); }, ziel)]);
     await zugang.warteAufApp(p, "emulator", true); await bereit(p);
@@ -215,7 +216,7 @@ async function main() {
       assert(f.o1[3] === null && f.o3[4] === 1000 && f.o3[0] === 68.3, JSON.stringify(f));
       assert.deepStrictEqual(f.f1.slice(0, 3), [85.8, 987, 8], JSON.stringify(f));
       assert.deepStrictEqual(f.f2.slice(0, 3), [43.1, 487, 3.7], JSON.stringify(f));
-      assert(f.f3[4] === 900 && f.f3[3] === null && f.bu[4] === 1400 && f.bu[3] !== null, JSON.stringify(f));
+      assert(f.f3[4] === 900 && f.f3[3] === null && f.bu[4] === 1470 && f.bu[3] !== null, JSON.stringify(f));
       assert.deepStrictEqual(f.ab, [150, 150, 80]); assert.deepStrictEqual(f.ok, [true, false]);
       // Auswahl im Kasten → Ochsen: Bedarf ohne Ca/P, Hinweise mit „Ochsen“, keine Ca/P-Hinweise; zurück auf Bullen = nichts gespeichert
       await page.evaluate(() => { fmEinrichtungZu = false; showTab("fressmenge"); fmBauen(); });
@@ -424,7 +425,7 @@ async function main() {
       await page.evaluate(async () => { await cloudSyncFertig(); });
       await context.route(/127\.0\.0\.1:8080|localhost:8080|127\.0\.0\.1:9099|localhost:9099/, r => r.abort());
       await Promise.all([page.waitForEvent("load", { timeout: 45000 }), page.evaluate(() => { bereichWechseln("bullen"); })]);
-      await page.waitForFunction(() => document.querySelector("#calc .category") && BEREICH === "bullen" && globalCfg.kueheName === "Endmast", null, { timeout: 45000 });
+      await page.waitForFunction(() => document.querySelector("html:not(.laedt) #calc .category") && BEREICH === "bullen" && globalCfg.kueheName === "Endmast", null, { timeout: 45000 });
       const k = await page.evaluate(() => [...document.querySelectorAll("#calc .category .cat-header")].map(h => h.innerText.split("\n")[0].trim()).join("|"));
       assert(k.includes("Endmast"), k);
       await context.unroute(/127\.0\.0\.1:8080|localhost:8080|127\.0\.0\.1:9099|localhost:9099/);

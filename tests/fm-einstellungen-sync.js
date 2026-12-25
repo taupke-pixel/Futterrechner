@@ -158,7 +158,8 @@ async function main() {
     await pruefe("Ältere Fassung auf Gerät C: zerstört nichts; nach dem Update bekommt C die Einstellungen des Betriebs", async () => {
       const ordner = path.join(__dirname, ".tmp", "fm-alt");
       fs.mkdirSync(ordner, { recursive: true });
-      fs.writeFileSync(path.join(ordner, "index.html"), execSync(`git show ${ALT_COMMIT}:index.html`, { cwd: path.join(__dirname, ".."), maxBuffer: 64 << 20 }));
+      fs.writeFileSync(path.join(ordner, "index.html"), execSync(`git show ${ALT_COMMIT}:index.html`, { cwd: path.join(__dirname, ".."), maxBuffer: 64 << 20 }).toString()
+        .split("80" + "80").join("8080").split("90" + "99").join("9099"));   // Ports wie in diesem Teststand
       const vorher = await cloudDok(betrieb);
       C = await neuesGeraet(browser, `http://localhost:${PORT}/tests/.tmp/fm-alt/index.html?emulator=1`);
       const uid = await uidVon(C.page);

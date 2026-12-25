@@ -60,8 +60,12 @@ var BEREICH = "milch", BEREICH_LAGER = "";
 var bereichRoh = (function(g){ return function(n){ try{ return g.call(localStorage, n); }catch(e){ return null; } }; })(Storage.prototype.getItem);
 var bereichRohSetzen = (function(s){ return function(n, v){ s.call(localStorage, n, v); }; })(Storage.prototype.setItem);
 var bereichRohWeg = (function(r){ return function(n){ r.call(localStorage, n); }; })(Storage.prototype.removeItem);
+// SCHALTER FRESSMENGE (Fritz 25.12.2026): gilt für den ganzen Betrieb (Einstellung des Bereichs Milchvieh). Aus = wie die bisherige App,
+// also auch kein Bullen-Bereich – seine Daten bleiben liegen, bis der Schalter wieder an ist. Hier nur der zuletzt gemerkte Stand des Geräts.
+var FRESSMENGE_START = (function(){ try{ return (JSON.parse(bereichRoh("fressmenge")||"{}")||{}).an===true; }catch(e){ return false; } })();
 (function(){
   try{ BEREICH = localStorage.getItem("bereich")==="bullen" ? "bullen" : "milch"; }catch(e){}
+  if (BEREICH === "bullen" && !FRESSMENGE_START){ BEREICH = "milch"; try{ localStorage.removeItem("bereich"); }catch(e){} }
   if (BEREICH !== "bullen") return;
   try{ var c = JSON.parse(localStorage.getItem("gCfg~bullen") || "{}"); BEREICH_LAGER = (c && typeof c.lagerGetrennt === "string" && /^[a-z0-9]{1,20}$/.test(c.lagerGetrennt)) ? c.lagerGetrennt : ""; }catch(e){}
   var EIGEN = ["futter","gCfg","history","fressmenge","fressmengeZeiten","fressmengeStand","fressmengeVorAbgleich","fressmengeBetrieb",
@@ -276,6 +280,7 @@ font-size:16px;
   color:white !important;
 }
 #settings input.name-fest{background:#eee;color:#555;}
+html.klassisch #ansicht-knoepfe,html.klassisch #bereich-kopf{display:none!important}
 </style>
 <style>
 /* 📱 Handy-Ansicht: nichts darf breiter als der Bildschirm sein, sonst zoomt das Handy heraus (sieht aus wie PC-Seite).
@@ -311,6 +316,9 @@ td:first-child,th:first-child{overflow-wrap:anywhere}
   table{font-size:13px}
   th,td{padding:6px 2px}
 }
+</style>
+<!-- SCHALTER FRESSMENGE: Blöcke mit class="nur-neu" gelten nur bei eingeschalteter Fressmenge (siehe ansichtArtZeigen) -->
+<style class="nur-neu">
 /* Ställe-Tabelle (Fressmenge) am Handy: erste Spalte nimmt den Rest, Auswahlfelder so breit wie die Spalte (Fritz 21.12.) */
 @media (max-width:700px){
   #fm-staelle td:first-child{width:100%;max-width:0;overflow-wrap:anywhere}
@@ -342,7 +350,8 @@ header>div{font-size:12px!important;min-width:0;overflow:hidden;text-overflow:el
 }
 #timer-kasten:not(.collapsed) .timer-kopf-zeit{display:none}
 </style>
-<style>
+<style class="nur-neu">
+.nur-klassisch{display:none!important}   /* Teile der jetzigen App, die es in der neuen Ansicht nicht gibt */
 /* ===== App-Look 13.12.2026 (freigegeben von Fritz) – nur Aussehen, keine Funktion =====
    Reiter unten mit Symbol, schmale Kopfzeile, runde Knöpfe/Felder, Kippschalter, Zuklapp-Pfeil „›“ rechts, rundere Karten. */
 :root{--app-dunkel:#2f3b45;--app-akzent:#2f80ed;--app-grund:#eef1f4;--app-rand:#d3dae0;--leiste-hoehe:66px}
@@ -465,7 +474,7 @@ input[type=checkbox]:disabled{opacity:.45}
 #betrieb.einst-betrieb{padding-top:0!important}
 #betrieb.einst-betrieb>hr:first-child{display:none}
 </style>
-<style>
+<style class="nur-neu">
 /* ===== ANSICHT (Schrift/Dunkel/Taschenrechner-Knopf) – Wunsch Fritz 14.12.2026, nur Aussehen und Bedienung =====
    Klassen am <html>: „gross“ (große Schrift + große Abladen-Zeilen), „dunkel“ (dunkle Ansicht), „ts-offen“ (Taschenrechner-Fenster).
    Zustand nur auf diesem Gerät (localStorage „ansichtGross“/„ansichtDunkel“), gesetzt im <head> und im Abschnitt ANSICHT. */
@@ -725,6 +734,10 @@ html.dunkel .ru-haken{background:#e6eaee;color:#1f7a42}
 html.dunkel .ru-stall1{background:#17351f;color:#9be3a8}
 </style>
 <script>
+// SCHALTER FRESSMENGE: schon beim Laden die richtige Ansicht (nichts blitzt auf)
+if(!FRESSMENGE_START){ document.documentElement.classList.add("klassisch"); document.querySelectorAll("style.nur-neu").forEach(function(st){ st.media="not all"; }); }
+</script>
+<script>
 // Ältere App-Version (1.0/1.1) auf Android 15 oder neuer erkennen → Abstand zu Status-/Bedienleiste (siehe CSS app-rand)
 (function(){
   var u=navigator.userAgent, alt=/FutterrechnerApp\/1\.[01](\D|$)/.test(u), v=/Android (\d+)/.exec(u);
@@ -752,7 +765,8 @@ html.dunkel .ru-stall1{background:#17351f;color:#9be3a8}
 })();
 </script>
 </head>
-<body><header>🐄 Futterrechner<span id="ansicht-knoepfe"><button type="button" id="knopf-gross" class="ansicht-knopf" title="Große Schrift an/aus" aria-label="Große Schrift" aria-pressed="false" onclick="ansichtGrossSetzen()">Aa</button><button type="button" id="knopf-dunkel" class="ansicht-knopf" title="Dunkle Ansicht an/aus" aria-label="Dunkle Ansicht" aria-pressed="false" onclick="ansichtDunkelSetzen()">🌙</button></span><div style="font-size:12px;opacity:.9"><span id="sync-status"></span></div></header><div class="tabs">
+<body><header>🐄 Futterrechner — Stall Ultra<script>if(FRESSMENGE_START) document.currentScript.previousSibling.nodeValue="🐄 Futterrechner";</script><span id="ansicht-knoepfe"><button type="button" id="knopf-gross" class="ansicht-knopf" title="Große Schrift an/aus" aria-label="Große Schrift" aria-pressed="false" onclick="ansichtGrossSetzen()">Aa</button><button type="button" id="knopf-dunkel" class="ansicht-knopf" title="Dunkle Ansicht an/aus" aria-label="Dunkle Ansicht" aria-pressed="false" onclick="ansichtDunkelSetzen()">🌙</button></span><div style="font-size:12px;opacity:.9"><span id="sync-status"></span>
+<a id="betrieb-link" class="nur-klassisch" href="#" onclick="zumBetrieb();return false;" style="display:none;color:#fff;margin-left:10px">👥 Betrieb &amp; Geräte</a></div></header><div class="tabs">
   <div class="tab active" onclick="showTab('calc')">Rechner</div>
   <div class="tab" onclick="showTab('settings')">Einstellungen</div>
   <div class="tab" onclick="showTab('calc2')">Taschenrechner</div>
@@ -1334,7 +1348,7 @@ function drittesFutterErgaenzen(){
   if(!globalCfg.kuehe2Name) globalCfg.kuehe2Name=defaultGlobal.kuehe2Name;
   // Eigene Ration der Restmischung: beim ersten Start mit dieser Fassung einmalig die bisher benutzte Ration kopieren (Fritz 02.12.)
   // Testversion als Spiegel: Kopie nur im Speicher (zum Anzeigen), nicht speichern – sonst blinkt die Leiste rot, obwohl niemand etwas geändert hat
-  if(typeof restRationSicher==="function" && restRationSicher() && !(typeof fmNurAnsehen==="function" && fmNurAnsehen()) && (!cloud.aktiv || cloud.vomServer.futter)) save();   // ohne Antwort vom Server erst später (siehe cloudAbonnieren)
+  if(typeof restRationSicher==="function" && neuAn() && restRationSicher() && !(typeof fmNurAnsehen==="function" && fmNurAnsehen()) && (!cloud.aktiv || cloud.vomServer.futter)) save();   // ohne Antwort vom Server erst später (siehe cloudAbonnieren)
   if(typeof restNameUmstellen==="function") restNameUmstellen();
   if(typeof zusNamenPutzen==="function") zusNamenPutzen();
   wasserZeilen(data);
@@ -2029,11 +2043,24 @@ function restNameAendern(el){
 function restNameUmstellen(){
   // Testversion als Spiegel: zeigt den Namen genau wie die echte App (umgestellt wird nur dort bzw. in der eigenen Kopie)
   if(globalCfg.restNameGeprueft || typeof fmAn!=="function" || !fmAn() || fmNurAnsehen() || (cloud.aktiv && !cloud.vomServer.einstellungen)) return;
-  if(globalCfg.restbullenName==="Restmischung Bullen") globalCfg.restbullenName="Restmischung";
-  globalCfg.restNameGeprueft=true;
+  // „auto“ = von selbst umgestellt; beim Ausschalten von Fressmenge heißt sie wieder wie vorher (siehe fmHauptschalter)
+  const auto = globalCfg.restbullenName==="Restmischung Bullen";
+  if(auto) globalCfg.restbullenName="Restmischung";
+  globalCfg.restNameGeprueft = auto ? "auto" : true;
   saveGlobal();
 }
+function restZielUmschaltenKlassisch(cat){
+  globalCfg.restZiel = cat;
+  // Tierzahl bleibt, Zielgewicht passend zur neuen Ration (wie bei Eingabe der Tierzahl)
+  let proTier = 0;
+  data[restZiel()].items.forEach(i=>{ if(i.kg>0) proTier += i.kg; });
+  data.restbullen.ziel = data.restbullen.anz * proTier;
+  saveGlobal();
+  save();
+  buildCalc();
+}
 function restZielUmschalten(cat){
+  if(!neuAn()) return restZielUmschaltenKlassisch(cat);
   // Seit 02.12. hat die Restmischung eine eigene Ration: Umstellen übernimmt (nach Rückfrage) die Ration dieser Gruppe
   if(!confirm(`Ration „${globalCfg[cat+"Name"]}“ in die Restmischung übernehmen?\n\nDie bisherige Ration der Restmischung wird dabei ersetzt.`)){ buildSettings(); return; }
   globalCfg.restZiel = cat;
@@ -2170,7 +2197,294 @@ function restFeld(v){
   if(typeof v==="number") v=Math.round(v*100)/100;
   return `value="${leer ? "" : v}" placeholder="0" data-leer-null="1" onfocus="this.select()"`;
 }
+// RESTMISCHUNG WIE BISHER (Fressmenge aus): unveränderte Rechenwege der bisherigen App – Ration = die Gruppe aus „Restmischung ist für“,
+// kein Auffüllen aufs Zielgewicht. Neu nur: Tausenderpunkt (R1), kein negativer Rest (D2), kein leerer Eintrag (R8).
+function rest2Stellen(v){ return typeof v==="number" ? Math.round(v*100)/100 : v; }
+function restMischungZeilenKlassisch(){
+  let zeilen=[];
+  restQuellen().forEach((cat,qi)=>{
+    let items=data[cat].items;
+    let total=0;
+    items.forEach(i=>total+=i.kg);
+    let rest=restMenge(qi);
+    items.forEach(it=>{
+      if(it.kg<=0) return;
+      let anteil = it.kg / total;
+      let ist = anteil * rest;
+      if(qi>0){
+        let z = zeilen.find(z=>(it.type||z.it.type) ? it.type===z.it.type : z.it.name===it.name);
+        if(z){ z.ist += ist; return; }
+      }
+      zeilen.push({ it, ist });
+    });
+  });
+  return zeilen;
+}
+function buildRestBullenKlassisch(){
+  let el=document.getElementById("calc");
+  let quellen=restQuellen();
+
+  let rest=data.restbullen.rest;
+  let ziel=data.restbullen.ziel;
+
+  let rows="";
+let lauf = rest + (quellen.length>1 ? (data.restbullen.rest2||0) : 0);
+  
+
+let bull = data[restZiel()].items;
+
+restMischungZeilenKlassisch().forEach(({it, ist})=>{
+
+  // AGF / MLF nur wenn bei Bullen vorhanden UND kg > 0
+  if(it.type==="agf" || it.type==="mlf" || it.type==="wasser"){
+    let exists = bull.some(b => b.type===it.type && b.kg>0);
+    if(!exists) return;
+  }
+
+let bullItem = bull.find(b=>{
+  if(it.type && b.type) return it.type===b.type;
+  return b.name===it.name;
+});
+
+let soll = bullItem
+  ? bullItem.kg * (data.restbullen.anz || ziel / (bullItem.kg||1))
+  : 0;
+
+let diff = soll - ist;
+
+let zeit = "-";
+  
+if(diff>0 && it.type==="agf")   // D1 (Freigabe 29.11.): wird nichts geladen, keine Ladezeit
+zeit=`<span class="agf">${fmt(Math.abs(diff)/globalCfg.agfKg)}</span>`;
+
+if(diff>0 && it.type==="mlf")
+zeit=`<span class="mlf">${fmt(Math.abs(diff)/globalCfg.mlfKg)}</span>`;
+
+if(diff>0 && it.type==="wasser")
+zeit=`<span class="wasser">${fmt(Math.abs(diff)/globalCfg.wasserKg)}</span>`;
+
+
+  lauf += diff;
+let summe = lauf;
+  
+
+  let cls = diff >= 0 ? "plus" : "minus";
+  let sign = diff >= 0 ? "+" : "";
+
+  let name =
+    it.type==="agf" ? globalCfg.agfName :
+    it.type==="mlf" ? globalCfg.mlfName :
+    it.type==="wasser" ? globalCfg.wasserName :
+    it.name;
+
+rows += `
+<tr>
+<td>${name}</td>
+<td>${ist.toFixed(1)}</td>
+<td>${soll.toFixed(1)}</td>
+<td>${zeit}</td>
+<td class="${cls}">${summe.toFixed(1)}</td>
+</tr>`;
+});
+
+  el.innerHTML+=`
+  <div class="category ${data.restbullen.collapsed?'collapsed':''}">
+    <div class="cat-header cat-restbullen"
+      onclick="data.restbullen.collapsed=!data.restbullen.collapsed;buildCalc();">
+      ${globalCfg.restbullenName}
+      <span>${data.restbullen.collapsed?'▼':'▲'}</span>
+    </div>
+
+    <div class="cat-body">
+      ${quellen.length>1 ? `Restmischung ${globalCfg[quellen[0]+"Name"]} vorhanden (kg)` : "Restmischung vorhanden (kg)"}
+      <input type="number"
+      value="${rest2Stellen(rest)}"
+      oninput="data.restbullen.rest=Math.max(0,zahlKg(this.value));"
+      onblur="restNegativHinweis(this);save();buildCalc()">
+      ${quellen.length>1 ? `
+      <br><br>
+      Restmischung ${globalCfg[quellen[1]+"Name"]} vorhanden (kg)
+      <input type="number"
+      value="${rest2Stellen(data.restbullen.rest2||0)}"
+      oninput="data.restbullen.rest2=Math.max(0,zahlKg(this.value));"
+      onblur="restNegativHinweis(this);save();buildCalc()">` : ""}
+
+      <br><br>
+
+
+      ${restZiel()==="bullen" ? "Zielgewicht Bullenration (kg)" : `Zielgewicht Ration ${globalCfg[restZiel()+"Name"]} (kg)`}
+      <input type="number"
+      value="${rest2Stellen(ziel)}"
+oninput="
+data.restbullen.ziel=zahlKg(this.value);
+
+let proBulle = 0;
+
+data[restZiel()].items.forEach(i=>{
+  if(i.kg>0) proBulle += i.kg;
+});
+
+data.restbullen.anz =
+proBulle > 0
+? Math.round(data.restbullen.ziel / proBulle)
+: 0;
+"
+      onblur="save();buildCalc()">
+
+<br><br>
+
+${restZiel()==="bullen" ? "Bullen" : globalCfg[restZiel()+"Name"]} (Anzahl)
+<input type="number"
+value="${rest2Stellen(data.restbullen.anz)}"
+onblur="
+data.restbullen.anz = zahlKg(this.value);
+
+let proBulle = 0;
+data[restZiel()].items.forEach(i=>{
+  if(i.kg>0) proBulle += i.kg;
+});
+
+data.restbullen.ziel = data.restbullen.anz * proBulle;
+
+save();
+buildCalc();
+">
+
+      <table>
+      <tr>
+      <th>Futter</th>
+      <th>Ist kg</th>
+      <th>Soll kg</th>
+      <th>Zeit</th>
+      <th>Summe</th>
+      </tr>
+
+        ${rows||"<tr><td colspan=5>–</td></tr>"}
+
+      </table>
+
+<div class="total">
+
+<button
+
+class="save-btn
+${alreadySavedToday('restbullen')?'saved':''}"
+
+${alreadySavedToday('restbullen')?'disabled':''}
+
+onclick="saveRestBullenHistory()">
+
+${alreadySavedToday('restbullen')
+?'Gespeichert'
+:'Speichern'}
+
+</button>
+
+</div>
+
+    </div>
+  </div>`; 
+}
+function saveRestBullenHistoryKlassisch(){
+
+  // F2: wie bei saveHistory() nur einmal pro Tag speichern
+  if(alreadySavedToday("restbullen")){
+    alert("Heute bereits gespeichert");
+    return;
+  }
+
+  // R8 (25.12.): kein Rest und keine Menge eingetragen → kein leerer Eintrag
+  const restDa=(num(data.restbullen.rest)||0)+(restQuellen().length>1 ? (num(data.restbullen.rest2)||0) : 0);
+  if(!(restDa>0) && !((data.restbullen.anz>0 || data.restbullen.ziel>0) && data[restZiel()].items.some(i=>i.kg>0))){
+    alert("Nichts zu speichern – es ist kein Rest und keine Menge eingetragen.");
+    return;
+  }
+
+  let eintrag = {
+
+    id: Date.now()+Math.random().toString(36).substr(2,5),
+
+    datum: getToday(),
+
+    kategorie: "restbullen",
+
+    tiere: data.restbullen.anz,
+
+    gesamt: 0,
+
+    agf: 0,
+
+    mlf: 0,
+
+    futter:[]
+  };
+let bull = data[restZiel()].items;
+
+let ziel = data.restbullen.ziel;
+
+restMischungZeilenKlassisch().forEach(({it, ist})=>{
+
+  if(it.type==="agf" || it.type==="mlf" || it.type==="wasser"){
+    let exists = bull.some(b=>b.type===it.type && b.kg>0);
+    if(!exists) return;
+  }
+
+  let bullItem = bull.find(b=>{
+    if(it.type && b.type) return it.type===b.type;
+    return b.name===it.name;
+  });
+
+  let soll = bullItem
+    ? bullItem.kg * (data.restbullen.anz || ziel / (bullItem.kg||1))
+    : 0;
+
+  let diff = soll - ist;
+
+  if(diff <= 0) return;
+
+  let name =
+    it.type==="agf" ? globalCfg.agfName :
+    it.type==="mlf" ? globalCfg.mlfName :
+    it.type==="wasser" ? globalCfg.wasserName :
+    it.name;
+
+  eintrag.futter.push({
+    name: name,
+    kg: diff
+  });
+
+  eintrag.gesamt += diff;
+
+  if(it.type==="agf"){
+    eintrag.agf += diff;
+    lagerData.agf.bestand -= diff;
+  }
+
+  if(it.type==="mlf"){
+    eintrag.mlf += diff;
+    lagerData.mlf.bestand -= diff;
+  }
+
+  if(it.type==="wasser"){
+    eintrag.wasser = (eintrag.wasser||0) + diff;
+    lagerData.wasser.bestand -= diff;
+  }
+
+});
+historyData.unshift(eintrag);
+
+saveHistoryStorage();
+
+// F1: den abgezogenen Lagerbestand auch speichern
+saveLagerStorage();
+
+buildCalc();
+
+buildHistory();
+
+}
 function buildRestBullen(){
+  if(!neuAn()) return buildRestBullenKlassisch();
   let el=document.getElementById("calc");
   let quellen=restQuellen();
 
@@ -2351,6 +2665,7 @@ ${alreadySavedToday('restbullen')
 }
  
 function saveRestBullenHistory(){
+  if(!neuAn()) return saveRestBullenHistoryKlassisch();
 
   // F2: wie bei saveHistory() nur einmal pro Tag speichern
   if(alreadySavedToday("restbullen")){
@@ -2534,7 +2849,7 @@ function kuehe2Einstellung(){
     <select onchange="kuehe2ModusSetzen(this.value)">
       <option value="normal" ${(kuehe2Aufwerten()||globalCfg.kuehe2Modus==="zusammen")?"":"selected"}>eigene Mischung (normale Gruppe)</option>
       <option value="aufwerten" ${kuehe2Aufwerten()?"selected":""}>Rest der ${globalCfg.kueheName}-Mischung + Zugabe</option>
-      <option value="zusammen" ${globalCfg.kuehe2Modus==="zusammen"?"selected":""}>zusammen mit ${globalCfg.kueheName} mischen (erst ${globalCfg.kueheName} abladen, dann Zugabe)</option>
+      ${neuAn() ? `<option value="zusammen" ${globalCfg.kuehe2Modus==="zusammen"?"selected":""}>zusammen mit ${globalCfg.kueheName} mischen (erst ${globalCfg.kueheName} abladen, dann Zugabe)</option>` : ""}
     </select>
   </div>`;
 }
@@ -3059,7 +3374,7 @@ Thüringen
   `;
 
   // 👉 Eigene Ration der Restmischung (Fritz 02.12.)
-  s.innerHTML+=restRationEinstellung();
+  if(neuAn()) s.innerHTML+=restRationEinstellung();
 
   // 👉 Kategorien aufbauen
   ["kuehe","kuehe2","faersen","bullen","trocken","kaelber"].forEach(cat=>{
@@ -3084,7 +3399,10 @@ Thüringen
         </div>`:`<div></div>`}
         
         <div>
-          ${it.type ? `<input type="text" class="name-fest" value="${name}" readonly title="Name nur oben bei AGF / MLF änderbar">` : `<input type="text" value="${name}" oninput="
+          ${it.type && !neuAn() ? `<input type="text" value="${name}" oninput="
+            globalCfg['${it.type}Name']=nameSauber(this.value);saveGlobal();
+            buildCalc();
+          ">` : it.type ? `<input type="text" class="name-fest" value="${name}" readonly title="Name nur oben bei AGF / MLF änderbar">` : `<input type="text" value="${name}" oninput="
             futterNameMerken('${cat}',${i},nameSauber(this.value));data['${cat}'].items[${i}].name=nameSauber(this.value);save();
             buildCalc();
           ">`}
@@ -4601,7 +4919,7 @@ function buildCalc2(){
 // Timer steht im Fenster des runden Knopfs unten rechts, Seite „⏱ Timer“ (Wunsch Fritz 14.12.2026; vorher „calc“ = Karte auf dem Rechner)
 const TIMER_ORT = "ts-timer";
 let timer = (()=>{ try{ return JSON.parse(localStorage.getItem("timer")||"null"); }catch(e){ return null; } })()
-  || { modus:"countdown", dauer:480, rest:480, ende:0, laeuft:false, gestoppt:0, start:0, alarm:false, zu:true };   // neu: eingeklappt (Fritz 29.11.)
+  || { modus:"countdown", dauer:480, rest:480, ende:0, laeuft:false, gestoppt:0, start:0, alarm:false, zu:false };
 let timerTon=null, timerAlarmTakt=null, timerWachHalten=null;
 
 // App-Version aus dem Kennzeichen der App („FutterrechnerApp/1.3“); im Browser null
@@ -4658,7 +4976,7 @@ function timerInhalt(){
       <button class="${cd?"":"aktiv"}" onclick="timerModus('stoppuhr')">Stoppuhr</button>
     </div>
     <div class="timer-anzeige" id="timer-anzeige">${timerText(timerSekunden())}</div>
-    ${cd ? `<div class="timer-pille"><div class="timer-pille-fuell" id="timer-pille-fuell"></div></div>` : ""}
+    ${cd && neuAn() ? `<div class="timer-pille"><div class="timer-pille-fuell" id="timer-pille-fuell"></div></div>` : ""}
     ${cd && !timer.laeuft ? `
     <div class="timer-zeit">
       <label><input type="number" min="0" id="timer-min" value="${Math.floor(timer.dauer/60)}" onchange="timerDauer()"> Min</label>
@@ -4668,12 +4986,12 @@ function timerInhalt(){
       <button onclick="timerPlus(60)">+1 Min</button>
       <button onclick="timerPlus(300)">+5 Min</button>
       <button onclick="timerPlus(600)">+10 Min</button>
-    </div>
+    </div>${neuAn() ? `
     <div class="timer-schnell">
       <button onclick="timerPlus(-60)">−1 Min</button>
       <button onclick="timerPlus(-300)">−5 Min</button>
       <button onclick="timerPlus(-600)">−10 Min</button>
-    </div>` : ""}
+    </div>` : ""}` : ""}
     <div class="timer-knoepfe">
       ${timer.laeuft
         ? `<button class="pause" onclick="timerPause()">Pause</button>`
@@ -4690,8 +5008,15 @@ function timerEinbauen(ort){
   if(ort==="calc"){   // Update-Hinweis bleibt oben auf dem Rechner (auch ohne Timer-Karte)
     const hinweis=appUpdateHinweis();
     if(hinweis) el.insertAdjacentHTML("afterbegin", hinweis);
+    if(!neuAn()) el.insertAdjacentHTML("beforeend", `
+    <div class="category ${timer.zu?'collapsed':''}" id="timer-kasten">
+      <div class="cat-header cat-timer" onclick="timer.zu=!timer.zu;timerMerken();buildCalc();">
+        ⏱ Timer<span>${timer.zu?'▼':'▲'}</span>
+      </div>
+      <div class="cat-body" id="timer-box">${timerInhalt()}</div>
+    </div>`);
   }
-  if(ort!==TIMER_ORT) return;
+  if(ort!==TIMER_ORT || !neuAn()) return;
   // Timer im Fenster des runden Knopfs (Seite „⏱ Timer“, Abschnitt ANSICHT): nur der Inhalt, ohne Kasten/Einklappen
   el.innerHTML = `<div id="timer-kasten"><div id="timer-box">${timerInhalt()}</div></div>`;
 }
@@ -4810,7 +5135,7 @@ function timerPilleZeigen(){
 // (timerAlarmAus). Das Feld folgt nur timer.alarm: ist der Alarm aus – egal auf welchem Weg –, verschwindet es.
 function timerAlarmMitte(){
   let el=document.getElementById("timer-alarm-mitte");
-  if(timer.alarm && !el && document.body){
+  if(timer.alarm && !el && document.body && neuAn()){
     el=document.createElement("div"); el.id="timer-alarm-mitte"; el.setAttribute("role","alertdialog");
     el.innerHTML=`<div class="timer-alarm-mitte-titel">⏱ Timer – Zeit ist um!</div><button onclick="timerAlarmAus()">⏰ Alarm aus</button>`;
     document.body.appendChild(el);
@@ -6117,7 +6442,7 @@ showTab = function(t){
    Im Rechner gibt es dafür EINE Karte: 1. gemeinsame Grundmischung für beide Gruppen, 2. Kühe abladen bis …kg (Waage),
    3. für Gruppe 2 dazumischen, 4. Rest an Gruppe 2. Gespeichert wird wie bisher je Gruppe (zwei Einträge).
    Grundmischung = Kühe-Ration; Gruppe 2 bekommt davon den größten Anteil, der in ihre Ration passt, der Rest ist Zugabe. */
-function kuehe2Zusammen(){ return globalCfg.kuehe2Modus==="zusammen"; }
+function kuehe2Zusammen(){ return globalCfg.kuehe2Modus==="zusammen" && neuAn(); }   // Fressmenge aus: Gruppe 2 rechnet mit ihrer eigenen Ration
 // Getrennt speichern (Wunsch Fritz 30.11.): Stall 1 wird zuerst gespeichert, Gruppe 2 später mit eigener Uhrzeit.
 // Beim Speichern von Stall 1 wird der ganze Plan eingefroren (data.kuehe2.zusPlan, geht mit save() in die Cloud):
 // Der Wagen ist dann schon gemischt – bis Gruppe 2 gespeichert ist, bleibt ihr Teil genau so (Mengen, „abladen bis“,
@@ -6897,7 +7222,11 @@ function fmAn(){ return fmCfg.an===true; }
 function fmWert(k){ const d=FM_WERTE.find(w=>w[0]===k); return (fmCfg.werte && typeof fmCfg.werte[k]==="number" && Number.isFinite(fmCfg.werte[k])) ? fmCfg.werte[k] : d[2]; }
 const fmZahl=v=>String(v).replace(".",",");
 function fmSpeichern(){ fmCfgMerken(); fmBauen(); }
-function fmHauptschalter(an){ fmCfg.an=!!an; fmSpeichern(); if(an){ fmStallzahlenHolen(true); fmWetterHolen(true); fmRestAbonnieren(); } }
+function fmHauptschalter(an){
+  // Aus = gleich wieder die normale Ration: heute übernommenen Regen-Zuschlag/Hitze-Abzug und nasse Reste zurücknehmen
+  if(!an && fmAn() && !fmNurAnsehen()){ Object.keys((fmCfg.tagesZuschlag && fmCfg.tagesZuschlag.karten)||{}).forEach(k=>fmSicher(()=>fmWetterZurueck(k))); fmSicher(fmRestNassZurueck); }
+  if(!an && globalCfg.restNameGeprueft==="auto" && !fmNurAnsehen()){ if(globalCfg.restbullenName==="Restmischung") globalCfg.restbullenName="Restmischung Bullen"; globalCfg.restNameGeprueft=false; saveGlobal(); }
+  fmCfg.an=!!an; fmSpeichern(); if(an){ fmStallzahlenHolen(true); fmWetterHolen(true); fmRestAbonnieren(); } }
 function fmSchalter(k, an){ fmCfg[k]=!!an; fmSpeichern(); if(k==="tierzahlHM" && an) fmStallzahlenHolen(true); }
 // Ungültige Eingaben abfangen und erklären
 function fmWertSetzen(k, feld){
@@ -9694,7 +10023,24 @@ function fmNeuZeichnen(){
   }
   fmBauen();
 }
+// SCHALTER FRESSMENGE (Fritz 25.12.2026, Paket 3): neue Ansicht und neue Rechenwege nur, wenn der Bereich Fressmenge im Betrieb an ist.
+// Aus = sieht aus und rechnet wie die bisherige App (Reiter oben, Timer-Karte, Restmischung aus der Ration der gewählten Gruppe …).
+// Es wird nichts gelöscht: Fressmenge-Einstellungen, Bullen-Bereich und eigene Ration der Restmischung bleiben bis zum Wiedereinschalten.
+function neuAn(){ return BEREICH==="bullen" || fmAn(); }
+let ansichtArtJetzt=null;
+function ansichtArtZeigen(){
+  const neu=neuAn(); if(neu===ansichtArtJetzt) return;
+  const erst=ansichtArtJetzt===null; ansichtArtJetzt=neu;
+  document.documentElement.classList.toggle("klassisch", !neu);
+  if(BEREICH!=="bullen") document.querySelector("header").firstChild.nodeValue = neu ? "🐄 Futterrechner" : "🐄 Futterrechner — Stall Ultra";
+  document.querySelectorAll("style.nur-neu").forEach(st=>{ st.media = neu ? "" : "not all"; });
+  if(neu) fmSicher(tsEinbauen); else { fmSicher(tsAusbauen); fmSicher(einstEntgruppieren); }
+  fmSicher(ansichtZeigen);
+  if(erst && neu===FRESSMENGE_START) return;   // Start: zeigeApp hat gerade alles gezeichnet
+  buildCalc(); buildSettings(); buildHistory(); baueBetriebBereich();
+}
 function fmBauen(){
+  ansichtArtZeigen();
   if(fmAn()) fmRationStandPruefen();
   // Reiter „Fressmenge“ oben nur bei AN (Wunsch Fritz: Schalter in den Einstellungen, alles andere im eigenen Reiter)
   const reiter=document.getElementById("fm-tab");
@@ -9759,8 +10105,8 @@ const _buildCalcVorFressmenge = buildCalc;
 // den Rechner nicht anhalten – die übrigen Teile werden trotzdem gezeichnet, der Fehler kommt ins Fehlerprotokoll
 function fmSicher(f){ try{ f(); }catch(e){ console.error("Fressmenge-Ergänzung "+(f.name||"")+" fehlgeschlagen:", e); } }
 buildCalc = function(){
-  if(!fmNurAnsehen()) fmSicher(fmTagesZuschlagAufraeumen);
-  fmSicher(restVomVortagLeeren);   // auch bei ausgeschalteter Fressmenge (sonst bliebe der Zuschlag von gestern stehen)
+  if(!fmNurAnsehen()) fmSicher(fmTagesZuschlagAufraeumen);   // auch bei ausgeschalteter Fressmenge (sonst bliebe der Zuschlag von gestern stehen)
+  if(neuAn()) fmSicher(restVomVortagLeeren);
   _buildCalcVorFressmenge();
   [zusammenKarteEinbauen, fmRechnerErgaenzen, fmRestHilfe, fmRestKompakt, fmMilchpreisKarte, fmWetterKaesten, fmRegenWaageZeilen, fmRestNassKasten, fmRestNassWaage].forEach(fmSicher);
 };
@@ -10757,14 +11103,21 @@ if(istTestversion){
 const _buildHistoryVorWarn=buildHistory;
 buildHistory=function(){ _buildHistoryVorWarn(); if(fmAn()){ fmWarnstufenOrdnen(); fmLieferPreisFeld(); } };
 
+function zumBetrieb(){
+  showTab("settings");
+  document.getElementById("betrieb").scrollIntoView({behavior:"smooth"});
+}
 function baueBetriebBereich(){
   const el=document.getElementById("betrieb");
   if(!el) return;
+  const link=document.getElementById("betrieb-link");
+  if(link) link.style.display = betriebId ? "inline" : "none";
   const alt=localStorage.getItem("datenVorUmbau") && !localStorage.getItem("datenVorUmbauUebernommen");
   el.innerHTML=`
   <hr>
   <h3>Betrieb</h3>
   <div id="betrieb-name">${betriebId ? "" : "–"}</div>
+  ${neuAn() ? "" : `<div style="font-size:12px;color:#666;margin-top:6px">Gerätekennung: ${geraeteUid||"–"}</div>`}
   ${alt ? `
   <p style="background:#fff8e1;padding:10px;border-radius:8px">
     Auf diesem Gerät liegen noch Daten von vor dem Umbau (nur auf diesem Gerät, nicht im Betrieb):<br>
@@ -10782,7 +11135,10 @@ function baueBetriebBereich(){
   <div id="einladung-anzeige"></div>
   <div id="betreiber-bereich"></div>
   <h3>App weitergeben</h3>
-  <p style="font-size:13px;color:#555">Link zur App – allein gibt er keinen Zugriff auf eure Daten.</p>
+  ${neuAn() ? `<p style="font-size:13px;color:#555">Link zur App – allein gibt er keinen Zugriff auf eure Daten.</p>`
+  : `<p style="font-size:13px;color:#555">Link zur Download-Seite der Android-App. Der Link allein gibt keinen Zugriff auf Daten –
+    dafür braucht es eine Einladung (QR-Code/PIN) oder eine Freigabe.</p>
+  <div style="font-size:12px;word-break:break-all;background:#f5f7fa;padding:6px;border-radius:6px">${esc(appLink())}</div>`}
   <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:6px">
     <button class="save-btn" style="margin:0" onclick="linkTeilen(appLink(),'Futterrechner-App herunterladen')">📤 Teilen</button>
     <a class="save-btn" style="margin:0;text-decoration:none;background:#25d366" target="_blank" rel="noopener"
@@ -11016,10 +11372,10 @@ function designEinstellungen(){
   });
 }
 const _buildSettingsVorDesign=buildSettings;
-buildSettings=function(){ _buildSettingsVorDesign(); designEinstellungen(); };
+buildSettings=function(){ _buildSettingsVorDesign(); if(neuAn()) designEinstellungen(); };
 // Gruppe ein-/ausschalten: Einstellungen gleich mit neu zeichnen, damit die Gruppe dort erscheint/verschwindet
 const _kategorieUmschaltenVorDesign=kategorieUmschalten;
-kategorieUmschalten=function(cat, feld){ _kategorieUmschaltenVorDesign(cat, feld); buildSettings(); };
+kategorieUmschalten=function(cat, feld){ _kategorieUmschaltenVorDesign(cat, feld); if(neuAn()) buildSettings(); };
 
 // 3) Restmischung: Hinweis „aus den Ställen … · übernehmen“ klein unter dem Ziel, Zeilen mit Soll 0 und Ist 0 weg,
 //    Spalte „Ist kg“ nur, wenn ein Rest eingetragen ist. Das Feld „Bullen“ (Tierzahl) bleibt – es geht in die Rechnung ein.
@@ -11122,7 +11478,7 @@ function restGesamtSetzen(wert, gezeigt){
   save(); buildCalc();
 }
 const _buildCalcVorDesign=buildCalc;
-buildCalc=function(){ _buildCalcVorDesign(); fmSicher(designRestKarte); fmSicher(gesamtWieGespeichert); fmSicher(fmTierzahlFelder); };   // zuletzt: echte Tierzahl + „± %“ (Fritz 10.12.)
+buildCalc=function(){ _buildCalcVorDesign(); if(neuAn()) fmSicher(designRestKarte); fmSicher(gesamtWieGespeichert); fmSicher(fmTierzahlFelder); };   // zuletzt: echte Tierzahl + „± %“ (Fritz 10.12.)
 // Einzelkarten (nur mit Fressmenge, Fritz 04.12.): nach dem Speichern zeigt „Gesamt“ die gespeicherte Menge (History des Tages),
 // z. B. wenn danach die Tierzahl geändert wurde. Restmischung: gespeichert + mitverfütterte Kuh-Reste (wie die Endsumme der Tabelle).
 // Nur Anzeige; an Regen-Tagen mit übernommenem Zuschlag bleibt die Rechner-Menge (History hat dann das trockene Futter).
@@ -11210,6 +11566,7 @@ function einstGruppeVon(n){
   return null;
 }
 function einstGruppieren(){
+  if(!neuAn()) return;
   const s=document.getElementById("settings"); if(!s) return;
   const lose=[...s.childNodes].filter(n=>!(n.nodeType===1 && (n.classList.contains("einst-teil") || n.classList.contains("einst-kopf"))));
   if(lose.some(n=>n.nodeType===1 || n.textContent.trim())){
@@ -11248,7 +11605,15 @@ function einstGruppieren(){
   ["rationen","dosierer","sonstiges"].forEach(id=>{ const l=[...s.querySelectorAll(`:scope > .einst-teil[data-gruppe="${id}"]`)].pop(); if(l) l.classList.add("einst-letzt"); });
   einstZustandZeigen();
 }
+// Fressmenge aus: Einstellungen wieder als eine Liste (die Behälter in #settings baut buildSettings neu)
+function einstEntgruppieren(){
+  const s=document.getElementById("settings"), modul=document.getElementById("module"), betrieb=document.getElementById("betrieb");
+  if(s){ s.classList.remove("einst-gegliedert"); if(modul && modul.nextElementSibling!==s) s.before(modul); }
+  [modul, betrieb].forEach(e=>{ if(e) e.classList.remove("einst-aussen","einst-betrieb","einst-zu"); });
+  ["einst-betrieb-kopf","ansicht-einst"].forEach(id=>{ const e=document.getElementById(id); if(e) e.remove(); });
+}
 function einstZustandZeigen(){
+  if(!neuAn()) return;
   const s=document.getElementById("settings"); if(!s) return;
   EINST_GRUPPEN.forEach(g=>{
     const zu=einstGruppeZu(g.id);
@@ -11292,7 +11657,7 @@ function ansichtGrossSetzen(an){ ansichtSetzen("gross", "ansichtGross", an); ans
 function ansichtDunkelSetzen(an){ ansichtSetzen("dunkel", "ansichtDunkel", an); ansichtDiagrammFarben(true); }
 // Knöpfe oben, Schalter in Einstellungen › Sonstiges und Farbe der Statusleiste auf den aktuellen Stand bringen
 function ansichtZeigen(){
-  const g=ansichtAn("gross"), d=ansichtAn("dunkel");
+  const g=ansichtAn("gross"), d=ansichtAn("dunkel") && neuAn();
   const kg=document.getElementById("knopf-gross"), kd=document.getElementById("knopf-dunkel");
   if(kg){ kg.classList.toggle("an", g); kg.setAttribute("aria-pressed", String(g)); }
   if(kd){ kd.classList.toggle("an", d); kd.setAttribute("aria-pressed", String(d)); kd.textContent = d ? "☀️" : "🌙"; }
@@ -11315,7 +11680,7 @@ function ansichtAbladenZahlen(){
   });
 }
 // Neu gebaute Abladen-Zeilen (Rechner, Fressmenge) gleich mit großer Zahl zeigen
-new MutationObserver(()=>{ if(ansichtAn("gross")) ansichtAbladenZahlen(); }).observe(document.body, { childList:true, subtree:true });
+new MutationObserver(()=>{ if(ansichtAn("gross") && neuAn()) ansichtAbladenZahlen(); }).observe(document.body, { childList:true, subtree:true });
 // Diagramme: Schrift/Gitter passend zur Ansicht (Chart.js malt auf Canvas, das geht nicht per CSS)
 function ansichtDiagrammFarben(neuZeichnen){
   if(!window.Chart || !Chart.defaults) return;
@@ -11379,8 +11744,15 @@ const TS_SYMBOL = `<svg class="ts-symbol" viewBox="0 0 34 34" width="34" height=
   <rect x="22" y="20.7" width="7.8" height="3" rx=".8" fill="var(--app-akzent)"/>
   <g fill="var(--app-akzent)"><circle cx="23.3" cy="26.6" r="1.15"/><circle cx="28.5" cy="26.6" r="1.15"/><circle cx="23.3" cy="30.2" r="1.15"/><circle cx="28.5" cy="30.2" r="1.15"/></g>
 </svg>`;
+// Fressmenge aus: Fenster weg, Taschenrechner wieder als eigener Reiter an seinem alten Platz
+function tsAusbauen(){
+  document.documentElement.classList.remove("ts-offen"); tsVorigerReiter=null;
+  const c=document.getElementById("calc2"), h=document.getElementById("history");
+  if(c && h && c.closest("#ts-fenster")) h.before(c);
+  ["ts-knopf","ts-pille","ts-grund","ts-fenster"].forEach(id=>{ const e=document.getElementById(id); if(e) e.remove(); });
+}
 function tsEinbauen(){
-  if(document.getElementById("ts-fenster")) return;
+  if(!neuAn() || document.getElementById("ts-fenster")) return;
   document.body.insertAdjacentHTML("beforeend", `
 <button type="button" id="ts-knopf" class="ts-knopf" aria-label="Timer und Taschenrechner öffnen" title="Timer und Rechner" onclick="tsFensterAuf()">${TS_SYMBOL}</button>
 <button type="button" id="ts-pille" aria-label="Timer öffnen" onclick="tsFensterAuf('timer')"><span class="timer-pille-fuell"></span><span class="ts-pille-zeit"></span></button>
@@ -11405,6 +11777,7 @@ function tsEinbauen(){
 // Einstellungen › Sonstiges: Schalter „Große Schrift“ und „Dunkle Ansicht“ (eigener Bereich unter „Fressmengen-Auswertung“,
 // gezeigt wie #module nur im Reiter Einstellungen bei offener Gruppe „Sonstiges“)
 function ansichtEinstEinbauen(){
+  if(!neuAn()) return;
   const modul=document.getElementById("module"), s=document.getElementById("settings");
   if(!modul || !s) return;
   let a=document.getElementById("ansicht-einst");
@@ -11426,7 +11799,7 @@ const _einstZustandVorAnsicht=einstZustandZeigen;
 einstZustandZeigen=function(){ const r=_einstZustandVorAnsicht.apply(this, arguments); fmSicher(ansichtEinstEinbauen); return r; };
 const _showTabVorAnsicht=showTab;
 showTab=function(t){
-  if(t==="calc2"){   // alter Weg zum Taschenrechner (Tests, alte Aufrufe): wie früher Reiter „Taschenrechner“, dazu das Fenster
+  if(t==="calc2" && neuAn()){   // alter Weg zum Taschenrechner (Tests, alte Aufrufe): wie früher Reiter „Taschenrechner“, dazu das Fenster
     const a=document.querySelector(".tab.active"), v=a && (/'(\w+)'/.exec(a.getAttribute("onclick")||"")||[])[1];
     if(v && v!=="calc2" && !tsVorigerReiter) tsVorigerReiter=v;
     _showTabVorAnsicht(t);
@@ -11449,7 +11822,7 @@ ansichtZeigen();
       „✓ … gespeichert · … kg“ (antippen = wieder aufklappen, nur auf diesem Gerät bis zum Neuladen).
    Der Zuklapp-Zustand ist wie bisher data[k].collapsed (Kopf antippen). Automatische Tests schalten das Ganze über
    window.rechnerUebersichtTestAus ab (tests/zugang.js), damit der Vergleich mit der alten Fassung gleich bleibt. */
-function ruAus(){ return !!window.rechnerUebersichtTestAus; }
+function ruAus(){ return !!window.rechnerUebersichtTestAus || !neuAn(); }
 // Datenschlüssel einer Rechner-Karte (data[k]) aus ihrem Kopf; gemeinsame Karte „zusammen mischen“ = kuehe
 function ruKarteKey(karte){
   if(karte.classList.contains("zusammen-karte")) return "kuehe";
@@ -11616,6 +11989,12 @@ async function bmAllesSchicken(){
   try{ await Promise.race([db.waitForPendingWrites(), new Promise(r=>setTimeout(r,1500))]); }catch(e){}
 }
 let bmWechseltGerade=false;
+function bmBereichSchliessen(){
+  const a=document.activeElement;
+  if(a && /^(INPUT|SELECT|TEXTAREA)$/.test(a.tagName)){ a.addEventListener("blur", ()=>setTimeout(bmBereichSchliessen, 300), { once:true }); return; }
+  try{ const c=JSON.parse(bereichRoh("fressmenge")||"{}")||{}; c.an=false; bereichRohSetzen("fressmenge", JSON.stringify(c)); }catch(e){}
+  bereichWechseln("milch");
+}
 async function bereichWechseln(ziel){
   ziel = ziel==="bullen" ? "bullen" : "milch";
   if(ziel===BEREICH || bmWechseltGerade) return;
@@ -11881,6 +12260,7 @@ function bmImportAnwenden(){
 // Reiter Fressmenge); in den Einstellungen nur im Bullen-Bereich ein Kasten mit Lager-Schalter und „Futterwerte übernehmen“ ---
 (function(){
   const st=document.createElement("style");
+  st.className="nur-neu"; if(!FRESSMENGE_START) st.media="not all";
   st.textContent=`
 header{flex-wrap:wrap}
 #bereich-kopf{flex-basis:100%;order:9;display:flex;justify-content:center;margin-top:6px;font-size:14px;font-weight:normal;letter-spacing:0}
@@ -12003,6 +12383,7 @@ function bmAndereAbo(){
   cloud.abos.push(ref.onSnapshot(s=>{
     let g=[]; try{ const t=s.exists ? (s.data().teile||{}) : {}; if(t.gruppen!==undefined){ const v=JSON.parse(t.gruppen); if(Array.isArray(v) && fmTeilOk("gruppen", v)) g=v; } }catch(e){}
     if(!s.exists && s.metadata.fromCache) return;   // offline und nie geladen: Gerätespeicher gilt weiter
+    if(BEREICH==="bullen" && s.exists && !s.metadata.fromCache && (s.data().teile||{}).an==="false") bmBereichSchliessen();
     bmAndereCloud=bmZugeordneteIds(g);
     const neu=[...bmAndereCloud].sort().join("|");
     if(neu===bmAndereStand) return;

@@ -61,6 +61,7 @@ async function oeffne(browser, port) {
   await zugang.warteAufApp(page, "emulator");
   await page.setInputFiles("#backupFile", { name: "b.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(BACKUP)) });
   await page.waitForFunction(() => historyData.length > 10);
+  if (port === PORT_NEU) await zugang.fressmengeAn(page);
   await page.waitForTimeout(500);
   return { context, page, meldungen };
 }
