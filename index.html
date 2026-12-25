@@ -5985,7 +5985,7 @@ const cloud = {
   unklar:{},                   // art → true: Zwischenspeicher ist leer und der Server hat noch nicht geantwortet
   verbunden:false,             // true = die Rationen kommen gerade frisch vom Server (nicht nur aus dem Gerätespeicher)
   verbindungSeit:Date.now(),   // seit wann „verbunden“ so ist
-  tippen:{}, gesetzt:{}, gesetztNeu:{},   // bewusst eingetragene Werte im Betrieb / noch zu vermerken (siehe GLEICHZEITIGE ÄNDERUNGEN)
+  tippen:{}, vonSelbst:{}, verpasst:{}, berichtigt:{}, gesetzt:{}, gesetztNeu:{},   // bewusst eingetragene Werte im Betrieb / noch zu vermerken (siehe GLEICHZEITIGE ÄNDERUNGEN)
   unterwegs:0,                 // Schreibpakete, die noch nicht beim Server angekommen sind (F17)
   abgelehnt:false,             // der Server hat ein Paket abgelehnt
   wartetAufBlur:false,
@@ -6097,13 +6097,18 @@ function cloudAenderungen(art, neu){
     if(!a) return;
     // Ration der Restmischung ist nur eine eben gemachte Kopie und der Server hat noch nicht geantwortet: nicht schicken (F1)
     if(art==="futter" && a==="restRation" && !alt[a] && !cloud.vomServer.futter) return;
-    if(!(a in neu)){ dazu([a], weg()); return; }
+    const vermerkeWeg=()=>Object.keys(bekannt||{}).forEach(k=>{ if(k===a || k.startsWith(a+FELD_TRENNER)) ziel.weg.push(k); });
+    if(!(a in neu)){ dazu([a], weg()); vermerkeWeg(); return; }
     if(!(a in alt) && cloudStartwert(art, a, neu[a], alt)){ start.push(a); return; }
-    if(!istKarte(neu[a]) || !istKarte(alt[a])){ if(!(a in alt) || anders(neu[a], alt[a])){ dazu([a], neu[a]===undefined ? null : neu[a]); if(!istKarte(neu[a])) gesetztVergleich(art, a, undefined, alt[a], neu[a], bekannt, ziel); } return; }
+    if(!istKarte(neu[a]) || !istKarte(alt[a])){ if(!(a in alt) || anders(neu[a], alt[a]) || (cloud.berichtigt[art]||[]).includes(a)){
+      dazu([a], neu[a]===undefined ? null : neu[a]);
+      if(!istKarte(neu[a])) gesetztVergleich(art, a, undefined, alt[a], neu[a], bekannt, ziel);
+      else { vermerkeWeg(); if(a!=="restRation" && istListe(neu[a].items)) gesetztVergleich(art, a, "items", [], neu[a].items, {}, ziel); }   // erste Eingabe in einer Karte, die es im Betrieb noch nicht gibt
+    } return; }
     new Set([...Object.keys(neu[a]), ...Object.keys(alt[a])]).forEach(b=>{
       if(!b) return;
       if(!(b in neu[a])) dazu([a,b], weg());
-      else if(!(b in alt[a]) || anders(neu[a][b], alt[a][b])){ dazu([a,b], neu[a][b]===undefined ? null : neu[a][b]); gesetztVergleich(art, a, b, alt[a][b], neu[a][b], bekannt, ziel); }
+      else if(!(b in alt[a]) || anders(neu[a][b], alt[a][b]) || (cloud.berichtigt[art]||[]).includes(a+FELD_TRENNER+b)){ dazu([a,b], neu[a][b]===undefined ? null : neu[a][b]); gesetztVergleich(art, a, b, alt[a][b], neu[a][b], bekannt, ziel); }
     });
   });
   return { inhalt, felder, roh, start, ...ziel };
@@ -6116,118 +6121,107 @@ function cloudBasisMerken(art, wert){
   cloud.basis[art]=jetzt;
 }
 // GLEICHZEITIGE ÄNDERUNGEN (25.12.2026): Im Dokument steht neben den Daten eine Liste „gesetzt“: Feld → { w: Wert, den ein Gerät dort zuletzt
-// bewusst eingetragen hat, v: Wert davor, t: wann eingetippt }. Bei Futterlisten zählt jede Zeile einzeln; wurde umsortiert, wird die Zeile am
-// Namen des Futters wiedergefunden (n = frühere Namen der Zeile, d = das Futter stand absichtlich doppelt in der Liste).
+// bewusst eingetragen hat, v: Wert davor, t: wann eingetippt }. Futterlisten zählen je FUTTER (Name, bei AGF/MLF/Wasser die Art), nicht je
+// Zeile: w = Inhalt der Zeile, null = steht nicht mehr in der Karte, Liste = steht mehrfach drin. So ist es egal, ob ein Futter inzwischen in
+// einer anderen Zeile steht, und kommt ein Futter durch einen alten Stand abhanden, wird es wieder eingetragen. Die Reihenfolge hat einen
+// eigenen Vermerk (␞).
 //  • Es gilt immer, was zuletzt EINGETIPPT wurde – nicht, was zuletzt ankommt (Gerät ohne Netz, langsames Netz). Kommt später ein älterer Wert
 //    an, tragen die offenen Geräte den neueren gleich wieder ein; wer erst danach öffnet, bekommt den Hinweis im Rechner.
 //  • Jeder Vermerk nennt in b die Eingaben (Zeiten), die das Gerät dabei schon kannte. Fehlt die eigene, haben zwei Geräte denselben Wert
 //    geändert, ohne voneinander zu wissen: Wer die frühere Eingabe gemacht hat, bekommt einen Hinweis (z = 3) mit beiden Werten.
 //  • Zwei Geräte ändern verschiedene Futter derselben Karte: Die Liste geht immer als Ganzes in den Betrieb, das zweite Gerät nimmt dabei die
-//    Zeile des ersten zurück, ohne sie geändert zu haben. Dann passt die Zeile nicht zu „gesetzt“ und wird still berichtigt.
+//    Futter des ersten zurück, ohne es geändert zu haben. Dann passt die Liste nicht zu „gesetzt“ und wird still berichtigt.
 //  • ALTE UND NEUE FASSUNG GLEICHZEITIG: Die App vor dem 25.12. schickt Rationen und Einstellungen immer im Ganzen und löscht „gesetzt“ dabei.
 //    Fehlt es für ein Feld und steht dort wieder ein Wert von früher (letzte 14 Tage, im Gerät gemerkt), hat ein altes Gerät neuere Werte
 //    zurückgedreht: eigene Eingabe von eben → einmal von selbst wieder eintragen, sonst Hinweis im Rechner mit „Neuere Werte zurückholen“ /
 //    „So lassen“. Es geht nichts still verloren.
-const FELD_TRENNER="␟";   // Feldschlüssel: Karte␟Feld␟Zeile
+const FELD_TRENNER="␟", REIHENFOLGE="␞";   // Feldschlüssel: Karte␟Feld oder Karte␟items␟Futter (Karte␟items␟␞ = Reihenfolge)
 const wertGleich=(a, b)=>gleicherStand([a===undefined ? null : a])===gleicherStand([b===undefined ? null : b]);
-const istFutterliste=l=>Array.isArray(l) && l.length>0 && l.every(istKarte);
+const istListe=l=>Array.isArray(l) && l.every(istKarte);
+const feldTeile=k=>{ const p=k.split(FELD_TRENNER); return p.length>2 ? [p[0], p[1], p.slice(2).join(FELD_TRENNER)] : p; };
 const futterZeileName=x=>x ? (x.type||x.name||"") : "";
-function wertAus(o, k){ const p=k.split(FELD_TRENNER); let w=(o||{})[p[0]]; for(let i=1;i<p.length;i++) w = w && typeof w==="object" ? w[p[i]] : undefined; return w; }
+function wertAus(o, k){ const [a,b,futter]=feldTeile(k), x=(o||{})[a]; if(b===undefined) return x; const w=istKarte(x) ? x[b] : undefined; return futter===undefined ? w : istListe(w) ? futterInhalt(w, futter) : undefined; }
 // Reste von heute, Klappen und der Tagesplan von „zusammen mischen“ gehen eigene Wege
 function feldEgal(art, a, b){ return art==="futter" && (a==="restbullen" || b==="collapsed" || b==="rest" || b==="ziel" || (/^zus/.test(b||"") && !/^zus(Namen|Abgeglichen|Voll)$/.test(b))); }
-// Welche Felder/Zeilen wurden bewusst geändert? → { gesetzt:{ Schlüssel:{ w, v, t } }, weg:[Schlüssel] }
+// Leere Zeile (auch „Futter 5“ ohne Menge) – darf für ein anderes Futter benutzt werden
+const leereZeile=x=>!!x && !x.type && !(x.kg>0) && (!x.name || /^Futter \d+$/.test(x.name));
+// Futter → Nummern seiner Zeilen (ohne leere Zeilen)
+function futterZeilen(l){ const z=new Map(); l.forEach((x,i)=>{ if(leereZeile(x)) return; const n=futterZeileName(x); if(z.has(n)) z.get(n).push(i); else z.set(n,[i]); }); return z; }
+function futterInhalt(l, futter){ const z=futterZeilen(l).get(futter)||[]; return !z.length ? null : z.length===1 ? l[z[0]] : z.map(i=>l[i]); }
+// Futter auf den Inhalt w bringen: vorhandene Zeilen ändern oder leeren, Fehlendes in Zeile i, sonst in die erste leere, sonst in eine neue
+function futterSetzen(l, futter, w, i){
+  const soll=w ? [].concat(w) : [], da=futterZeilen(l).get(futter)||[];
+  da.forEach((j,n)=>{ if(soll[n]) l[j]=kopie(soll[n]); else if(!l[j].type) l[j]={ name:"", kg:0 }; });
+  soll.slice(da.length).forEach(x=>{
+    const frei=x.type ? -1 : leereZeile(l[i]) ? i : l.findIndex(leereZeile);
+    if(frei>=0){ l[frei]=kopie(x); return; }
+    const ende=x.type ? -1 : l.findIndex(y=>y.type); l.splice(ende<0 ? l.length : ende, 0, kopie(x));
+  });
+}
+// Futter, die genau einmal da sind, in die Reihenfolge „folge“ bringen; alles andere bleibt, wo es ist
+function futterOrdnen(l, folge){
+  const z=futterZeilen(l), namen=(Array.isArray(folge) ? folge : []).filter(n=>(z.get(n)||[]).length===1), plaetze=namen.map(n=>z.get(n)[0]).sort((a,b)=>a-b), neu=l.slice();
+  namen.forEach((n,i)=>{ neu[plaetze[i]]=l[z.get(n)[0]]; });
+  return neu;
+}
+// Welche Felder/Futter wurden bewusst geändert? → { gesetzt:{ Schlüssel:{ w, v, t } }, weg:[Schlüssel] }
 function gesetztVergleich(art, a, b, alt, neu, bekannt, ziel){
   if(feldEgal(art, a, b)) return;
-  const k=b===undefined ? a : a+FELD_TRENNER+b, zeile=i=>k+FELD_TRENNER+i, leer=x=>x===undefined ? null : x, da=bekannt||{}, name=futterZeileName;
+  const k=b===undefined ? a : a+FELD_TRENNER+b, leer=x=>x===undefined ? null : x, da=bekannt||{};
   // Steht der Wert schon genau so in „gesetzt“, ist es keine neue Eingabe, sondern nur eine Berichtigung (sonst verdrängte sie eine neuere)
-  const vermerken=(s, w, v)=>{ const x=istKarte(da[s]) ? da[s] : null; if(x && wertGleich(x.w, w)) return;
-    const jetzt=Date.now(), eben=cloud.tippen[art+s], t=Math.max(jetzt, ((x && x.t)||0)+1), kette=eben && (x ? eben.t===x.t : wertGleich(eben.w, v)) ? eben : null;   // kette: seit der letzten Eingabe dieses Geräts kam niemand dazwischen
-    const b=kette ? kette.b : x ? [...(x.b||[]), x.t||0].slice(-10) : [], namen=istFutterliste(neu) ? zeilenNamen(neu, w, [...(x ? [...fruehereNamen(x), name(x.w)] : []), name(v)]) : {};
+  const vermerken=(s, w, v, zusatz)=>{ const x=istKarte(da[s]) ? da[s] : null; if(x && wertGleich(x.w, w)) return;
+    // vonSelbst: Regen-/Hitzezuschlag von gestern fällt weg – das gilt als direkt nach dem Zuschlag geschehen, eine Eingabe danach ist neuer
+    const selbst=istKarte(w) && w.kg===cloud.vonSelbst[s], jetzt=Date.now(), eben=cloud.tippen[art+s], t=selbst ? ((x && x.t)||0)+1 : Math.max(jetzt, ((x && x.t)||0)+1);
+    const kette=eben && (x ? eben.t===x.t : wertGleich(eben.w, v)) ? eben : null;   // seit der letzten Eingabe dieses Geräts kam niemand dazwischen
+    const bisher=kette ? kette.b : x ? [...(x.b||[]), x.t||0].slice(-10) : [];
     if(kette && jetzt-kette.t<120000) v=kette.v;   // v = Wert vor dem Tippen, nicht der letzte Zwischenstand
-    cloud.tippen[art+s]={ t, b, w:kopie(w), v:kopie(v) };
-    ziel.gesetzt[s]={ w, v, t, b, ...namen };
+    delete cloud.vonSelbst[s]; cloud.tippen[art+s]={ t, b:bisher, w:kopie(w), v:kopie(v) };
+    ziel.gesetzt[s]={ w, v, t, b:bisher, ...(selbst ? { s:1 } : {}), ...(zusatz||{}) };
   };
-  const listen=istFutterliste(alt) && istFutterliste(neu) && alt.length===neu.length;
-  if(listen && name2(alt)!==name2(neu) && sortiert(alt)===sortiert(neu)){
-    // nur umsortiert: Vermerke wandern mit ihrem Futter; dabei geänderte Mengen neu vermerken
-    const alte=Object.keys(da).filter(x=>x.startsWith(k+FELD_TRENNER) && istKarte(da[x]));
-    neu.forEach((x,i)=>{
-      if(!name(x)) return;
-      const mit=alte.find(y=>wertGleich(da[y].w, x)), vor=alt.filter(y=>name(y)===name(x));
-      if(mit) ziel.gesetzt[zeile(i)]={ w:kopie(x), v:kopie(da[mit].v===undefined ? null : da[mit].v), t:da[mit].t||0, ...(da[mit].b ? { b:kopie(da[mit].b) } : {}), ...zeilenNamen(neu, x, fruehereNamen(da[mit])) };
-      else if(vor.length===1 && !wertGleich(vor[0], x)) ziel.gesetzt[zeile(i)]={ w:x, v:vor[0], t:Date.now(), ...zeilenNamen(neu, x, []) };
-    });
-    alte.forEach(x=>{ if(!(x in ziel.gesetzt)) ziel.weg.push(x); });
-  }
-  else if(listen) neu.forEach((x,i)=>{ if(!wertGleich(x, alt[i])) vermerken(zeile(i), x, alt[i]); });
-  else if(istFutterliste(alt) || istFutterliste(neu)) Object.keys(da).forEach(x=>{ if(x.startsWith(k+FELD_TRENNER)) ziel.weg.push(x); });
-  else vermerken(k, leer(neu), leer(alt));
+  if(!(art==="futter" && b==="items" && istListe(neu) && (istListe(alt) || alt===undefined || alt===null))){ vermerken(k, leer(neu), leer(alt)); return; }
+  const vorher=futterZeilen(alt||[]), jetzt=futterZeilen(neu), namen=[...jetzt.keys()], zeile=k+FELD_TRENNER;
+  new Set([...vorher.keys(), ...namen]).forEach(n=>{
+    const w=futterInhalt(neu, n), v=futterInhalt(alt||[], n); if(!wertGleich(w, v)) vermerken(zeile+n, w, v, w ? { i:jetzt.get(n)[0] } : null);
+  });
+  const folge=da[zeile+REIHENFOLGE];
+  if(!wertGleich(futterOrdnen(neu, istKarte(folge) ? folge.w : [...vorher.keys()]), neu)) vermerken(zeile+REIHENFOLGE, namen, [...vorher.keys()]);
+  // Vermerke „steht nicht mehr drin“ nach 30 Tagen aufräumen
+  Object.keys(da).forEach(s=>{ if(s.startsWith(zeile) && istKarte(da[s]) && da[s].w===null && da[s].t<Date.now()-30*86400000 && !(s in ziel.gesetzt)) ziel.weg.push(s); });
 }
-const name2=l=>l.map(futterZeileName).join("|"), sortiert=l=>l.map(futterZeileName).sort().join("|");
-const futterDoppelt=l=>{ const n=l.map(futterZeileName).filter(Boolean); return n.length-new Set(n).size; };
-// Frühere Namen einer Zeile. Trägt den Namen inzwischen eine andere Zeile, sagt er nichts mehr über diese
-function zeilenNamen(liste, w, namen){
-  const jetzt=liste.map(futterZeileName), n=[]; (namen||[]).forEach(x=>{ if(x && !jetzt.includes(x)){ const i=n.indexOf(x); if(i>=0) n.splice(i,1); n.push(x); } });
-  return { n:n.slice(-12), ...(jetzt.filter(x=>x && x===futterZeileName(w)).length>1 ? { d:1 } : {}) };
-}
-const fruehereNamen=x=>Array.isArray(x.n) ? x.n : [futterZeileName(istKarte(x.v) ? x.v : null)].filter(Boolean);
-// In welcher Zeile steht das Futter eines Vermerks x { w, v, n, d }? Jetziger Name zuerst, dann die früheren (neueste zuerst): in seiner Zeile,
-// sonst (umsortiert) dort, wo der Name genau einmal steht. Nichts gefunden: -1
-function zeilenPlatz(liste, i, x){
-  const namen=liste.map(futterZeileName), w=futterZeileName(x.w);
-  for(const n of [w, ...fruehereNamen(x).slice().reverse()]){
-    if(!n) continue;
-    if(namen[i]===n) return i;
-    if(!x.d && namen.filter(y=>y===n).length===1) return namen.indexOf(n);
-  }
-  return !w && liste[i] && !namen[i] ? i : -1;
-}
-// Eine Zeile eintragen; entstünde dabei ein Futter doppelt, bleibt alles, wie es ist
-function zeileEintragen(liste, j, w){
-  if(j<0 || !liste[j] || !istKarte(w)) return false;
-  const probe=liste.slice(); probe[j]=w; if(futterDoppelt(probe)>futterDoppelt(liste)) return false;
-  liste[j]=kopie(w); return true;
-}
-// Stand aus dem Betrieb: Futterzeilen, die nicht zu „gesetzt“ passen, berichtigen → { inhalt, falsch: Zeilen anders als im Betrieb, vermerke: umgezogene Vermerke }
+// Stand aus dem Betrieb: Futterlisten, die nicht zu „gesetzt“ passen, berichtigen → { inhalt, falsch:[Karte␟Feld], die im Betrieb anders stehen }
 function gesetztAnwenden(wert, gesetzt){
-  const inhalt=kopie(wert), listen={}, falsch=[], vermerke={};
+  const inhalt=kopie(wert), listen={}, falsch=[];
   Object.keys(gesetzt||{}).forEach(k=>{
-    const p=k.split(FELD_TRENNER), x=gesetzt[k]; if(p.length!==3 || !istKarte(x) || !istKarte(x.w)) return;
-    const l=p[0]+FELD_TRENNER+p[1]; (listen[l]=listen[l]||[]).push({ k, i:+p[2], w:x.w, v:x.v, n:fruehereNamen(x), d:x.d, b:x.b, t:x.t||0 });
+    const [a,b,futter]=feldTeile(k), x=gesetzt[k]; if(futter===undefined || !istKarte(x)) return;
+    (listen[a+FELD_TRENNER+b]=listen[a+FELD_TRENNER+b]||[]).push({ futter, w:x.w, i:x.i||0 });
   });
   Object.keys(listen).forEach(k=>{
-    const roh=wertAus(inhalt, k); if(!istFutterliste(roh)) return;
-    const [a,b]=k.split(FELD_TRENNER), l=roh.slice(), umzug={};
-    // die zuletzt eingetippte Zeile zum Schluss → sie gilt
-    listen[k].sort((x,y)=>x.t-y.t || x.i-y.i).forEach(x=>{
-      const j=zeilenPlatz(l, x.i, x); if(j<0) return;
-      if((wertGleich(l[j], x.w) || zeileEintragen(l, j, x.w)) && j!==x.i) umzug[j]=x;
-    });
-    listen[k].forEach(x=>{ if(l[x.i] && !wertGleich(l[x.i], x.w)) vermerke[x.k]={ w:l[x.i], v:x.w, t:x.t, n:[] }; });
-    Object.keys(umzug).forEach(j=>{ const s=k+FELD_TRENNER+j, da=gesetzt[s]; if(!(istKarte(da) && wertGleich(da.w, l[j]))) vermerke[s]={ w:l[j], v:umzug[j].v===undefined ? null : umzug[j].v, t:umzug[j].t, ...(umzug[j].b ? { b:umzug[j].b } : {}), ...zeilenNamen(l, l[j], umzug[j].n) }; });
-    l.forEach((x,i)=>{ if(!wertGleich(x, roh[i])) falsch.push({ a, b, i, roh:roh[i] }); });
-    inhalt[a][b]=l;
+    const [a,b]=feldTeile(k), roh=istKarte(inhalt[a]) ? inhalt[a][b] : null; if(!istListe(roh)) return;
+    const alle=listen[k].filter(x=>x.futter!==REIHENFOLGE).sort((x,y)=>x.i-y.i || (x.futter<y.futter ? -1 : 1)), folge=listen[k].find(x=>x.futter===REIHENFOLGE);
+    let l=roh.slice();
+    alle.forEach(x=>{ if(!x.w) futterSetzen(l, x.futter, null); });      // erst leeren, dann ist Platz
+    alle.forEach(x=>{ if(x.w) futterSetzen(l, x.futter, x.w, x.i); });
+    if(folge) l=futterOrdnen(l, folge.w);
+    if(!wertGleich(l, roh)){ falsch.push(a+FELD_TRENNER+b); inhalt[a][b]=l; }
   });
-  return { inhalt, falsch, vermerke };
+  return { inhalt, falsch };
 }
 // Stand aus dem Betrieb übernehmen (Rationen und Einstellungen); vorher = was bisher in diesem Gerät galt, laeuft = App war schon offen
 function standUebernehmen(art, wert, gesetzt, vorher, vomServer, laeuft){
-  const s=gesetztAnwenden(wert, gesetzt), g=cloud.gesetzt[art]={ ...(gesetzt||{}), ...s.vermerke };
+  const s=gesetztAnwenden(wert, gesetzt), g=cloud.gesetzt[art]={ ...(gesetzt||{}) };
   cloudUebernehmen(art, s.inhalt);
-  s.falsch.forEach(f=>{ const l=((cloud.basis[art]||{})[f.a]||{})[f.b]; if(Array.isArray(l) && l[f.i]) l[f.i]=kopie(f.roh); });   // Unterschied zum Betrieb → wird geschickt
+  cloud.berichtigt[art]=s.falsch;   // steht im Betrieb noch anders → wird beim nächsten Schreiben mitgeschickt (verglichen wird mit dem, was hier angezeigt ist)
   if(neueWerteAktiv()){
     // Was dieses Gerät neuer kennt, bleibt gemerkt (neueWertePruefen trägt es wieder ein oder fragt); alles andere gilt ab jetzt
     const neuer=new Set(); let neu=false;
-    neueWerte().slice().forEach(x=>{ if(x.art!==art || x.z===3) return; const st=neuerWertStelle(x);
-      if(vomServer && eingabeUnbekannt(g[st.k], x) && wertGleich(st.da, g[st.k].w)){ neueWerteListe=neueWerte().filter(y=>!(y.z===3 && y.art===art && y.k===st.k)); neueWerteListe.push({ ...kopie(x), k:st.k, t:Date.now(), z:3 }); neu=true; } if(st.da!==undefined && !wertGleich(st.da, x.w) && vermerkAelter(g[st.k], x)){ neuer.add(x.k); neuer.add(st.k); } });
-    Object.keys(g).forEach(k=>{ if(istKarte(g[k]) && !neuer.has(k) && neueWerteMerken(art, k, g[k].w, [g[k].v, wertAus(vorher, k)], false, g[k], true)) neu=true; });
+    neueWerte().slice().forEach(x=>{ if(x.art!==art || x.z===3) return; const da=neuerWertStelle(x).da, v=g[x.k];
+      if(vomServer && eingabeUnbekannt(v, x) && wertGleich(da, v.w)){ neueWerteListe=neueWerte().filter(y=>!(y.z===3 && y.art===art && y.k===x.k)); neueWerteListe.push({ ...kopie(x), t:Date.now(), z:3 }); neu=true; }
+      if(da!==undefined && !wertGleich(da, x.w) && vermerkAelter(v, x)) neuer.add(x.k); });
+    Object.keys(g).forEach(k=>{ if(istKarte(g[k]) && !neuer.has(k) && !k.endsWith(REIHENFOLGE) && neueWerteMerken(art, k, g[k].w, [g[k].v, wertAus(vorher, k)], false, g[k], true)) neu=true; });
     if(neu) neueWerteSichern(neueWerte());
   }
   if(!vomServer) return;
-  if((s.falsch.length || Object.keys(s.vermerke).length) && !istTestversion){
-    cloud.gesetztNeu[art]={ ...s.vermerke, ...(cloud.gesetztNeu[art]||{}) };
-    setTimeout(()=>cloudSpeichern(art), 0);
-  }
+  if(s.falsch.length && !istTestversion) setTimeout(()=>cloudSpeichern(art), 0);
   neueWertePruefen(art, g, laeuft);
 }
 // Der Vermerk im Betrieb ist älter als das, was dieses Gerät schon kennt (z. B. Eingabe eines Geräts, das lange ohne Netz war)
@@ -6247,9 +6241,9 @@ function neueWerteSichern(l){
   neueWerteListe=l.filter(x=>x && x.t>Date.now()-14*86400000 && x.t<Date.now()+86400000).slice(-600);
   try{ if(neueWerteListe.length) localStorage.setItem("neueWerte", JSON.stringify({ betrieb:betriebId, liste:neueWerteListe })); else localStorage.removeItem("neueWerte"); }catch(e){}
 }
-// g = Vermerk dazu (wann eingetippt, frühere Namen); sammeln: der Aufrufer sichert selbst (viele Werte auf einmal)
+// g = Vermerk dazu (wann eingetippt); sammeln: der Aufrufer sichert selbst (viele Werte auf einmal)
 function neueWerteMerken(art, k, w, vorher, ich, g, sammeln){
-  const e=(g||{}).t||0, zeile=istKarte(w) && k.split(FELD_TRENNER).length===3 ? { n:kopie(fruehereNamen(g||{})), ...(g && g.d ? { d:1 } : {}) } : {}, l=neueWerte(), i=l.findIndex(x=>x.art===art && x.k===k && x.z!==3), da=l[i];
+  const e=(g||{}).t||0, zeile=g && g.i>=0 ? { i:g.i } : {}, l=neueWerte(), i=l.findIndex(x=>x.art===art && x.k===k && x.z!==3), da=l[i];
   if(da && wertGleich(da.w, w) && !da.z){ if(!(e>(da.e||0))) return false; da.e=e; da.ich=!!ich; if(g && g.b) da.b=kopie(g.b); Object.assign(da, zeile); if(!sammeln) neueWerteSichern(l); return true; }
   const alt=[]; [...(da ? [...da.alt, da.w] : []), ...vorher].forEach(x=>{ if(x!==undefined && !wertGleich(x, w) && !alt.some(y=>wertGleich(y, x))) alt.push(x); });
   if(i>=0) l.splice(i,1);
@@ -6258,34 +6252,40 @@ function neueWerteMerken(art, k, w, vorher, ich, g, sammeln){
   return true;
 }
 const neueWerteInhalt=art=>art==="futter" ? data : globalCfg;
-// Wo steht der gemerkte Wert jetzt? Futterzeilen am Namen (umsortiert), sonst das Feld → { da: jetziger Wert, k: Schlüssel, setzen }
+// Der gemerkte Wert im jetzigen Stand → { da: was dort steht (Futter: null = steht nicht drin, undefined = Karte gibt es nicht), setzen }
 function neuerWertStelle(x){
-  const inhalt=neueWerteInhalt(x.art), p=x.k.split(FELD_TRENNER);
-  if(p.length===3){
-    const k=p[0]+FELD_TRENNER+p[1], l=wertAus(inhalt, k), j=istFutterliste(l) ? zeilenPlatz(l, +p[2], x) : -1;
-    return { da:j<0 ? undefined : l[j], k:j<0 ? x.k : k+FELD_TRENNER+j, setzen:w=>zeileEintragen(l, j, w) };
-  }
-  return { da:wertAus(inhalt, x.k), k:x.k, setzen:w=>{ if(p.length===1) inhalt[p[0]]=kopie(w); else if(istKarte(inhalt[p[0]])) inhalt[p[0]][p[1]]=kopie(w); else return false; return true; } };
+  const inhalt=neueWerteInhalt(x.art), [a,b,futter]=feldTeile(x.k), da=wertAus(inhalt, x.k);
+  return { da, setzen:w=>{
+    if(b===undefined){ inhalt[a]=kopie(w); return true; }
+    if(!istKarte(inhalt[a])) return false;
+    if(futter===undefined){ inhalt[a][b]=kopie(w); return true; }
+    if(!istListe(inhalt[a][b])) return false;
+    futterSetzen(inhalt[a][b], futter, w, x.i); return true;
+  } };
+}
+// Die neuere Eingabe mit ihrer Zeit wieder eintragen (dadurch enden alle Geräte beim zuletzt eingetippten Wert). Das ist keine neue Eingabe:
+// Verglichen wird weiter mit dem, was hier angezeigt ist
+function wiederEintragen(x, stelle){
+  if(!stelle.setzen(x.w)) return false;
+  const v={ w:kopie(x.w), v:stelle.da===undefined ? null : kopie(stelle.da), t:x.e||Date.now(), ...(x.b ? { b:kopie(x.b) } : {}), ...(x.i>=0 ? { i:x.i } : {}) }, [a,b]=feldTeile(x.k), basis=cloud.basis[x.art], jetzt=neueWerteInhalt(x.art);
+  (cloud.gesetztNeu[x.art]=cloud.gesetztNeu[x.art]||{})[x.k]=v; cloud.gesetzt[x.art]={ ...(cloud.gesetzt[x.art]||{}), [x.k]:v };
+  if(basis){ if(b===undefined) basis[a]=kopie(jetzt[a]); else if(istKarte(basis[a])) basis[a][b]=kopie(jetzt[a][b]); }
+  cloud.berichtigt[x.art]=[...(cloud.berichtigt[x.art]||[]), b===undefined ? a : a+FELD_TRENNER+b];
+  return true;
 }
 // Nach jedem Stand vom Server (schon übernommen): Gilt noch, was zuletzt eingetippt wurde? x.z = Hinweis: 1 = altes Gerät hat zurückgedreht,
 // 2 = ein Gerät hat nachträglich eine ältere Eingabe geschickt
 function neueWertePruefen(art, gesetzt, laeuft){
   if(!neueWerteAktiv()) return;
-  const l=neueWerte(); let anders=false, zurueck=false;
+  const l=[...neueWerte().filter(x=>x.w===null), ...neueWerte().filter(x=>x.w!==null)]; let anders=false, zurueck=false;   // erst leeren, dann ist Platz für Neues
   const bleibt=l.filter(x=>{
     if(x.art!==art) return true;
-    const stelle=neuerWertStelle(x), da=stelle.da, g=gesetzt[stelle.k], aelter=vermerkAelter(g, x);
+    const stelle=neuerWertStelle(x), da=stelle.da, g=gesetzt[x.k], aelter=vermerkAelter(g, x);
     if(x.z===3){ if(da!==undefined && !wertGleich(da, x.w)) return true; anders=true; return false; }   // inzwischen gleich oder Futter nicht mehr da
     if(!g && !x.ohne){ x.ohne=1; anders=true; }   // ein altes Gerät hat die Vermerke gelöscht: kein Zusammenstoß feststellbar
-    if(wertGleich(da, x.w) || (g && !aelter)){
-      if(g && stelle.k!==x.k){ anders=true; return false; }   // Futter steht jetzt in einer anderen Zeile und ist dort gemerkt
-      if(x.z){ delete x.z; anders=true; } return true;
-    }
+    if(wertGleich(da, x.w) || (g && !aelter)){ if(x.z){ delete x.z; anders=true; } return true; }
     if(aelter && da!==undefined){
-      if(laeuft && stelle.setzen(x.w)){   // die neuere Eingabe mit ihrer Zeit wieder eintragen → alle Geräte enden beim zuletzt eingetippten Wert
-        const v={ w:kopie(x.w), v:kopie(da), t:x.e, ...(x.b ? { b:kopie(x.b) } : {}), ...(x.n ? { n:kopie(x.n) } : {}), ...(x.d ? { d:1 } : {}) }; (cloud.gesetztNeu[art]=cloud.gesetztNeu[art]||{})[stelle.k]=v; cloud.gesetzt[art]={ ...(cloud.gesetzt[art]||{}), [stelle.k]:v };
-        delete x.z; zurueck=anders=true; return true;
-      }
+      if(laeuft && wiederEintragen(x, stelle)){ delete x.z; zurueck=anders=true; return true; }
       if(x.z!==2){ x.z=2; anders=true; }
       return true;
     }
@@ -6293,21 +6293,21 @@ function neueWertePruefen(art, gesetzt, laeuft){
     if(x.z) return true;
     anders=true;
     // eigene Eingabe von eben (gleichzeitig getippt) einmal von selbst wieder eintragen; Merker für „zusammen mischen“ immer
-    if((/␟zus/.test(x.k) || (x.ich && !x.selbst && Date.now()-x.t<6000)) && stelle.setzen(x.w)){ x.selbst=true; zurueck=true; } else x.z=1;
+    if((/␟zus/.test(x.k) || (x.ich && !x.selbst && Date.now()-x.t<6000)) && wiederEintragen(x, stelle)){ x.selbst=true; zurueck=true; } else x.z=1;
     return true;
   });
   if(anders) neueWerteSichern(bleibt);
   if(zurueck){ setTimeout(()=>{ if(art==="futter") save(); else saveGlobal(); neuZeichnen(); }, 0); }
   if(anders || document.getElementById("neuere-werte") || document.getElementById("doppelt-geaendert") || neueWerteOffen(true).length) neueWerteZeigen();
 }
-function wertZurueckholen(werte){ werte.forEach(x=>{ if(neuerWertStelle(x).setzen(x.w)) delete x.z; }); }
+function wertZurueckholen(werte){ [...werte.filter(x=>x.w===null), ...werte.filter(x=>x.w!==null)].forEach(x=>{ if(neuerWertStelle(x).setzen(x.w)) delete x.z; }); }
 function wertText(x){
   const p=x.k.split(FELD_TRENNER), da=neuerWertStelle(x).da, zahl=w=>w===null || w===undefined || w==="" ? "–" : typeof w==="number" ? String(Math.round(w*100)/100).replace(".",",") : String(w);
   if(x.art!=="futter") return typeof x.w==="object" || typeof da==="object" ? "Einstellungen" : "Einstellung: "+zahl(x.w)+" → "+zahl(da);
   const karte=p[0]==="restRation" ? globalCfg.restbullenName : globalCfg[p[0]+"Name"]||"Ration";
-  if(p.length===3){
-    const a=futterName(x.w||{})||"Futter", b=futterName(da||{})||"Futter";
-    return karte+" · "+(a===b ? a+": "+zahl((x.w||{}).kg)+" → "+zahl((da||{}).kg)+" kg" : a+" "+zahl((x.w||{}).kg)+" kg → "+b+" "+zahl((da||{}).kg)+" kg");
+  if(p.length>2){
+    const eine=w=>[].concat(w||[])[0], kg=w=>w ? [].concat(w).map(y=>zahl(y.kg)).join(" + ") : "–";
+    return karte+" · "+(futterName(eine(x.w)||eine(da)||{})||"Futter")+": "+kg(x.w)+" → "+kg(da)+" kg";
   }
   return p[1]==="anz" ? karte+" · Tiere: "+zahl(x.w)+" → "+zahl(da) : karte;
 }
@@ -6323,7 +6323,7 @@ function neueWerteZeigen(){
     // „So lassen“ gilt für den ganzen Betrieb: der jetzige Wert wird als bewusst eingetragen vermerkt, die anderen Geräte fragen nicht noch einmal
     ["So lassen", ()=>{ const o=neueWerteOffen();
       o.forEach(x=>{ const st=neuerWertStelle(x), v={ w:kopie(st.da===undefined ? null : st.da), v:kopie(x.w), t:Math.max(Date.now(), (x.e||0)+1) }; delete x.z;
-        (cloud.gesetztNeu[x.art]=cloud.gesetztNeu[x.art]||{})[st.k]=v; if(st.k===x.k) neueWerteMerken(x.art, x.k, v.w, [v.v], true, v); else { x.w=v.w; x.k=st.k; x.e=v.t; } });
+        (cloud.gesetztNeu[x.art]=cloud.gesetztNeu[x.art]||{})[x.k]=v; neueWerteMerken(x.art, x.k, v.w, [v.v], true, v); });
       sichern(new Set(o.map(x=>x.art))); }]]);
 }
 function neueWerteKasten(id, l, kopfText, tippText, knoepfe){
@@ -6470,7 +6470,7 @@ function cloudSchreiben(){
   const ref=db.collection("betriebe").doc(betriebId);
   const FV=firebase.firestore.FieldValue;
   const kopf={ geaendert:FV.serverTimestamp(), von:geraeteUid };
-  const ops=[], protokoll=[];
+  const ops=[], protokoll=[], verpasst=cloud.verpasst; cloud.verpasst={};
 
   // Rationen und Einstellungen: nur die geänderten Felder schicken (F1/F2)
   ["futter","einstellungen"].forEach(art=>{
@@ -6478,13 +6478,13 @@ function cloudSchreiben(){
     const neu=kopie(art==="futter" ? data : globalCfg)||{}, a=cloudAenderungen(art, neu);
     const rationWartet = art==="futter" && !!neu.restRation && !(cloud.basis.futter||{}).restRation && !cloud.vomServer.futter;
     a.start.forEach(k=>{ delete neu[k]; });   // steht noch nicht im Betrieb → bei der ersten Änderung geht die ganze Karte mit
-    cloud.basis[art]=neu;
+    cloud.basis[art]=neu; delete cloud.berichtigt[art];
     const gesetzt=kopie({ ...(cloud.gesetztNeu[art]||{}), ...a.gesetzt }), marken=Object.keys(gesetzt); delete cloud.gesetztNeu[art];
     cloud.gesetzt[art]={ ...(cloud.gesetzt[art]||{}), ...gesetzt }; a.weg.forEach(k=>{ if(!(k in gesetzt)) delete cloud.gesetzt[art][k]; });
-    if(neueWerteAktiv() && Object.keys(a.gesetzt).length){ Object.keys(a.gesetzt).forEach(k=>neueWerteMerken(art, k, a.gesetzt[k].w, [a.gesetzt[k].v], true, a.gesetzt[k], true)); neueWerteSichern(neueWerte()); }
+    if(neueWerteAktiv() && Object.keys(a.gesetzt).length){ Object.keys(a.gesetzt).forEach(k=>{ if(!k.endsWith(REIHENFOLGE)) neueWerteMerken(art, k, a.gesetzt[k].w, [a.gesetzt[k].v], !a.gesetzt[k].s, a.gesetzt[k], true); }); neueWerteSichern(neueWerte()); }
     if(rationWartet) delete neu.restRation;
     if(a.felder.length || marken.length){
-      const F=firebase.firestore, vermerk={ ...gesetzt }; a.weg.forEach(k=>{ if(!(k in vermerk)) vermerk[k]=FV.delete(); });
+      const F=firebase.firestore, vermerk={ ...gesetzt }; a.weg.forEach(k=>{ if(!(k in vermerk)) vermerk[k]=FV.delete(); });   // Vermerke, die nicht mehr gelten
       ops.push(b=>b.set(datenDok(art), {...kopf, inhalt:a.inhalt, gesetzt:vermerk}, { mergeFields:["geaendert","von",...a.felder,...Object.keys(vermerk).map(k=>new F.FieldPath("gesetzt", k))] }));
       protokoll.push({ pfad:datenDok(art).path, felder:a.roh, gesetzt });
     }
@@ -6584,7 +6584,7 @@ function cloudSchreiben(){
     cloud.stand[art]=neuStand;
   });
 
-  if(!ops.length) return Promise.resolve();
+  if(!ops.length){ Object.values(verpasst).forEach(f=>setTimeout(f, 0)); return Promise.resolve(); }   // eingetippt und gleich zurückgestellt: den Stand, der währenddessen kam, jetzt übernehmen
   // in Paketen (Firestore erlaubt höchstens 500 Schreibvorgänge je Paket)
   const fertig=[], nr=offenMerken(protokoll);
   for(let i=0;i<ops.length;i+=400){
@@ -6781,7 +6781,9 @@ function cloudAbonnieren(){
         return;
       }
       // Eigene, noch unbestätigte Änderungen oder ungespeicherte lokale Änderungen: abwarten
-      if(meta.hasPendingWrites || cloud.offen[art]) return;
+      if(meta.hasPendingWrites) return;
+      if(cloud.offen[art]){ cloud.verpasst[art]=()=>empfangen(art, wert, meta, leer, gesetzt); return; }
+      delete cloud.verpasst[art];
       if((art==="history" || art==="lieferungen") && cloudStandVeraltet(art, wert)) return;
       const ersteAntwort = !meta.fromCache && !cloud.vomServer[art] && art==="futter";
       const warVomServer=!!cloud.vomServer[art];   // App lief schon mit dem Stand des Servers (sonst: gerade erst geöffnet)
@@ -11429,7 +11431,7 @@ function fmTagesZuschlagAufraeumen(){
   }
   let geaendert=false;
   if(tAlt){
-    Object.entries(t.karten||{}).forEach(([k,l])=>{ const items=data[k] && data[k].items; if(items) l.forEach(x=>{ const it=fmZuschlagZeile(items,x); if(it && Math.abs(it.kg-x.nachher)<1e-9){ it.kg=x.vorher; geaendert=true; } }); });
+    Object.entries(t.karten||{}).forEach(([k,l])=>{ const items=data[k] && data[k].items; if(items) l.forEach(x=>{ const it=fmZuschlagZeile(items,x); if(it && Math.abs(it.kg-x.nachher)<1e-9){ it.kg=x.vorher; geaendert=true; cloud.vonSelbst[k+FELD_TRENNER+"items"+FELD_TRENNER+futterZeileName(it)]=x.vorher; } }); });
     delete fmCfg.tagesZuschlag;
   }
   if(nAlt) delete fmCfg.restNass;   // nasse Reste gelten nur am Tag (der Rest selbst wird am nächsten Tag geleert)

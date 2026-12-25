@@ -171,11 +171,21 @@ Beschreibung der Fehler: `PRUEFBERICHT.md` (F1–F20 Abschnitt 2, R1–R9 Abschn
 - **H7** Ändern zwei Geräte denselben Wert, ohne voneinander zu wissen, gilt der spätere. Wer den früheren eingetippt hat, bekommt im
   Rechner einen Hinweis mit beiden Werten und den Knöpfen „Meine Eingabe nehmen“ / „So lassen“.
 
+**Dritte Gegenprüfung (auf 6e001bd):** Der Helfer fand zwei schwere Folgefehler der zweiten Runde (Futter in eine andere Zeile umgezogen →
+wieder gelöscht; neues Futter in leerer Zeile verschwand). Ursache war, dass Eingaben je Zeilennummer gemerkt wurden. Umgebaut: gemerkt wird je
+**Futtername**, die Reihenfolge extra. Damit auch behoben:
+- **H8** Umsortiert und eingetippt auf dem einen, ohne Netz getippt auf dem anderen → Menge und Reihenfolge bleiben.
+- **H9** Regenzuschlag von gestern fällt von selbst weg → überschreibt keine Eingabe eines anderen Geräts mehr.
+- **H10** (auch jetzige App) Zahl eingetippt und gleich zurückgestellt, während vom anderen Gerät etwas ankam → das Gerät blieb auf altem Stand.
+- **H11** Vom Berater-PDF hinzugefügte Futterzeile ging verloren, wenn ein anderes Gerät danach seinen alten Stand schickte.
+
 **Sichtbarer Unterschied bei „Fressmenge aus“:** In der leeren Restmischung steht „-“ statt „0 min 0 s“ (Folge von D1, Freigabe 29.11.).
 
 **Bekannt, nicht behoben:** Zwei Geräte tragen dieselbe Lieferung ein → sie steht zweimal da (sichtbar, einen Eintrag löschen).
 Restmischung mit so kleinem Zielgewicht, dass 0 Tiere herauskommen: jedes Futter bekommt das volle Zielgewicht (auch jetzige App) – **Rechenfehler,
 Fritz entscheidet**. Der Kasten „Reste nass“ erscheint erst über 0,5 % Zuschlag (beim Startwert also nicht).
 Gruppenliste und Regenzuschlag der Fressmenge gelten je als ein Stück: Ändern zwei Geräte gleichzeitig daran, gilt der letzte Stand.
+**Alte und neue App gleichzeitig:** Tippt ein altes Gerät im selben Augenblick (oder ohne Netz) in derselben Karte, kann seine Eingabe verloren
+gehen – seltener als heute mit zwei alten Geräten, vorbei, sobald alle neu geladen haben. Löschen alt und neu denselben Eintrag, bucht das Lager doppelt zurück.
 Derselbe **History-Eintrag** wird auf zwei Geräten gleichzeitig berichtigt → es gilt eine Fassung, ohne Hinweis. Geht die Uhr eines Geräts
 falsch vor, kann seine Eingabe eine spätere von einem Gerät ohne Netz schlagen (mit Hinweis dort).
