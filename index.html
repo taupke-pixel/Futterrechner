@@ -991,6 +991,8 @@ function kopieTeile(k, o){
   return t;
 }
 const kopieGeteilt=k=>["futter","gCfg","history","lager","lieferungen","fmTage"].includes(kopieStamm(k));
+// Kaputter (unlesbarer) Eintrag? Den weder übernehmen noch hochladen – sonst steckt er alle Geräte an
+function kopieGut(k, text){ if(!kopieGeteilt(k)) return typeof text==="string"; const o=kopieLesbar(text); return !!o && Array.isArray(o)===["history","lieferungen"].includes(kopieStamm(k)); }
 function kopieMarke(k, text){
   if(!kopieGeteilt(k)) return kopieHash(text);
   const o=kopieLesbar(text); if(!o) return kopieHash(text);
@@ -1016,13 +1018,16 @@ function kopieZusammen(k, hier, fern, basis){
   }
   const erg=kopie(f);
   const setzen=(n, w)=>{ const i=n.indexOf("|"); if(i<0){ if(w===undefined) delete erg[n]; else erg[n]=w; return; }
-    const a=n.slice(0,i), c=n.slice(i+1); if(w===undefined){ if(kopieOffeneKarte(erg[a])) delete erg[a][c]; return; } if(!kopieOffeneKarte(erg[a])) erg[a]={}; erg[a][c]=w; };
+    const a=n.slice(0,i), c=n.slice(i+1); if(w===undefined){ if(kopieOffeneKarte(erg[a])) delete erg[a][c]; return; } if(!kopieOffeneKarte(erg[a])) erg[a]=kopie(h[a]); erg[a][c]=w; };   // Karte fehlt drüben → ganze Karte von hier
   new Set([...Object.keys(th), ...Object.keys(b)]).forEach(n=>{
     if(n in th ? gleich(th[n], n) : !(n in b)) return;   // hier nicht geändert → Stand aus dem Betrieb gilt
-    if(!(n in th)){ if(st!=="fmTage") setzen(n, undefined); return; }
+    if(!(n in th)){ if(n.includes("|") || !kopieOffeneKarte(h[n])) setzen(n, undefined); return; }
     if(lagerArt && /\|bestand$/.test(n) && [th[n], tf[n], b[n]].every(x=>typeof x==="number" && isFinite(x))) setzen(n, Math.round((tf[n]+th[n]-b[n])*1e6)/1e6);
     else setzen(n, th[n]);
   });
+  // hier ganz entfernt (Karte, Tag, Produkt)? Keine leere Hülle übrig lassen
+  const gab=new Set(Object.keys(b).filter(n=>n.includes("|")).map(n=>n.slice(0,n.indexOf("|"))));
+  Object.keys(erg).forEach(a=>{ if(gab.has(a) && !(a in h)) delete erg[a]; });
   // gehört zum Gerät: Auf/Zu der Karten; Wetter behält den Stand dieses Geräts
   if(st==="futter") Object.keys(erg).forEach(a=>{ if(kopieOffeneKarte(erg[a]) && kopieOffeneKarte(h[a]) && "collapsed" in h[a]) erg[a].collapsed=h[a].collapsed; });
   if(st==="fmTage") Object.entries(h).forEach(([d,w])=>{ if(w && w.wetter){ if(!kopieOffeneKarte(erg[d])) erg[d]={}; erg[d].wetter=w.wetter; } });
@@ -1060,6 +1065,7 @@ async function testGemeinsamStarten(auto){
     const r=await testKopieLesen(null);
     if(!r || !Object.keys(r.daten).length){ melden("Der Stand vom Tablet ist gerade unvollständig – bitte gleich noch einmal versuchen."); return; }
     const m={ hoch:{}, basis:{}, fassung:r.fassung, gesehen:r.zeit ? r.zeit.toISOString() : null };
+    if(Object.entries(r.daten).some(([k,v])=>kopieTeilen(k) && !kopieGut(k, v))){ melden("Der Stand vom Tablet ist nicht lesbar – bitte die Testversion am Tablet einmal öffnen."); return; }
     const nicht=k=>TABLET_EIGENE.includes(kopieStamm(k)) || /^fressmenge/.test(k);
     Object.keys(testTabletDatenSchluessel()).forEach(k=>{ if(!nicht(k) && !(k in r.daten)) bereichRohWeg(k); });
     Object.entries(r.daten).forEach(([k,v])=>{ if(nicht(k)) return; bereichRohSetzen(k, v); m.hoch[k]=kopieMarke(k, v); const b=kopieTeilen(k) && kopieBasis(k, v); if(b) m.basis[k]=b; });
@@ -1083,25 +1089,58 @@ function testGemeinsamAbo(){
 // Gerade in Benutzung (Eingabefeld offen, Fragefenster, eben getippt)? Dann noch nichts übernehmen – sonst überschreibt das nächste
 // Speichern aus dem alten Stand im Speicher wieder alles
 let testGemeinsamBeruehrt=0;
-["pointerdown","keydown"].forEach(t=>document.addEventListener(t, ()=>{ testGemeinsamBeruehrt=Date.now(); }, true));
+["pointerdown","keydown","focusin","input"].forEach(t=>document.addEventListener(t, ()=>{ testGemeinsamBeruehrt=Date.now(); }, true));
 function testGemeinsamBesetzt(){
-  const a=document.activeElement;
-  return (a && /^(INPUT|SELECT|TEXTAREA)$/.test(a.tagName)) || !!document.getElementById("fm-anders") || !!document.getElementById("einfuehrung") || Date.now()-testGemeinsamBeruehrt<2000;
+  const a=document.activeElement, seit=Date.now()-testGemeinsamBeruehrt;
+  if(a && /^(INPUT|SELECT|TEXTAREA)$/.test(a.tagName)){ if(seit>120000) a.blur(); return true; }   // Cursor vergessen: nach 2 Minuten Feld verlassen (übernimmt die Eingabe)
+  return seit<2000 || ["fm-anders","fm-hand","fm-import"].some(id=>document.getElementById(id));
+}
+// Neu laden nach der Übernahme. Die alte Seite kennt den neuen Stand nicht: ab hier speichert sie nichts Gemeinsames mehr (siehe
+// setItem) und ist zugedeckt – sonst gälte ein Eintrag vom anderen Gerät als „hier gelöscht“
+let testGemeinsamLaedt=false;
+function testGemeinsamNeuLaden(){
+  testGemeinsamLaedt=true;
+  const v=document.createElement("div"); v.id="gemeinsam-vorhang";
+  v.style.cssText="position:fixed;inset:0;z-index:99998;background:rgba(0,0,0,.5);color:#fff;display:flex;align-items:center;justify-content:center;text-align:center;padding:20px;font-size:20px";
+  v.textContent="⏳ Wird abgeglichen …";
+  document.body.appendChild(v);
+  location.reload(); setInterval(()=>location.reload(), 20000);
 }
 function testGemeinsamSpaeter(ms){ clearTimeout(testGemeinsamSpaeter.t); testGemeinsamSpaeter.t=setTimeout(()=>testGemeinsamHolen(), ms); }
 // Erster Start mit dieser Fassung und im Betrieb liegt die Kopie eines ANDEREN Geräts: fragen, welche gilt (die andere bleibt gesichert)
+let testGemeinsamAntwort=null;   // true = dieses Gerät gilt, false = das andere
 async function testGemeinsamErstesMal(r){
   const st=await kopieRef().doc("_stand").get({ source:"server" }), d=st.exists ? st.data() : null;
   if(!d || !d.geraet || d.geraet===geraeteUid) return true;   // die Kopie im Betrieb ist von diesem Gerät → dieses Gerät gilt
   const anders=Object.keys(r.daten).filter(k=>kopieTeilen(k) && bereichRoh(k)!==null && kopieMarke(k, bereichRoh(k))!==kopieMarke(k, r.daten[k]));
   if(!anders.length) return true;
-  const tage=t=>{ const l=kopieLesbar(t); return Array.isArray(l) ? l.length : 0; }, z=d.zeit && d.zeit.toDate ? d.zeit.toDate() : null;
-  const hier=confirm("Auf einem anderen Gerät gibt es auch Testdaten"+(z ? " (vom "+z.toLocaleString("de-DE",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"})+" Uhr)" : "")+".\n\nHistory hier: "+tage(bereichRoh("history"))+" Einträge, dort: "+tage(r.daten.history)+" Einträge.\n\nOK = die Daten von DIESEM Gerät gelten für beide.\nAbbrechen = die Daten vom anderen Gerät gelten für beide.");
+  if(testGemeinsamAntwort===null) testGemeinsamAntwort=await testGemeinsamFragen(r.daten.history, d);
   // was nicht gilt, vorher sichern: test/{betriebId}/kopieSicherung/…
-  const weg=hier ? r.daten : testTabletDatenSchluessel(), wann=new Date().toISOString().replace(/[:.]/g,"-"), TEIL=300000;
+  const weg=testGemeinsamAntwort ? r.daten : testTabletDatenSchluessel(), wann=new Date().toISOString().replace(/[:.]/g,"-"), TEIL=300000;
   for(const [k,v] of Object.entries(weg)){ if(!kopieTeilen(k) || typeof v!=="string") continue;
     for(let i=0;i===0 || i*TEIL<v.length;i++) await db.collection("test").doc(betriebId).collection("kopieSicherung").doc(wann+"_"+kopieDokId(k)+"__"+i).set({ schluessel:k, teil:i, wert:v.slice(i*TEIL,(i+1)*TEIL), geraet:geraeteUid, zeit:firebase.firestore.FieldValue.serverTimestamp() }); }
-  return hier;
+  return testGemeinsamAntwort;
+}
+function testGemeinsamFragen(fernHistory, stand){
+  const liste=t=>{ const l=kopieLesbar(t); return Array.isArray(l) ? l : []; }, h=liste(bereichRoh("history")), f=liste(fernHistory);
+  const art=ua=>/Windows|Macintosh/.test(ua||"") ? "Computer" : /Mobile/.test(ua||"") ? "Handy" : /Android|iPad/.test(ua||"") ? "Tablet" : "";
+  const z=stand.zeit && stand.zeit.toDate ? stand.zeit.toDate().toLocaleString("de-DE",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"}) : "";
+  const knopf=(id, titel, l, andere, zusatz)=>`<button id="${id}" class="save-btn" style="display:block;width:100%;margin-top:12px;padding:14px;text-align:left;line-height:1.4;background:${l.length*2<andere.length ? "#6b7680" : "#2e7d32"}">
+    <b style="font-size:18px">${titel}</b><br><span style="font-size:15px">${l.length} Einträge in der History${l[0] && l[0].datum ? ", neuester "+esc(String(l[0].datum)) : ""}${zusatz}</span>${l.length*2<andere.length ? '<br><span style="font-size:15px">⚠️ viel weniger als auf dem anderen Gerät</span>' : ""}</button>`;
+  return new Promise(fertig=>{
+    const el=document.createElement("div"); el.id="gemeinsam-wahl"; el.setAttribute("role","dialog"); el.setAttribute("aria-modal","true");
+    el.style.cssText="position:fixed;inset:0;z-index:99990;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;padding:14px";
+    el.innerHTML=`<div class="history-box" style="margin:0;width:100%;max-width:520px;max-height:90vh;overflow:auto;padding:18px;box-sizing:border-box">
+      <h3 style="margin:0 0 6px">Zwei Geräte haben eigene Testdaten</h3>
+      <div style="font-size:16px">Welche sollen ab jetzt auf beiden gelten?</div>
+      ${knopf("gemeinsam-hier", "Dieses Gerät"+(art(navigator.userAgent) ? " ("+art(navigator.userAgent)+")" : ""), h, f, "")}
+      ${knopf("gemeinsam-dort", "Das andere Gerät"+(art(stand.browser) ? " ("+art(stand.browser)+")" : ""), f, h, z ? "<br>zuletzt benutzt "+z+" Uhr" : "")}
+      <div style="font-size:14px;margin-top:12px">Die anderen Daten werden vorher gesichert.</div></div>`;
+    document.body.appendChild(el);
+    const wahl=(hier, l, andere)=>{ if(l.length*2<andere.length && !confirm("Dort stehen nur "+l.length+" statt "+andere.length+" Einträge in der History. Wirklich diese Daten nehmen?")) return; el.remove(); fertig(hier); };
+    document.getElementById("gemeinsam-hier").onclick=()=>wahl(true, h, f);
+    document.getElementById("gemeinsam-dort").onclick=()=>wahl(false, f, h);
+  });
 }
 // Vor dem Neuladen merken, danach wieder herstellen: offener Reiter, Liefer-Formular, noch nicht gespeicherte Reste der Restmischung
 const GEMEINSAM_REITER=["calc","settings","calc2","history","fressmenge"];
@@ -1111,18 +1150,22 @@ function testGemeinsamMerken(){
     Object.entries(data.restbullen||{}).forEach(([k,v])=>{ if(k!=="collapsed" && (v||0)!==(alt[k]||0) && typeof v!=="object") rest[k]=v; });
     FORMULAR_FELDER.forEach(id=>{ const e=document.getElementById(id); if(e && e.value) felder[id]=e.value; });
     const reiter=GEMEINSAM_REITER.find(id=>{ const e=document.getElementById(id); return e && !e.classList.contains("hidden"); });
-    sessionStorage.setItem("gemeinsamMerk", JSON.stringify({ zeit:Date.now(), bereich:BEREICH, reiter, rest, felder }));
+    sessionStorage.setItem("gemeinsamMerk", JSON.stringify({ zeit:Date.now(), bereich:BEREICH, reiter, rest, felder, y:window.scrollY, kilo:kiloMode }));
   }catch(e){}
 }
 function testGemeinsamZurueckholen(){
   let m=null; try{ m=kopieLesbar(sessionStorage.getItem("gemeinsamMerk")); sessionStorage.removeItem("gemeinsamMerk"); }catch(e){}
   if(!m || m.bereich!==BEREICH || !(Date.now()-m.zeit<60000)) return;
-  if(Object.keys(m.rest||{}).length){ Object.assign(data.restbullen, m.rest); buildCalc(); }
+  const kilo=Object.values(m.kilo||{}).some(Boolean); if(kilo) Object.assign(kiloMode, m.kilo);
+  if(Object.keys(m.rest||{}).length || kilo){ Object.assign(data.restbullen, m.rest); buildCalc(); }
   if(m.reiter && m.reiter!=="calc") showTab(m.reiter);
   Object.entries(m.felder||{}).forEach(([id,v])=>{ const e=document.getElementById(id); if(e) e.value=v; });
+  if(m.y) setTimeout(()=>window.scrollTo(0, m.y), 50);
 }
 async function testGemeinsamHolen(){
+  if(testGemeinsamLaedt) return;
   if(testGemeinsamLaeuft){ testGemeinsamNochmal=true; return; }
+  if(testGemeinsamBesetzt()){ testGemeinsamSpaeter(2000); return; }   // vor dem Lesen prüfen (kostenloses Lese-Kontingent)
   if(fmKopieLaeuft){ testGemeinsamSpaeter(300); return; }   // nie gleichzeitig mit dem Hochladen (gleicher Merker)
   testGemeinsamLaeuft=true;
   const fremd=testGemeinsamFremdNeu, alles=testGemeinsamAlles; testGemeinsamAlles=false;
@@ -1139,10 +1182,11 @@ async function testGemeinsamHolen(){
     for(const [k,v] of Object.entries(r.daten)){
       if(!kopieTeilen(k)) continue;
       const lokal=bereichRoh(k);
+      if(!kopieGut(k, v)){ m.fassung[k]=r.fassung[k]; delete m.hoch[k]; delete m.basis[k]; continue; }   // kaputt: der gute Stand hier bleibt und geht wieder hoch
       const an=((m.unterwegs||{})[k]||[]).find(x=>x.fassung===(r.von[k]||{})[geraeteUid]);   // eigene Änderung ist schon enthalten
       if(an){ m.hoch[k]=an.hoch; if(an.basis) m.basis[k]=an.basis; delete m.unterwegs[k]; }
       if(m.neu && hierGilt && lokal!==null){ m.fassung[k]=r.fassung[k]; if(kopieMarke(k, lokal)===kopieMarke(k, v)){ m.hoch[k]=kopieMarke(k, v); const b=kopieBasis(k, v); if(b) m.basis[k]=b; } continue; }
-      const text = lokal===null || (m.neu && !hierGilt) ? v
+      const text = lokal===null || !kopieGut(k, lokal) || (m.neu && !hierGilt) ? v
         : kopieGeteilt(k) && m.basis[k] ? kopieZusammen(k, lokal, v, m.basis[k])
         : m.hoch[k]===undefined || m.hoch[k]!==kopieMarke(k, lokal) ? lokal   // hier geändert, noch nicht hochgeladen → bleibt
         : v;
@@ -1150,14 +1194,20 @@ async function testGemeinsamHolen(){
       m.hoch[k]=kopieMarke(k, v); m.fassung[k]=r.fassung[k]; const b=kopieBasis(k, v); if(b) m.basis[k]=b; else delete m.basis[k];
     }
     const aendert=Object.keys(neu).length>0;
-    if(aendert && testGemeinsamBesetzt()){ testGemeinsamSpaeter(2000); return; }   // nichts übernehmen, gleich noch einmal
+    if(aendert && testGemeinsamAntwort===null && testGemeinsamBesetzt()){ testGemeinsamSpaeter(2000); return; }   // nichts übernehmen, gleich noch einmal
     if(r.zeit && (!m.gesehen || r.zeit>new Date(m.gesehen))) m.gesehen=r.zeit.toISOString();
     delete m.neu;
     if(aendert) testGemeinsamMerken();
-    Object.entries(neu).forEach(([k,v])=>bereichRohSetzen(k, v));
-    kopieMerkerSetzen(m);
+    const alt={}; Object.keys(neu).forEach(k=>{ alt[k]=bereichRoh(k); });
+    try{ Object.entries(neu).forEach(([k,v])=>bereichRohSetzen(k, v)); kopieMerkerSetzen(m); }
+    catch(e){   // passt nicht: alten Stand zurück, später noch einmal
+      Object.keys(neu).forEach(k=>{ try{ bereichRohWeg(k); }catch(x){} });
+      Object.entries(alt).forEach(([k,v])=>{ try{ if(v!==null) bereichRohSetzen(k, v); }catch(x){} });
+      fmFehlerMerken("Gerätespeicher voll: Abgleich nicht möglich"); const st=document.getElementById("sync-status"); if(st) st.textContent="⚠️ Speicher voll";
+      testGemeinsamSpaeter(600000); return;
+    }
     testGemeinsamFremd=fremd; testGemeinsamBereit=true;
-    if(aendert){ location.reload(); return; }   // neu zeichnen; Hochladen geht nach dem Neuladen weiter
+    if(aendert){ console.log("Gemeinsame Testdaten: übernommen", Object.keys(neu).join(", ")); testGemeinsamNeuLaden(); return; }   // neu zeichnen; Hochladen geht nach dem Neuladen weiter
     fmKopieAnstossen(true);
   }catch(e){ console.log("Gemeinsame Testdaten:", e && (e.code||e.message)); testGemeinsamSpaeter(30000); }
   finally{ testGemeinsamLaeuft=false; if(testGemeinsamNochmal){ testGemeinsamNochmal=false; testGemeinsamSpaeter(200); } }
@@ -10399,12 +10449,13 @@ function fmKopieAnstossen(sofort, ms){
 }
 async function fmKopieHochladen(){
   if(!fmKopieAktiv()) return;
+  if(testGemeinsamLaedt) return;
   if(fmKopieLaeuft || !testGemeinsamBereit || testGemeinsamLaeuft){ fmKopieAnstossen(false, 1000); return; }   // erst holen, dann hochladen (testGemeinsamHolen)
   fmKopieLaeuft=true;
   try{
     const roh=Storage.prototype.key, eintraege={}, m=kopieMerker()||{ hoch:{}, basis:{}, fassung:{}, gesehen:null };
     for(let i=0;i<localStorage.length;i++){ const n=roh.call(localStorage,i); if(n && n.indexOf("fmtest:")===0){ const k=n.slice(7); if(!KOPIE_NICHT_HOCH.includes(k)) eintraege[k]=bereichRoh(k)||""; } }
-    const neu=Object.keys(eintraege).filter(k=>m.hoch[k]!==kopieMarke(k, eintraege[k])), geteilt=neu.filter(kopieTeilen);
+    const neu=Object.keys(eintraege).filter(k=>m.hoch[k]!==kopieMarke(k, eintraege[k]) && !(kopieTeilen(k) && !kopieGut(k, eintraege[k]))), geteilt=neu.filter(kopieTeilen);
     if(neu.length){
       const ref=kopieRef(), TEIL=300000, jetzt=firebase.firestore.FieldValue.serverTimestamp(), fassung=Date.now().toString(36)+Math.random().toString(36).slice(2,8);
       m.unterwegs=m.unterwegs||{};
@@ -10448,7 +10499,7 @@ if(istTestversion){
   console.error=function(){ try{ fmFehlerMerken("console.error: "+[...arguments].map(x=>x && x.message ? x.message : String(x)).join(" ")); }catch(e){} return _consoleError.apply(console, arguments); };
   // jede Speicherung im Gerät stößt das Hochladen an
   const _setItemKopie=Storage.prototype.setItem;
-  Storage.prototype.setItem=function(n, v){ const r=_setItemKopie.call(this, n, v); if(this===localStorage && kopieTeilen(n)) fmKopieAnstossen(); return r; };   // nur gemeinsame Einträge (Firebase schreibt alle 4 s eigene Merker – die zählen nicht)
+  Storage.prototype.setItem=function(n, v){ if(testGemeinsamLaedt && this===localStorage && kopieTeilen(n)) return; const r=_setItemKopie.call(this, n, v); if(this===localStorage && kopieTeilen(n)) fmKopieAnstossen(); return r; };   // nur gemeinsame Einträge (Firebase schreibt alle 4 s eigene Merker – die zählen nicht)
   window.addEventListener("online", ()=>fmKopieAnstossen(false, 1000));
   document.addEventListener("visibilitychange", ()=>{ if(document.visibilityState==="hidden") fmKopieAnstossen(true); });
   setTimeout(()=>fmKopieAnstossen(true), 5000);

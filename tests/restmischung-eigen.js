@@ -30,6 +30,7 @@ BACKUP.data.kuehe2 = { anz: 57, collapsed: false, rest: 0, ziel: 0, items: futte
 BACKUP.data.bullen = { anz: 36, collapsed: false, items: futter([{ name: "Schnitt 5", kg: 3.5 }, { name: "Schnitt 2", kg: 3.5 }, { type: "mlf", kg: 0 },
   { type: "agf", kg: 1.5 }, { name: "Mais", kg: 14.5 }, { type: "wasser", kg: 0 }]) };
 BACKUP.globalCfg.restQuellen = ["kuehe", "kuehe2"];
+BACKUP.globalCfg.wasserName = "Wasser";   // die Vergleichsfassung zeigt sonst je nach Zeitpunkt „undefined“
 delete BACKUP.data.restRation;
 
 async function tabelle(page) {
@@ -87,6 +88,7 @@ async function main() {
     await pruefe("Reste 435/600, Ziel 818: Ist/Soll/Summe, Endsumme, abladen bis – genau wie vorher", async () => {
       await eingeben(N, 435, 600, 818); await eingeben(V, 435, 600, 818);
       fritzNeu = await stand(N); const v = await stand(V);
+      if (JSON.stringify(fritzNeu) !== JSON.stringify(v)) { console.log("   neu:    " + JSON.stringify(fritzNeu)); console.log("   vorher: " + JSON.stringify(v)); }
       assert.deepStrictEqual(fritzNeu, v);
       assert.strictEqual(fritzNeu.anz, 36);
       assert(fritzNeu.tabelle.length >= 4, JSON.stringify(fritzNeu.tabelle));

@@ -327,6 +327,98 @@ async function main() {
       assert.deepStrictEqual(await T.evaluate(() => [data.kuehe.anz, historyData.length]), [99, milch[2]]);
     });
 
+    await pruefe("Zusammenführen einzeln: Lager als Zu-/Abgang, gelöschte und neue Karten ganz, kaputte Einträge erkannt, Wetter/Auf-Zu bleiben", async () => {
+      const r = await T.evaluate(() => {
+        const z = (k, hier, fern, war) => JSON.parse(kopieZusammen(k, JSON.stringify(hier), JSON.stringify(fern), kopieBasis(k, JSON.stringify(war))));
+        const L = (a, w) => ({ agf: { bestand: a, rot: 2 }, ...(w === undefined ? {} : { wasser: { bestand: w, rot: 2 } }) });
+        return {
+          lager: z("lager", L(90, 5), L(80, 5), L(100, 5)),                    // −10 und −20 → 70
+          altesBackup: z("lager", L(500), L(80, 3), L(100, 5)),               // hier Wasser weg (altes Backup), dort gebucht → keine leere Hülle
+          buchungGegenBackup: z("lager", L(100, 3), L(500), L(100, 5)),       // dort Wasser weg, hier gebucht → ganzes Wasser
+          karteNull: z("futter", { restRation: { items: [1] }, kuehe: { anz: 1, collapsed: true } }, { restRation: null, kuehe: { anz: 2, collapsed: false } }, { restRation: null, kuehe: { anz: 1 } }),
+          tagWeg: z("fmTage", {}, { a: { rest: 1, wetter: { t: 1 } } }, { a: { rest: 1 } }),
+          tagFeld: z("fmTage", { a: { rest: 1, wetter: { t: 5 } } }, { a: { rest: 1, heu: 2, wetter: { t: 1 } } }, { a: { rest: 1 } }),
+          gut: [kopieGut("history", "[]"), kopieGut("history", "null"), kopieGut("history", '[{"id":'), kopieGut("history", "{}"), kopieGut("lager~bullen~x1", ""), kopieGut("futter~bullen", "{}")],
+        };
+      });
+      assert.strictEqual(r.lager.agf.bestand, 70);
+      assert.deepStrictEqual(r.altesBackup, { agf: { bestand: 480, rot: 2 } });
+      assert.deepStrictEqual(r.buchungGegenBackup.wasser, { bestand: 3, rot: 2 }); assert.strictEqual(r.buchungGegenBackup.agf.bestand, 500);
+      assert.deepStrictEqual(r.karteNull, { restRation: { items: [1] }, kuehe: { anz: 2, collapsed: true } });
+      assert.deepStrictEqual(r.tagWeg, {});
+      assert.deepStrictEqual(r.tagFeld, { a: { rest: 1, heu: 2, wetter: { t: 5 } } });
+      assert.deepStrictEqual(r.gut, [true, false, false, false, false, true]);
+    });
+
+    await pruefe("Speichern, während die Seite gerade neu lädt: der Eintrag vom anderen Gerät geht nicht verloren", async () => {
+      await ruhig();
+      const vor = await T.evaluate(() => [historyData.length, lagerData.agf.bestand]);
+      // Neuladen dauert 3 s; sofort nach Beginn speichert die alte Seite noch einmal ihren alten Stand
+      await T.context().route(u => u.pathname === "/" && u.searchParams.has("testversion"), async x => { await new Promise(f => setTimeout(f, 3000)); await x.continue(); });
+      await T.evaluate(() => { const id = setInterval(() => { if (testGemeinsamLaedt) { clearInterval(id); sessionStorage.setItem("probeVorhang", document.getElementById("gemeinsam-vorhang") ? "ja" : "nein"); historyData.unshift({ id: "zuSpaet" }); saveHistoryStorage(); lagerData.agf.bestand -= 1; saveLagerStorage(); } }, 20); });
+      await H2.evaluate(e => { historyData.unshift(e); saveHistoryStorage(); lagerData.agf.bestand -= 20; saveLagerStorage(); fmKopieAnstossen(true); }, eintrag("handyNeu", 20));
+      await warteWert(T, () => sessionStorage.getItem("probeVorhang"), "ja", 60000);
+      await T.waitForTimeout(4000); await T.context().unroute(() => true).catch(() => {}); await T.context().unrouteAll({ behavior: "ignoreErrors" }).catch(() => {});
+      await T.context().route(/api\.open-meteo\.com|firestore\.googleapis\.com\/v1\/projects\/herdenmanager/, x => x.fulfill({ status: 404, body: "{}" }));
+      await ruhig();
+      for (const p of [T, H2]) assert.deepStrictEqual(await p.evaluate(() => [historyData.length, historyData[0].id, lagerData.agf.bestand]), [vor[0] + 1, "handyNeu", vor[1] - 20]);
+    });
+
+    await pruefe("Cursor steht im Feld: es wird nicht ständig gelesen; nach 2 Minuten ohne Tippen verlässt die App das Feld", async () => {
+      await ruhig();
+      await T.evaluate(() => { showTab("calc"); window.gelesen = 0; const alt = testKopieLesen; testKopieLesen = function () { window.gelesen++; return alt.apply(this, arguments); };
+        const i = [...document.querySelectorAll("#calc input")].find(x => x.offsetParent); i.focus(); testGemeinsamBeruehrt = Date.now(); });
+      await H2.evaluate(() => { data.kaelber.anz = 25; save(); fmKopieAnstossen(true); });
+      await T.waitForTimeout(12000);
+      assert.deepStrictEqual(await T.evaluate(() => [window.gelesen, document.activeElement.tagName, testGemeinsamLaedt]), [0, "INPUT", false]);
+      await T.evaluate(() => { testGemeinsamBeruehrt = Date.now() - 121000; });
+      await warteWert(T, () => JSON.parse(localStorage.getItem("futter")).kaelber.anz, 25, 30000);
+    });
+
+    await pruefe("Gerätespeicher voll: Stand bleibt wie er war, Lager wird nicht mehrfach abgezogen, Anzeige „Speicher voll“; danach geht es weiter", async () => {
+      await ruhig();
+      const vor = await T.evaluate(() => { const echt = bereichRohSetzen; window.vollEcht = echt; bereichRohSetzen = (n, v) => { if (n === "lager" && !window.vollWeg) { window.vollWeg = 1; throw new DOMException("voll", "QuotaExceededError"); } echt(n, v); }; return lagerData.agf.bestand; });
+      await H2.evaluate(() => { lagerData.agf.bestand -= 100; saveLagerStorage(); fmKopieAnstossen(true); });
+      await warteWert(T, () => document.getElementById("sync-status").textContent, "⚠️ Speicher voll", 30000);
+      assert.strictEqual((await L(T, "lager")).agf.bestand, vor);
+      await T.evaluate(() => { testGemeinsamBeruehrt = 0; testGemeinsamHolen(); });
+      await warteWert(T, () => JSON.parse(localStorage.getItem("lager")).agf.bestand, vor - 100, 30000);
+      await ruhig(); assert.strictEqual((await L(H2, "lager")).agf.bestand, vor - 100);
+    });
+
+    await pruefe("Kaputter Eintrag im Betrieb: beide Geräte behalten ihre gute History, der Rechner bleibt da, der Betrieb wird geheilt", async () => {
+      await ruhig();
+      const n = await T.evaluate(() => historyData.length);
+      await fetch(`${FS_URL}/test/${bid}/kopie/k_history`, { method: "PATCH", headers: { Authorization: "Bearer owner", "Content-Type": "application/json" }, body: JSON.stringify({ fields: { schluessel: { stringValue: "history" }, teil: { integerValue: "0" }, teile: { integerValue: "1" }, wert: { stringValue: '[{"id":"ab' }, zeit: { timestampValue: new Date(Date.now() + 1000).toISOString() }, fassung: { stringValue: "kaputt" } } }) });
+      await T.waitForTimeout(1500); await T.reload(); await H2.reload(); await ruhig();
+      for (const p of [T, H2]) assert.deepStrictEqual(await p.evaluate(() => [historyData.length, !!document.querySelector("#calc .category")]), [n, true]);
+      const k = await rohDok(`test/${bid}/kopie/k_history`); assert.strictEqual(JSON.parse(k.fields.wert.stringValue).length, n);
+    });
+
+    await pruefe("Zwei Geräte mit eigener Kopie: Frage mit zwei Knöpfen (auch bei offener Einführung nur einmal), Verworfenes wird gesichert, gewählter Stand gilt", async () => {
+      await ruhig();
+      const H3 = await neueSeite({ ...devices["Pixel 7"] });
+      await H3.context().addInitScript(() => { try { if (!localStorage.getItem("fmtest:probeSpiegel")) { localStorage.setItem("fmtest:nurSpiegel", "1"); localStorage.setItem("fmtest:probeSpiegel", "1"); } } catch (e) {} });
+      await perPin(H3, bid);
+      await H3.waitForFunction(() => historyData.length > 10);
+      const soll = await T.evaluate(() => [data.kuehe.anz, historyData.length, lagerData.agf.bestand]);
+      await Promise.all([H3.waitForNavigation(), H3.evaluate(() => { historyData = historyData.slice(0, 5); data.kuehe.anz = 7; testDatenKopieren(); })]);
+      await H3.waitForSelector("#gemeinsam-wahl", { timeout: 60000 });
+      await H3.waitForTimeout(500); await H3.screenshot({ path: path.join(BILDER, "zwei-geraete-frage.png") });
+      await H3.evaluate(() => { window.fragen = 0; const alt = testGemeinsamFragen; testGemeinsamFragen = function () { window.fragen++; return alt.apply(this, arguments); }; });
+      assert(/viel weniger/.test(await H3.textContent("#gemeinsam-hier")));
+      await H3.click("#gemeinsam-dort");
+      await warteWert(H3, () => JSON.parse(bereichRoh("history")).length, soll[1], 60000);
+      await bereit(H3); await H3.waitForTimeout(3000); await bereit(H3);
+      assert.strictEqual(await H3.locator("#gemeinsam-wahl").count(), 0);
+      assert.deepStrictEqual(await H3.evaluate(() => [data.kuehe.anz, historyData.length, lagerData.agf.bestand]), soll);
+      assert.deepStrictEqual(await T.evaluate(() => [data.kuehe.anz, historyData.length, lagerData.agf.bestand]), soll, "Tablet verändert");
+      const s = JSON.parse(await rohSammlung(`test/${bid}/kopieSicherung`));
+      const h = s.filter(d => d[1].schluessel.stringValue === "history"); assert.strictEqual(h.length, 1, "Sicherungen: " + h.length);
+      assert.strictEqual(JSON.parse(h[0][1].wert.stringValue).length, 5);
+      await H3.close();
+    });
+
     await pruefe("Sperre: Transaktionen gehen nur in die Testkopie, nie in den echten Betrieb", async () => {
       await ruhig();
       const r = await T.evaluate(async bid => { const v = async f => { try { await f(); return "GING"; } catch (e) { return "gesperrt"; } };

@@ -46,6 +46,7 @@ async function main() {
     const page = await context.newPage();
     page.meldungen = []; page.antwort = null;
     page.on("dialog", d => { page.meldungen.push(d.message()); d.type() === "prompt" ? d.accept(page.antwort === null ? "" : page.antwort) : d.accept(); });
+    page.on("console", m => { if (/^Gemeinsame Testdaten/.test(m.text())) console.log("   [" + m.text() + "]"); });
     page.on("pageerror", e => page.meldungen.push("SEITENFEHLER: " + e.message));
     await zugang.vorbereiten(context, page, "emulator");
     return page;
