@@ -35,7 +35,7 @@ async function main() {
 // Anzeige nach dem nächsten Takt (der Timer frischt sie alle 0,25 s auf)
   const anzeige = async () => { await page.clock.runFor(260); return page.textContent("#timer-anzeige"); };
   // Uhr anhalten: ab jetzt läuft die Zeit nur, wenn der Test sie vorspult
-  const uhrAnhalten = async () => page.clock.pauseAt(await page.evaluate(() => Date.now() + 50));
+  const uhrAnhalten = async () => { for (const ms of [50, 300, 1500, 5000]) { try { return await page.clock.pauseAt(await page.evaluate(ms => Date.now() + ms, ms)); } catch (e) { if (ms === 5000 || !/to the past/.test(e.message)) throw e; } } };   // langsamer Rechner: mehr Vorlauf
   const knopf = t => page.locator("#timer-box button", { hasText: t });
   const fensterAuf = async () => { if (!(await page.evaluate(() => tsFensterOffen()))) await page.click("#ts-knopf"); };
   const fensterSichtbar = () => page.locator("#ts-fenster").isVisible();
