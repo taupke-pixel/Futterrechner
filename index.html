@@ -3373,24 +3373,25 @@ Thüringen
   </div>
   `;
 
+  let rest="";   // Tempo (25.12.): alles sammeln und einmal einfügen – vorher wurde die ganze Seite für jedes Futter neu aufgebaut
   // 👉 Eigene Ration der Restmischung (Fritz 02.12.)
-  if(neuAn()) s.innerHTML+=restRationEinstellung();
+  if(neuAn()) rest+=restRationEinstellung();
 
   // 👉 Kategorien aufbauen
   ["kuehe","kuehe2","faersen","bullen","trocken","kaelber"].forEach(cat=>{
-    s.innerHTML+=`
+    rest+=`
     <h3 class="editable" id="edit-${cat}">
     ${globalCfg[cat+"Name"]}<span class="stift">✎</span>
     </h3>
     `;
-    if(cat==="kuehe2") s.innerHTML+=kuehe2Einstellung();
+    if(cat==="kuehe2") rest+=kuehe2Einstellung();
 
     data[cat].items.forEach((it,i)=>{
       let name=it.type==="agf"?globalCfg.agfName:
                it.type==="mlf"?globalCfg.mlfName:
                it.type==="wasser"?globalCfg.wasserName:it.name;
 
-      s.innerHTML+=`
+      rest+=`
       <div class="sort-row ${it.type==='wasser'?'drittes-futter':''}">
         ${sortMode?`
         <div class="sort-arrows">
@@ -3413,6 +3414,7 @@ Thüringen
       </div>`;
     });
   });
+  s.insertAdjacentHTML("beforeend", rest);
 
   // Abschnitt „Kühe Gruppe 2“ kennzeichnen (nur eine Klasse, Aussehen unverändert)
   for(let e=document.getElementById("edit-kuehe2"); e && e.id!=="edit-faersen"; e=e.nextElementSibling) e.classList.add("gruppe2");
