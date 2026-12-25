@@ -16,7 +16,27 @@ function urlZusatz(modus) {
   return modus === "emulator" ? "?emulator=1" : "";
 }
 
+// Bibliotheken (Firebase, QR-Code) aus einem Zwischenspeicher auf diesem PC: ein Aussetzer im Internet lässt sonst zufällig einen Test
+// scheitern (die App startet ohne diese Dateien nicht). Beim ersten Mal wird geladen, danach aus tests/.tmp/bibliotheken gelesen.
+const BIBLIOTHEKEN = path.join(__dirname, ".tmp", "bibliotheken");
+async function bibliothek(url) {
+  const datei = path.join(BIBLIOTHEKEN, url.replace(/^https?:\/\//, "").replace(/[^a-zA-Z0-9.-]/g, "_"));
+  if (fs.existsSync(datei) && fs.statSync(datei).size > 1000) return fs.readFileSync(datei);
+  for (let i = 0; i < 5; i++) {
+    try { const a = await fetch(url); if (a.ok) { const b = Buffer.from(await a.arrayBuffer()); fs.mkdirSync(BIBLIOTHEKEN, { recursive: true }); fs.writeFileSync(datei, b); return b; } } catch (e) { }
+    await new Promise(f => setTimeout(f, 1000));
+  }
+  return null;
+}
+async function bibliothekenZwischenspeichern(context) {
+  await context.route(/gstatic\.com\/firebasejs\/.*\.js|cdnjs\.cloudflare\.com\/ajax\/libs\/.*\.js/, async route => {
+    const b = await bibliothek(route.request().url());
+    if (b) await route.fulfill({ contentType: "text/javascript", headers: { "Access-Control-Allow-Origin": "*" }, body: b }); else await route.continue();
+  });
+}
+
 async function vorbereiten(context, page, modus) {
+  await bibliothekenZwischenspeichern(context);
   // E-Mails werden im Test nie verschickt
   await context.route(/emailjs-com/, route =>
     route.fulfill({ contentType: "text/javascript", body: "window.__mails=[];window.emailjs={init(){},send(s,t,p){window.__mails.push(p);return Promise.resolve({})}};" }));

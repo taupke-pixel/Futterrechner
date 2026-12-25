@@ -39,7 +39,7 @@ Nur geprüft. An Rechnungen und Bedienung ist noch **nichts** geändert. Geände
 | F9 | Doppelt auf den Papierkorb getippt löscht zwei Lieferungen. History wird ohne Rückfrage gelöscht. | **ja** |
 | F10 | Unvollständige Backup-Datei geladen: Die App ist danach leer. | **ja** |
 | F11 | App bleibt über Nacht offen: Der Regenzuschlag von gestern wird am Morgen mitgespeichert. | nein |
-| F12 | Lager ändert sich bei einer Minus-Tierzahl, obwohl nichts gespeichert wird. | **ja** |
+| F12 | Minus-Tierzahl eingetippt und gespeichert: Das Lager ändert sich, obwohl nichts in der History steht. | **ja**, dort entsteht sogar ein Minus-Eintrag |
 | F13 | Browser ohne Internet: Die App startet nur, wenn sie in den letzten etwa 10 Minuten offen war. | **ja** |
 | F14 | Android-App: WLAN da, aber kein Internet → Fehlerseite statt App. | **ja** |
 | F15 | Ist der E-Mail-Dienst nicht erreichbar, startet die App gar nicht. | **ja** |

@@ -216,7 +216,7 @@ async function main() {
     });
 
     // ---- Zusammenführen statt überschreiben (24.12.) ----
-    const bereit = async p => { await zugang.warteAufApp(p, "emulator", true); await p.waitForFunction(() => testGemeinsamBereit && !fmKopieLaeuft && !testGemeinsamLaeuft, null, { timeout: 60000 }); };
+    const bereit = async p => { await zugang.warteAufApp(p, "emulator", true); await p.waitForFunction(() => typeof testGemeinsamBereit !== "undefined" && testGemeinsamBereit && !fmKopieLaeuft && !testGemeinsamLaeuft, null, { timeout: 60000 }); };
     // warten, bis beide Geräte 7 s lang nicht neu geladen haben (alles ausgetauscht)
     const ruhig = async () => {
       for (let i = 0; i < 12; i++) {
@@ -437,6 +437,16 @@ async function main() {
       await H4.close();
     });
 
+    await pruefe("Gemerkte Tage auf dem Handy verloren (leer, unlesbar) → kommen vom Betrieb zurück, auf dem Tablet bleibt alles", async () => {
+      await ruhig();
+      const tage = p => p.evaluate(() => Object.values(fmTage).filter(x => x.rest).length), soll = await tage(T);
+      assert(soll >= 8, "zu wenige Tage: " + soll);
+      for (const kaputt of ["{}", '{"2026-1']) {
+        await H2.evaluate(w => { localStorage.setItem("fmTage", w); testGemeinsamLaedt = true; }, kaputt); await H2.reload(); await ruhig();
+        assert.deepStrictEqual([await tage(H2), await tage(T)], [soll, soll], kaputt);
+      }
+    });
+
     await pruefe("Sperre: Transaktionen gehen nur in die Testkopie, nie in den echten Betrieb", async () => {
       await ruhig();
       const r = await T.evaluate(async bid => { const v = async f => { try { await f(); return "GING"; } catch (e) { return "gesperrt"; } };
@@ -447,7 +457,8 @@ async function main() {
     });
 
     await pruefe("Keine Seitenfehler", async () => {
-      assert.deepStrictEqual(meldungen.filter(x => x.startsWith("SEITENFEHLER")), []);
+      const f = meldungen.filter(x => x.startsWith("SEITENFEHLER")); if (f.length) console.log("   " + f.join(" | "));
+      assert.deepStrictEqual(f, []);
     });
   } finally {
     await browser.close();
