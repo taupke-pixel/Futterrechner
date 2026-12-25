@@ -1008,8 +1008,10 @@ function kopieBasis(k, text){
 function kopieZusammen(k, hier, fern, basis){
   const st=kopieStamm(k), h=kopieLesbar(hier), f=kopieLesbar(fern);
   if(!kopieGeteilt(k) || !h || !f || Array.isArray(h)!==Array.isArray(f)) return basis===undefined || basis===null ? fern : (kopieMarke(k, hier)===kopieMarke(k, fern) ? hier : fern);
-  const th=kopieTeile(k, h), tf=kopieTeile(k, f), b=basis||{}, lagerArt=st==="lager";
+  const th=kopieTeile(k, h), tf=kopieTeile(k, f), b={ ...(basis||{}) }, lagerArt=st==="lager";
   const gleich=(w, n)=>(n in b) && (lagerArt ? gleicherStand(w)===gleicherStand(b[n]) : kopieHash(gleicherStand(w))===b[n]);
+  // hier ist ALLES weg (Speicher verloren)? Das ist kein Löschen – Stand aus dem Betrieb gilt
+  if((Array.isArray(h) || st==="fmTage") && Object.keys(b).length>3 && !Object.keys(b).some(n=>n in th) && !(Array.isArray(h) && h.length)) Object.keys(b).forEach(n=>{ delete b[n]; });
   if(Array.isArray(h)){
     const liste=[];
     Object.entries(tf).forEach(([n,w])=>{ if(n in th) liste.push(gleich(th[n], n) ? w : th[n]); else if(!(n in b)) liste.push(w); });   // hier gelöscht → bleibt gelöscht
@@ -1022,7 +1024,7 @@ function kopieZusammen(k, hier, fern, basis){
   new Set([...Object.keys(th), ...Object.keys(b)]).forEach(n=>{
     if(n in th ? gleich(th[n], n) : !(n in b)) return;   // hier nicht geändert → Stand aus dem Betrieb gilt
     if(!(n in th)){ if(n.includes("|") || !kopieOffeneKarte(h[n])) setzen(n, undefined); return; }
-    if(lagerArt && /\|bestand$/.test(n) && [th[n], tf[n], b[n]].every(x=>typeof x==="number" && isFinite(x))) setzen(n, Math.round((tf[n]+th[n]-b[n])*1e6)/1e6);
+    if(lagerArt && /\|bestand$/.test(n) && [th[n], tf[n], b[n]].every(x=>typeof x==="number" && isFinite(x))) { const dort=tf[n]-b[n]; setzen(n, Math.abs(dort)<1e-6 ? th[n] : Math.round((th[n]+dort)*1e6)/1e6); }   // drüben nichts gebucht → genau der Wert von hier (sonst Rundungsrest = unnötiges Neuladen)
     else setzen(n, th[n]);
   });
   // hier ganz entfernt (Karte, Tag, Produkt)? Keine leere Hülle übrig lassen
@@ -1065,6 +1067,7 @@ async function testGemeinsamStarten(auto){
     const r=await testKopieLesen(null);
     if(!r || !Object.keys(r.daten).length){ melden("Der Stand vom Tablet ist gerade unvollständig – bitte gleich noch einmal versuchen."); return; }
     const m={ hoch:{}, basis:{}, fassung:r.fassung, gesehen:r.zeit ? r.zeit.toISOString() : null };
+    Object.keys(r.daten).forEach(k=>{ if(kopieTeilen(k) && r.daten[k]==="") delete r.daten[k]; });   // leer hochgeladen (ältere Fassung) = nicht da
     if(Object.entries(r.daten).some(([k,v])=>kopieTeilen(k) && !kopieGut(k, v))){ melden("Der Stand vom Tablet ist nicht lesbar – bitte die Testversion am Tablet einmal öffnen."); return; }
     const nicht=k=>TABLET_EIGENE.includes(kopieStamm(k)) || /^fressmenge/.test(k);
     Object.keys(testTabletDatenSchluessel()).forEach(k=>{ if(!nicht(k) && !(k in r.daten)) bereichRohWeg(k); });
@@ -1073,7 +1076,7 @@ async function testGemeinsamStarten(auto){
     localStorage.setItem("eigeneDaten", /^\d{4}-\d\d-\d\d$/.test(r.daten.eigeneDaten||"") ? r.daten.eigeneDaten : fmIso(new Date()));
   }catch(e){ melden("Stand vom Tablet konnte nicht geladen werden ("+(e && (e.code||e.message))+")."); return; }
   cloud.abos.forEach(a=>a()); cloud.abos=[]; cloud.aktiv=false;
-  location.reload();
+  testGemeinsamNeuLaden();
 }
 function testGemeinsamAbo(){
   if(!fmKopieAktiv()) return;
@@ -1104,7 +1107,7 @@ function testGemeinsamNeuLaden(){
   v.style.cssText="position:fixed;inset:0;z-index:99998;background:rgba(0,0,0,.5);color:#fff;display:flex;align-items:center;justify-content:center;text-align:center;padding:20px;font-size:20px";
   v.textContent="⏳ Wird abgeglichen …";
   document.body.appendChild(v);
-  location.reload(); setInterval(()=>location.reload(), 20000);
+  location.reload(); setInterval(()=>location.reload(), 60000);
 }
 function testGemeinsamSpaeter(ms){ clearTimeout(testGemeinsamSpaeter.t); testGemeinsamSpaeter.t=setTimeout(()=>testGemeinsamHolen(), ms); }
 // Erster Start mit dieser Fassung und im Betrieb liegt die Kopie eines ANDEREN Geräts: fragen, welche gilt (die andere bleibt gesichert)
@@ -1125,7 +1128,7 @@ function testGemeinsamFragen(fernHistory, stand){
   const liste=t=>{ const l=kopieLesbar(t); return Array.isArray(l) ? l : []; }, h=liste(bereichRoh("history")), f=liste(fernHistory);
   const art=ua=>/Windows|Macintosh/.test(ua||"") ? "Computer" : /Mobile/.test(ua||"") ? "Handy" : /Android|iPad/.test(ua||"") ? "Tablet" : "";
   const z=stand.zeit && stand.zeit.toDate ? stand.zeit.toDate().toLocaleString("de-DE",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"}) : "";
-  const knopf=(id, titel, l, andere, zusatz)=>`<button id="${id}" class="save-btn" style="display:block;width:100%;margin-top:12px;padding:14px;text-align:left;line-height:1.4;background:${l.length*2<andere.length ? "#6b7680" : "#2e7d32"}">
+  const knopf=(id, titel, l, andere, zusatz)=>`<button id="${id}" class="save-btn" style="display:block;width:100%;margin-top:10px;padding:12px 14px;border-radius:14px;text-align:left;line-height:1.35;background:${l.length*2<andere.length ? "#6b7680" : "#2e7d32"}">
     <b style="font-size:18px">${titel}</b><br><span style="font-size:15px">${l.length} Einträge in der History${l[0] && l[0].datum ? ", neuester "+esc(String(l[0].datum)) : ""}${zusatz}</span>${l.length*2<andere.length ? '<br><span style="font-size:15px">⚠️ viel weniger als auf dem anderen Gerät</span>' : ""}</button>`;
   return new Promise(fertig=>{
     const el=document.createElement("div"); el.id="gemeinsam-wahl"; el.setAttribute("role","dialog"); el.setAttribute("aria-modal","true");
@@ -1206,7 +1209,7 @@ async function testGemeinsamHolen(){
       fmFehlerMerken("Gerätespeicher voll: Abgleich nicht möglich"); const st=document.getElementById("sync-status"); if(st) st.textContent="⚠️ Speicher voll";
       testGemeinsamSpaeter(600000); return;
     }
-    testGemeinsamFremd=fremd; testGemeinsamBereit=true;
+    testGemeinsamFremd=fremd; testGemeinsamBereit=true; testGemeinsamAntwort=null;
     if(aendert){ console.log("Gemeinsame Testdaten: übernommen", Object.keys(neu).join(", ")); testGemeinsamNeuLaden(); return; }   // neu zeichnen; Hochladen geht nach dem Neuladen weiter
     fmKopieAnstossen(true);
   }catch(e){ console.log("Gemeinsame Testdaten:", e && (e.code||e.message)); testGemeinsamSpaeter(30000); }
@@ -1233,7 +1236,7 @@ function testDatenKopieren(){
   localStorage.removeItem("kopieMerker");
   localStorage.setItem("eigeneDaten", fmIso(new Date()));
   cloud.abos.forEach(a=>a()); cloud.abos=[]; cloud.aktiv=false;
-  location.reload();
+  testGemeinsamNeuLaden();
 }
 function testZurueckZumSpiegel(){
   if(!testEigeneDaten()) return;

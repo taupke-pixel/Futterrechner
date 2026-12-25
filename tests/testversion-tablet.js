@@ -333,19 +333,21 @@ async function main() {
         const L = (a, w) => ({ agf: { bestand: a, rot: 2 }, ...(w === undefined ? {} : { wasser: { bestand: w, rot: 2 } }) });
         return {
           lager: z("lager", L(90, 5), L(80, 5), L(100, 5)),                    // −10 und −20 → 70
+          nurHier: z("lager", L(0.1 + 0.2), L(100), L(100)).agf.bestand === 0.1 + 0.2,   // kein Rundungsrest
           altesBackup: z("lager", L(500), L(80, 3), L(100, 5)),               // hier Wasser weg (altes Backup), dort gebucht → keine leere Hülle
           buchungGegenBackup: z("lager", L(100, 3), L(500), L(100, 5)),       // dort Wasser weg, hier gebucht → ganzes Wasser
           karteNull: z("futter", { restRation: { items: [1] }, kuehe: { anz: 1, collapsed: true } }, { restRation: null, kuehe: { anz: 2, collapsed: false } }, { restRation: null, kuehe: { anz: 1 } }),
+          tageVerloren: z("fmTage", { e: { rest: 9 } }, { a: { rest: 1 }, b: { rest: 2 }, c: { rest: 3 }, d: { rest: 4 } }, { a: { rest: 1 }, b: { rest: 2 }, c: { rest: 3 }, d: { rest: 4 } }),
           tagWeg: z("fmTage", {}, { a: { rest: 1, wetter: { t: 1 } } }, { a: { rest: 1 } }),
           tagFeld: z("fmTage", { a: { rest: 1, wetter: { t: 5 } } }, { a: { rest: 1, heu: 2, wetter: { t: 1 } } }, { a: { rest: 1 } }),
           gut: [kopieGut("history", "[]"), kopieGut("history", "null"), kopieGut("history", '[{"id":'), kopieGut("history", "{}"), kopieGut("lager~bullen~x1", ""), kopieGut("futter~bullen", "{}")],
         };
       });
-      assert.strictEqual(r.lager.agf.bestand, 70);
+      assert.strictEqual(r.lager.agf.bestand, 70); assert.strictEqual(r.nurHier, true, "Rundungsrest");
       assert.deepStrictEqual(r.altesBackup, { agf: { bestand: 480, rot: 2 } });
       assert.deepStrictEqual(r.buchungGegenBackup.wasser, { bestand: 3, rot: 2 }); assert.strictEqual(r.buchungGegenBackup.agf.bestand, 500);
       assert.deepStrictEqual(r.karteNull, { restRation: { items: [1] }, kuehe: { anz: 2, collapsed: true } });
-      assert.deepStrictEqual(r.tagWeg, {});
+      assert.deepStrictEqual(r.tagWeg, {}); assert.deepStrictEqual(Object.keys(r.tageVerloren).sort().join(""), "abcde");
       assert.deepStrictEqual(r.tagFeld, { a: { rest: 1, heu: 2, wetter: { t: 5 } } });
       assert.deepStrictEqual(r.gut, [true, false, false, false, false, true]);
     });
@@ -417,6 +419,22 @@ async function main() {
       const h = s.filter(d => d[1].schluessel.stringValue === "history"); assert.strictEqual(h.length, 1, "Sicherungen: " + h.length);
       assert.strictEqual(JSON.parse(h[0][1].wert.stringValue).length, 5);
       await H3.close();
+    });
+
+    await pruefe("Handy schließt sich an, und genau beim Neuladen speichert die alte Seite noch etwas (Wetter, Speichern) → auf dem Tablet geht nichts verloren", async () => {
+      await ruhig();
+      await T.evaluate(() => { for (let i = 1; i <= 8; i++) fmTag("2026-11-0" + i).rest = { kuehe: 100 + i }; fmTageMerken(); fmKopieAnstossen(true); });
+      await warteWert(H2, () => { const t = JSON.parse(localStorage.getItem("fmTage") || "{}"); return !!t["2026-11-08"]; }, true, 60000); await ruhig();
+      const soll = await T.evaluate(() => [historyData.length, lagerData.agf.bestand, Object.values(fmTage).filter(x => x.rest).length]);
+      const H4 = await neueSeite({ ...devices["Pixel 7"] });
+      await H4.context().addInitScript(() => { try { if (!localStorage.getItem("fmtest:probeSpiegel")) { localStorage.setItem("fmtest:nurSpiegel", "1"); localStorage.setItem("fmtest:probeSpiegel", "1"); } } catch (e) {} });
+      await perPin(H4, bid); await H4.waitForFunction(() => historyData.length > 10);
+      await H4.context().route(u => u.pathname === "/" && u.searchParams.has("testversion"), async x => { await new Promise(f => setTimeout(f, 2500)); await x.continue(); });
+      await H4.evaluate(() => { setInterval(() => { if (!localStorage.getItem("eigeneDaten")) return; localStorage.setItem("fmTage", JSON.stringify({ x: { wetter: { regen: 1 } } })); historyData = historyData.slice(2); saveHistoryStorage(); lagerData.agf.bestand = 1; saveLagerStorage(); }, 50); testGemeinsamStarten(); });
+      await H4.waitForFunction(() => { try { return testEigeneDaten() && testGemeinsamBereit; } catch (e) { return false; } }, null, { timeout: 60000 });
+      await H4.waitForTimeout(8000); await bereit(H4); await ruhig();
+      for (const p of [T, H2, H4]) assert.deepStrictEqual(await p.evaluate(() => [historyData.length, lagerData.agf.bestand, Object.values(fmTage).filter(x => x.rest).length]), soll);
+      await H4.close();
     });
 
     await pruefe("Sperre: Transaktionen gehen nur in die Testkopie, nie in den echten Betrieb", async () => {
