@@ -108,7 +108,7 @@ async function main() {
       await zugang.adminSchreiben("betriebe/APPT", { name: "Hof Timer" });
       await zugang.geraetEintragenOeffentlich("APPT", uid, "Tablet Stall");
       await page.reload();
-      await page.waitForFunction(() => document.querySelector("#calc .category"), null, { timeout: 60000 });
+      await page.waitForFunction(() => document.querySelector("html:not(.laedt) #calc .category"), null, { timeout: 60000 });
       await page.evaluate(() => { data.kuehe.anz = 77; save(); return cloudSyncFertig(); });
     });
 
@@ -128,7 +128,7 @@ async function main() {
       adb(`install -r "${NEU}"`);
       starten();
       ({ browser, page } = await verbinde());
-      await page.waitForFunction(() => typeof betriebId !== "undefined" && betriebId && document.querySelector("#calc .category"), null, { timeout: 60000 });
+      await page.waitForFunction(() => typeof betriebId !== "undefined" && betriebId && document.querySelector("html:not(.laedt) #calc .category"), null, { timeout: 60000 });
       assert.strictEqual(await page.evaluate(() => APP_VERSION), "1.3");
       assert.strictEqual(await page.evaluate(() => geraeteUid), uid, "Gerät hat sich geändert");
       assert.strictEqual(await page.evaluate(() => betriebId), "APPT");

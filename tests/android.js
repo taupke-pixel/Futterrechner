@@ -124,7 +124,7 @@ async function main() {  const server = await starteServer(path.join(__dirname, 
       await zugang.adminSchreiben("betriebe/APP", { name: "Hof App" });
       await zugang.geraetEintragenOeffentlich("APP", uid, "Emulator-Handy");
       await page.reload();
-      await page.waitForFunction(() => document.querySelector("#calc .category"), null, { timeout: 60000 });
+      await page.waitForFunction(() => document.querySelector("html:not(.laedt) #calc .category"), null, { timeout: 60000 });
     });
 
     await pruefe("Speichern landet in der Cloud", async () => {
@@ -140,7 +140,7 @@ async function main() {  const server = await starteServer(path.join(__dirname, 
       adb(`shell am force-stop ${PAKET}`);
       adb(`shell am start -n ${PAKET}/de.stallultra.futterrechner.MainActivity --es testUrl "${url}"`);
       ({ browser, page } = await verbinde());
-      await page.waitForFunction(() => document.querySelector("#calc .category"), null, { timeout: 60000 });
+      await page.waitForFunction(() => document.querySelector("html:not(.laedt) #calc .category"), null, { timeout: 60000 });
       assert.strictEqual(await page.evaluate(() => geraeteUid), uid);
       assert.strictEqual(await page.evaluate(() => data.kuehe.anz), 55);
     });
@@ -208,7 +208,7 @@ async function main() {  const server = await starteServer(path.join(__dirname, 
       // In der App gibt es keinen Knopf „In der App öffnen“, sondern direkt „Diesem Betrieb beitreten“
       assert.strictEqual(await page.evaluate(() => document.getElementById("einladung-knopf").textContent.trim()), "Diesem Betrieb beitreten");
       await page.evaluate(() => { document.getElementById("einladung-knopf").click(); return true; });
-      await page.waitForFunction(() => typeof betriebId !== "undefined" && betriebId === "APP" && document.querySelector("#calc .category"), null, { timeout: 60000 });
+      await page.waitForFunction(() => typeof betriebId !== "undefined" && betriebId === "APP" && document.querySelector("html:not(.laedt) #calc .category"), null, { timeout: 60000 });
     });
   } finally {
     await browser.close().catch(() => {});

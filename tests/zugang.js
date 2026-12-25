@@ -38,8 +38,9 @@ async function bibliothekenZwischenspeichern(context) {
 async function vorbereiten(context, page, modus) {
   await bibliothekenZwischenspeichern(context);
   // E-Mails werden im Test nie verschickt
+  await context.addInitScript(() => { window.__mails = []; });   // EmailJS wird erst beim Abschicken geladen (Paket 5)
   await context.route(/emailjs-com/, route =>
-    route.fulfill({ contentType: "text/javascript", body: "window.__mails=[];window.emailjs={init(){},send(s,t,p){window.__mails.push(p);return Promise.resolve({})}};" }));
+    route.fulfill({ contentType: "text/javascript", body: "window.__mails=window.__mails||[];window.emailjs={init(){},send(s,t,p){window.__mails.push(p);return Promise.resolve({})}};" }));
   // Einstellungs-Gruppen (13.12.2026) im Test von Anfang an offen, damit die Tests die Felder wie bisher bedienen können
   // (gemerkter Zustand im Gerät hat Vorrang; tests/einst-gruppen.js prüft das Auf-/Zuklappen selbst)
   await context.addInitScript(() => { window.einstGruppenTestOffen = true; window.einfuehrungTestAus = true; });   // Einführung (22.12.) im Test aus
@@ -102,7 +103,7 @@ async function warteAufApp(page, modus, schonEingetragen) {
     zustand.set(page, { betriebId, uid });
     await page.reload();
   }
-  await page.waitForFunction(() => document.querySelector("#calc .category") !== null && document.getElementById("backupFile"), null, { timeout: 30000 });
+  await page.waitForFunction(() => document.querySelector("html:not(.laedt) #calc .category") !== null && document.getElementById("backupFile"), null, { timeout: 30000 });
 }
 
 async function vorNeuladen(page, modus) {
@@ -150,8 +151,15 @@ async function verwaltungsPinSetzen(betriebId, pin) {
   });
 }
 
+// Bereich Fressmenge einschalten (ohne Wetter-/Herdenmanager-Abruf, ohne Einführung). Seit 25.12.2026 gibt es alle neuen Funktionen nur
+// damit – ausgeschaltet sieht die App aus und rechnet wie die normale App.
+async function fressmengeAn(page) {
+  await page.evaluate(() => { fmWetterHolen = async () => { }; fmStallzahlenHolen = async () => { }; if (!fmAn()) fmHauptschalter(true); einfOffen = null; einfMerken("milch"); einfBauen(); buildSettings(); buildCalc(); buildHistory(); });
+}
+
 module.exports = {
+  fressmengeAn,
   verwaltungsPinSetzen,
-  erkenneModus, urlZusatz, vorbereiten, warteAufApp, vorNeuladen, zweitesGeraet, aufraeumen,
+  erkenneModus, urlZusatz, vorbereiten, warteAufApp, warteAufUid, vorNeuladen, zweitesGeraet, aufraeumen,
   geraetEintragenOeffentlich: geraetEintragen, adminSchreiben
 };

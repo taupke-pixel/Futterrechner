@@ -94,7 +94,7 @@ async function main() {
   const A = await neuesAltesGeraet();
   await attrappeAn(A.context);
   await A.page.goto(`http://localhost:${PORT}/`);
-  await A.page.waitForFunction(() => document.querySelector("#calc .category"));
+  await A.page.waitForFunction(() => document.querySelector("html:not(.laedt) #calc .category"));
   await A.page.setInputFiles("#backupFile", { name: "b.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(S1.backup)) });
   await A.page.waitForFunction(() => historyData.length > 10);
   // Wie im Alltag: neue MLF-Lieferung, Kühe speichern, Tierzahl und Warnstufe ändern
@@ -110,7 +110,7 @@ async function main() {
   await A.page.evaluate(() => { lagerData.agf.orange = 14; saveLagerStorage(); data.restbullen = { rest: 0, ziel: 0, anz: 0, collapsed: false }; });
   // Seite neu laden: genau das sieht der Nutzer heute auf der alten Seite
   await A.page.reload();
-  await A.page.waitForFunction(() => document.querySelector("#calc .category"));
+  await A.page.waitForFunction(() => document.querySelector("html:not(.laedt) #calc .category"));
   const vorher = await schnappschuss(A.page);
   server.close(); await new Promise(r => setTimeout(r, 300));
 
@@ -174,7 +174,7 @@ async function main() {
     const B = await neuesAltesGeraet();
     await attrappeAn(B.context);
     await B.page.goto(`http://localhost:${PORT}/`);
-    await B.page.waitForFunction(() => document.querySelector("#calc .category"));
+    await B.page.waitForFunction(() => document.querySelector("html:not(.laedt) #calc .category"));
     const aelter = JSON.parse(JSON.stringify(S1.backup));
     aelter.historyData = aelter.historyData.slice(5);
     aelter.lagerData.agf.bestand = 999;

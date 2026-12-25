@@ -32,7 +32,7 @@ async function betriebRoh(bid) {
   return t.join("\n");
 }
 
-const KOPIE_NICHT_HOCH_TEST = ["kopieMerker", "datenBetrieb", "cloudLeer"];
+const KOPIE_NICHT_HOCH_TEST = ["kopieMerker", "datenBetrieb", "cloudLeer", "standVon", "nochOffen"];
 async function main() {
   const server = await starteServer(path.join(__dirname, ".."), PORT);
   const browser = await chromium.launch();

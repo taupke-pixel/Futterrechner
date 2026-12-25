@@ -5,7 +5,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Futterrechner</title>
-<!-- App-Look 13.12.2026: „Zum Startbildschirm hinzufügen“ wie eine App (nur Aussehen, kein Service-Worker, Laden bleibt gleich) -->
+<!-- App-Look 13.12.2026: „Zum Startbildschirm hinzufügen“ wie eine App (Start ohne Internet: sw.js, siehe Abschnitt „OHNE INTERNET UND UPDATES“) -->
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#2f3b45">
 <meta name="mobile-web-app-capable" content="yes">
@@ -98,9 +98,8 @@ var FRESSMENGE_START = (function(){ try{ return (JSON.parse(bereichRoh("fressmen
 <script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-app.js"></script>
 <script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-auth.js"></script>
 <script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-firestore.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/emailjs-com@3/dist/email.min.js"></script>
 <!-- QR-Code wird im Gerät selbst erzeugt (kein fremder Dienst sieht die Einladung) -->
-<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
+<script async src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
 
 <style>
 body{font-family:Arial;margin:0;background:#eef1f4}
@@ -316,6 +315,8 @@ td:first-child,th:first-child{overflow-wrap:anywhere}
   table{font-size:13px}
   th,td{padding:6px 2px}
 }
+html.laedt #calc{pointer-events:none}
+html.laedt #calc input,html.laedt #calc button{opacity:.45}
 </style>
 <!-- SCHALTER FRESSMENGE: Blöcke mit class="nur-neu" gelten nur bei eingeschalteter Fressmenge (siehe ansichtArtZeigen) -->
 <style class="nur-neu">
@@ -1280,7 +1281,13 @@ db.enablePersistence({synchronizeTabs:true})
 const approveID = urlParams.get("approve");
 const denyID = urlParams.get("deny");
 
-emailjs.init("d0IUYI7pT5TJM46BC");
+// E-Mail-Dienst (EmailJS) erst laden, wenn eine Zugangsanfrage verschickt wird – die App startet auch ohne ihn (F15)
+function mailLaden(){
+  return (window.emailjs ? Promise.resolve() : new Promise((ok,nein)=>{
+    const s=document.createElement("script"); s.src="https://cdn.jsdelivr.net/npm/emailjs-com@3/dist/email.min.js";
+    s.onload=ok; s.onerror=()=>nein(new Error("E-Mail-Dienst nicht erreichbar")); document.head.appendChild(s);
+  })).then(()=>emailjs.init("d0IUYI7pT5TJM46BC"));
+}
 
 // Alte Geräte-ID (vor dem Umbau). Kein Sicherheitsmerkmal mehr – wird nur in der Anfrage mitgeschickt,
 // damit Fritz sieht, ob das Gerät früher schon freigegeben war.
@@ -5207,6 +5214,7 @@ async function anfrageSenden(){
     const basis=location.origin+location.pathname;
     const zusatz=mitEmulator ? "&emulator=1" : "";
     try{
+      await mailLaden();
       await emailjs.send("service_6z9n3x9","template_e598pub",{
         name: vorname+" "+nachname,
         email: email,
@@ -5887,6 +5895,8 @@ const cloud = {
   basis:{ futter:null, einstellungen:null },
   vomServer:{},                // art → true, sobald der Server den Stand bestätigt hat (nicht nur der Zwischenspeicher im Gerät)
   unklar:{},                   // art → true: Zwischenspeicher ist leer und der Server hat noch nicht geantwortet
+  verbunden:false,             // true = die Rationen kommen gerade frisch vom Server (nicht nur aus dem Gerätespeicher)
+  verbindungSeit:Date.now(),   // seit wann „verbunden“ so ist
   unterwegs:0,                 // Schreibpakete, die noch nicht beim Server angekommen sind (F17)
   abgelehnt:false,             // der Server hat ein Paket abgelehnt
   wartetAufBlur:false,
@@ -6349,6 +6359,7 @@ function cloudAbonnieren(){
     };
     const empfangen=(art, wert, meta, leer)=>{
       if(!meta.fromCache && !meta.hasPendingWrites) cloudLeerMerken(art, leer);
+      if(art==="futter") verbindungMelden(!meta.fromCache); else if(!meta.fromCache) standMerken();
       if(!erledigt){
         erst[art]={ wert, ausCache:meta.fromCache, leer };
         pruefeFertig();
@@ -6378,6 +6389,12 @@ function cloudAbonnieren(){
         empfangen(art, alle, q.metadata, alle.length===0);
       }, e=>{ cloudFehler(e); fehler(e); }));
     });
+    setTimeout(()=>{
+      if(erledigt) return;
+      const leer=cloudLeerLesen().arten;
+      arten.forEach(a=>{ if(!erst[a] && leer[cloudLeerSchluessel(a)]) erst[a]={ wert:(a==="history" || a==="lieferungen") ? [] : null, ausCache:true, leer:true }; });
+      pruefeFertig();
+    }, 1500);
     // Eigener Geräte-Eintrag: verschwindet er, wurde dieses Gerät aus dem Betrieb entfernt
     cloud.abos.push(ref.collection("geraete").doc(geraeteUid).onSnapshot(s=>{
       if(!s.exists && !s.metadata.fromCache) geraetEntfernt();
@@ -6398,7 +6415,7 @@ async function pruefeGeraetNochDa(){
 // Gerät wurde entfernt: Daten des Betriebs von diesem Gerät löschen, Zugangsseite zeigen
 const BETRIEB_EINTRAEGE=["futter","gCfg","history","lager","lieferungen","lagerEigene","hiddenWarnings","fressmenge","fressmengeZeiten","fressmengeStand",
   "fressmengeVorAbgleich","fressmengeBetrieb","fmTage","fmRestZuletzt","fmZu","fmMlp","fmStallzahlen","fmFehler","tsSeite","bereich","bereichBullenDa","bereichImport",
-  "bereichLagerWechsel","bereichLagerZusammen","betriebVorUebernahme","cloudLeer","eigeneDaten","kopieMerker","tabletAnsehen","vorTabletAnsehen","datenBetrieb"];
+  "bereichLagerWechsel","bereichLagerZusammen","betriebVorUebernahme","cloudLeer","standVon","eigeneDaten","kopieMerker","tabletAnsehen","vorTabletAnsehen","datenBetrieb"];
 function betriebDatenWeg(){
   const vorn=istTestversion ? "fmtest:" : "", weg=[], schluessel=Storage.prototype.key;
   for(let i=0;i<localStorage.length;i++){ const n=schluessel.call(localStorage,i); if(n && n.indexOf(vorn)===0 && BETRIEB_EINTRAEGE.includes(n.slice(vorn.length).split("~")[0])) weg.push(n.slice(vorn.length)); }
@@ -6423,13 +6440,33 @@ function zeigeSyncStatus(zustand){
   if(!cloud.aktiv){ el.textContent=""; return; }
   if(cloud.abgelehnt){ el.textContent="⚠️ nicht gespeichert"; return; }
   const offen = Object.keys(cloud.offen).length>0 || cloud.unterwegs>0;
-  el.textContent = !navigator.onLine
-    ? (offen ? "📴 offline – wird gespeichert, sobald Netz da ist" : "📴 offline")
-    : (offen ? "⏳ speichert…" : "☁️ gespeichert");
+  // Verbindung weg: Handy sagt es selbst, oder der Server antwortet seit 10 Sekunden nicht (WLAN ohne Internet)
+  const weg = navigator.onLine===false || (!cloud.verbunden && Date.now()-cloud.verbindungSeit>10000);
+  el.textContent = weg ? "📴 offline"+standText()+(offen ? " · Eingaben warten" : "")
+    : (offen || !cloud.verbunden) ? "⏳ wird abgeglichen" : "☁️ gespeichert";
 }
+// „Stand von“: wann dieses Gerät zuletzt mit dem Betrieb abgeglichen war – ohne Netz sichtbar (z. B. wenn ein anderes Gerät etwas umstellt)
+function standMerken(sofort){
+  if(!cloud.verbunden || istTestversion && testEigeneDaten()) return;
+  const jetzt=Date.now(); if(!sofort && jetzt-(standMerken.zuletzt||0)<60000) return;
+  standMerken.zuletzt=jetzt; try{ localStorage.setItem("standVon", String(jetzt)); }catch(e){}
+}
+function standText(){
+  const z=Number(localStorage.getItem("standVon")); if(!z) return "";
+  const d=new Date(z), uhr=d.toLocaleTimeString("de-DE",{hour:"2-digit",minute:"2-digit"});
+  return " · Stand "+(d.toDateString()===new Date().toDateString() ? "" : d.toLocaleDateString("de-DE",{day:"2-digit",month:"2-digit"})+" ")+uhr+" Uhr";
+}
+function verbindungMelden(da){
+  if(da!==cloud.verbunden){ cloud.verbunden=da; cloud.verbindungSeit=Date.now(); if(!da) setTimeout(()=>zeigeSyncStatus(), 10500); }
+  standMerken(); if(cloud.aktiv) zeigeSyncStatus();
+}
+setTimeout(()=>zeigeSyncStatus(), 10500);   // nie eine Antwort bekommen (WLAN ohne Internet beim Öffnen)
 window.addEventListener("online",()=>zeigeSyncStatus());
 window.addEventListener("offline",()=>zeigeSyncStatus());
-document.addEventListener("visibilitychange",()=>{ if(document.visibilityState==="hidden") cloudSchreiben(); });
+document.addEventListener("visibilitychange",()=>{
+  if(document.visibilityState==="hidden"){ cloudSchreiben(); standMerken(true); }
+  else if(!cloud.verbunden){ cloud.verbindungSeit=Date.now(); setTimeout(()=>zeigeSyncStatus(), 10500); zeigeSyncStatus(); }   // wieder geöffnet: der Verbindung kurz Zeit lassen
+});
 window.addEventListener("pagehide",()=>cloudSchreiben());
 
 // Der Bereich „Betrieb“ erscheint im Tab Einstellungen unter den bisherigen Einstellungen
@@ -7140,7 +7177,9 @@ function fmSendenJetzt(){
   fmSync.offen.clear();
   if(fmSync.umfangSenden){ daten.umfang=Math.max(fmSync.umfang, s.umfang||0); felder.push("umfang"); s.umfang=daten.umfang; fmSync.umfangSenden=false; }
   if(felder.length===2) return;
-  fmSync.ref.set(daten, { mergeFields:felder }).catch(e=>{
+  cloud.unterwegs++; zeigeSyncStatus();
+  fmSync.ref.set(daten, { mergeFields:felder }).then(()=>{ cloud.unterwegs--; zeigeSyncStatus(); }, e=>{
+    cloud.unterwegs--; zeigeSyncStatus();
     console.log("Fressmenge-Einstellungen nicht gespeichert:", e && (e.code||e.message));
     fmWarnungZeigen("Fressmenge-Einstellungen nicht gespeichert"+(e && e.code ? " ("+e.code+")" : ""));
   });
@@ -11037,7 +11076,7 @@ function fmRestNassZurueck(){
 // Gerätespeicher der Testversion nach test/{betriebId}/kopie/… geschrieben – je Eintrag ein Dokument (große in Teilen),
 // nur geänderte Einträge. Dazu ein Fehlerprotokoll (fmFehler). Lesen/schreiben dürfen dort nur Geräte des Betriebs (Regel).
 let fmKopieTimer=null, fmKopieLaeuft=false;
-const KOPIE_NICHT_HOCH=["kopieMerker","datenBetrieb","cloudLeer"];   // Merker der gemeinsamen Testdaten (gehört zum Gerät)
+const KOPIE_NICHT_HOCH=["kopieMerker","datenBetrieb","cloudLeer","standVon"];   // Merker der gemeinsamen Testdaten (gehört zum Gerät)
 function fmKopieAktiv(){ return istTestversion && testEigeneDaten() && !testTabletAnsehen() && !!betriebId && !!(auth && auth.currentUser); }
 function fmKopieAnstossen(sofort, ms){
   if(!istTestversion || !testEigeneDaten() || testTabletAnsehen()) return;   // „Tablet ansehen“: nie hochladen
@@ -11230,6 +11269,65 @@ function altDatenHerunterladen(schluessel){
   a.click();
 }
 
+// OHNE INTERNET UND UPDATES (Fritz 25.12.2026, Paket 5) ------------------------------------------------------------------------
+// Schlechtes Netz: Firebase fragt beim Start zuerst den Server nach der Anmeldung und wartet dabei bis zu 30 Sekunden. Ist das Gerät
+// schon freigegeben, reichen 2,5 Sekunden – danach gilt die gemerkte Anmeldung (wie im Flugmodus).
+let anmeldungKurz = !!betriebId;
+(function(){
+  const oeffnen=XMLHttpRequest.prototype.open, senden=XMLHttpRequest.prototype.send;
+  XMLHttpRequest.prototype.open=function(m, u){ this.anmeldung=/identitytoolkit|securetoken/.test(String(u)); return oeffnen.apply(this, arguments); };
+  XMLHttpRequest.prototype.send=function(){
+    if(this.anmeldung && anmeldungKurz){ const t=setTimeout(()=>{ try{ this.abort(); }catch(e){} }, 2500); this.addEventListener("loadend", ()=>clearTimeout(t)); }
+    return senden.apply(this, arguments);
+  };
+})();
+// Sofort die Zahlen vom Gerät zeigen; tippen geht, sobald die Daten des Betriebs geladen sind (kurz blass, damit nichts verloren geht)
+function vorschauZeigen(){
+  if(!betriebId || localStorage.getItem("futter")===null || (localStorage.getItem("datenBetrieb")||betriebId)!==betriebId) return;
+  document.documentElement.classList.add("laedt");
+  try{ buildCalc(); }catch(e){ console.log("Vorschau:", e); document.getElementById("calc").innerHTML=""; }
+}
+// Neu laden, ohne dass halb Eingetragenes oder der offene Reiter verloren geht
+function neuLadenMitMerken(){ testGemeinsamMerken(); location.reload(); }
+// Neue Fassung der App: beim Öffnen kommt sie von selbst. Bleibt die App lange offen, wird nachgesehen und nur dann neu geladen, wenn
+// gerade niemand etwas macht: kein Feld offen, nichts unterwegs, kein Timer, kein Fenster offen, 2 Minuten nichts berührt.
+const FASSUNG_GELADEN=Date.parse(document.lastModified)||0, UPDATE_AN=!["localhost","127.0.0.1"].includes(location.hostname) || urlParams.get("sw")==="1";
+let fassungNeu=false, fassungGeprueft=Date.now(), letzteBedienung=Date.now(), verstecktSeit=0, UPDATE_RUHE=120000;
+["pointerdown","keydown","input"].forEach(a=>document.addEventListener(a, ()=>{ letzteBedienung=Date.now(); }, true));
+function geradeRuhig(ruhe){
+  const a=document.activeElement, sichtbar=id=>{ const e=document.getElementById(id); return !!e && !e.classList.contains("hidden") && getComputedStyle(e).display!=="none"; };
+  if(a && /^(INPUT|SELECT|TEXTAREA)$/.test(a.tagName)) return false;
+  if(!cloud.aktiv && !(istTestversion && testEigeneDaten())) return false;
+  if(Object.keys(cloud.offen).length || cloud.unterwegs>0 || timer.laeuft || sortMode) return false;
+  if(sichtbar("calc2") || document.documentElement.classList.contains("ts-offen") || document.querySelector('[role="dialog"],[aria-modal="true"]')) return false;
+  if(["accessBlock","einladungBlock","freigabeBlock","pinDialog"].some(sichtbar) || aktiveEinladung) return false;
+  return Date.now()-letzteBedienung>=ruhe;
+}
+async function fassungPruefen(){
+  if(!UPDATE_AN || navigator.onLine===false || !FASSUNG_GELADEN) return;
+  fassungGeprueft=Date.now();
+  try{
+    const a=await fetch(seitenAdresse(), { method:"HEAD", cache:"no-store" }), z=Date.parse(a.headers.get("last-modified")||"");
+    if(a.ok && z>FASSUNG_GELADEN+1000) fassungNeu=true;
+  }catch(e){}
+}
+setInterval(async ()=>{
+  if(document.visibilityState!=="visible") return;
+  if(!fassungNeu && Date.now()-fassungGeprueft>1800000) await fassungPruefen();
+  if(fassungNeu && geradeRuhig(UPDATE_RUHE)) neuLadenMitMerken();
+}, 30000);
+document.addEventListener("visibilitychange", async ()=>{
+  if(document.visibilityState==="hidden"){ verstecktSeit=Date.now(); return; }
+  if(!verstecktSeit || Date.now()-verstecktSeit<600000) return;   // nach mehr als 10 Minuten wieder geöffnet: gleich nachsehen
+  const seit=Date.now(); await fassungPruefen();
+  if(fassungNeu && letzteBedienung<seit && geradeRuhig(0)) neuLadenMitMerken();
+});
+// Dienst sw.js: legt Seite und Bibliotheken auf dem Gerät ab, damit die App ohne Internet startet
+if(UPDATE_AN && "serviceWorker" in navigator && window.isSecureContext) window.addEventListener("load", ()=>setTimeout(()=>{
+  navigator.serviceWorker.register("sw.js").catch(e=>console.log("Start ohne Internet nicht eingerichtet:", e && e.message));
+  try{ if(navigator.userAgent.includes("Chrome/") && navigator.storage && navigator.storage.persist) navigator.storage.persist(); }catch(e){}   // Speicher nicht von selbst leeren
+}, 1500));
+
 // Anonyme Geräte-Anmeldung: jedes Gerät bekommt eine feste Kennung (uid)
 function anmelden(){
   return new Promise((ok,fehler)=>{
@@ -11242,6 +11340,7 @@ function anmelden(){
 }
 
 function zeigeApp(){
+  document.documentElement.classList.remove("laedt"); anmeldungKurz=false;
   buildCalc();
   buildSettings();
   buildCalc2();
@@ -11257,6 +11356,7 @@ function zeigeApp(){
 }
 
 async function starten(){
+  vorschauZeigen();
   zeigeSyncStatus("laden");
   try{
     const user=await anmelden();
@@ -11270,7 +11370,12 @@ async function starten(){
   // Zu welchem Betrieb gehört dieses Gerät?
   let zuordnung=null;
   try{
-    const z=await db.collection("geraetezuordnung").doc(geraeteUid).get();
+    const dok=db.collection("geraetezuordnung").doc(geraeteUid);
+    // Steht die Zuordnung schon im Gerät, gleich starten; der Server wird im Hintergrund gefragt (umgezogen → neu laden, entfernt → Zugangsseite)
+    let z=null;
+    if(betriebId) try{ z=await dok.get({source:"cache"}); if(!z.exists || z.data().betriebId!==betriebId) z=null; }catch(e){ z=null; }
+    if(z) dok.get({source:"server"}).then(n=>{ if(!n.exists) geraetEntfernt(); else if(n.data().betriebId!==z.data().betriebId) location.reload(); }).catch(e=>{ if(e.code==="permission-denied") geraetEntfernt(); });
+    else z=await dok.get();
     zuordnung = z.exists ? z.data().betriebId : null;
   }catch(e){
     // ohne Netz und nicht im Zwischenspeicher: bisherigen Betrieb weiter benutzen
@@ -11300,7 +11405,8 @@ async function starten(){
   // Testversion mit eigener Kopie: es gelten die Daten in diesem Gerät, kein Abgleich mit dem Betrieb
   if(testEigeneDaten()){
     cloud.aktiv=false; zeigeApp();
-    const st=document.getElementById("sync-status"); if(st) st.textContent = testTabletAnsehen() ? "📱 Stand vom Tablet" : "📱 Testdaten";
+    const st=document.getElementById("sync-status"); const zeigeTest=()=>{ if(st) st.textContent = (testTabletAnsehen() ? "📱 Stand vom Tablet" : "📱 Testdaten")+(navigator.onLine===false ? " · 📴 offline" : ""); };
+    zeigeTest(); ["online","offline"].forEach(x=>window.addEventListener(x, ()=>setTimeout(zeigeTest,0)));
     testTabletAbo(); testGemeinsamAbo(); if(!testTabletAnsehen()) fmSicher(testGemeinsamZurueckholen);
     return;
   }
@@ -11317,6 +11423,8 @@ async function starten(){
         else zeigeSyncStatus("warte");
         return;
       }
+      // Inzwischen einem anderen Betrieb zugeordnet (im Gerät stand noch der alte)? Dann nichts löschen, nur neu laden
+      try{ const n=await db.collection("geraetezuordnung").doc(geraeteUid).get({source:"server"}); if(n.exists && n.data().betriebId!==betriebId){ location.reload(); return; } }catch(x){}
       // Zuordnung zeigt auf einen Betrieb, in dem das Gerät nicht (mehr) steht → Zuordnung löschen, neu anfragen
       try{ await db.collection("geraetezuordnung").doc(geraeteUid).delete(); }catch(x){}
       geraetEntfernt();
@@ -11324,15 +11432,21 @@ async function starten(){
     return;
   }
   cloud.aktiv=true;
-  if(!istTestversion){ cloud.unterwegs++; db.waitForPendingWrites().catch(()=>{}).then(()=>{ cloud.unterwegs--; zeigeSyncStatus(); }); }   // wartet noch etwas vom letzten Mal?
+  if(!istTestversion){   // wartet noch etwas vom letzten Mal?
+    let gesendet=false, wartet=false;
+    db.waitForPendingWrites().catch(()=>{}).then(()=>{ gesendet=true; if(wartet) cloud.unterwegs--; zeigeSyncStatus(); });
+    setTimeout(()=>{ if(!gesendet){ wartet=true; cloud.unterwegs++; zeigeSyncStatus(); } }, 400);
+  }
   testTabletPruefen();
   if(cloud.lagerNachsenden && !istTestversion){ cloud.lagerNachsenden=false; cloudSpeichern("lager"); }
   zeigeSyncStatus();
   zeigeApp();
+  fmSicher(testGemeinsamZurueckholen);
 }
 
 // Kein Betrieb zugeordnet → Zugang anfragen (oder warten, falls schon angefragt)
 function zeigeZugangsseite(){
+  document.documentElement.classList.remove("laedt"); document.getElementById("calc").innerHTML="";
   document.getElementById("agb-fassung").textContent=AGB_FASSUNG;
   document.getElementById("datenschutz-fassung").textContent=DATENSCHUTZ_FASSUNG;
   showRequestForm();
@@ -12000,6 +12114,8 @@ function bmBereichSchliessen(){
 async function bereichWechseln(ziel){
   ziel = ziel==="bullen" ? "bullen" : "milch";
   if(ziel===BEREICH || bmWechseltGerade) return;
+  // Browser ohne Internet und ohne Ablage auf dem Gerät: das Neuladen würde die App verschwinden lassen
+  if(navigator.onLine===false && UPDATE_AN && !window.FutterrechnerApp && !(navigator.serviceWorker && navigator.serviceWorker.controller)){ alert("Ohne Internet geht das Umschalten gerade nicht."); return; }
   bmWechseltGerade=true;
   await bmAllesSchicken();
   if(ziel==="bullen") localStorage.setItem("bereich","bullen"); else localStorage.removeItem("bereich");
@@ -12020,7 +12136,9 @@ function bmLagerArtPruefen(){
   }
   if(id===BEREICH_LAGER || bmNeuLaden) return;
   bmNeuLaden=true;
-  setTimeout(async ()=>{ await bmAllesSchicken(); location.reload(); }, 0);
+  // Tippt gerade jemand, erst danach; das Liefer-Formular und der Reiter bleiben erhalten
+  const laden=async ()=>{ const a=document.activeElement; if(a && /^(INPUT|SELECT|TEXTAREA)$/.test(a.tagName)){ setTimeout(laden, 700); return; } await bmAllesSchicken(); neuLadenMitMerken(); };
+  setTimeout(laden, 0);
 }
 
 // --- Lager + Lieferungen gemeinsam / getrennt (Einstellung des Bullen-Bereichs, gilt für alle Geräte; Standard gemeinsam) ---

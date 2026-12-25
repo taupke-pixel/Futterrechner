@@ -13,5 +13,5 @@ for ($i = 0; $i -lt 48; $i++) {
 }
 Set-Location (Join-Path $PSScriptRoot "..")
 firebase emulators:exec --only auth,firestore --project demo-futterrechner $Befehl 2>&1 |
-  Where-Object { $_ -notmatch "^\s*(i|\+|!)\s" -and $_ -notmatch "^\s*$" }
+  Where-Object { $_ -notmatch "^(i|\+|!)\s" -and $_ -notmatch "^\s*$" }
 exit $LASTEXITCODE
