@@ -32,7 +32,7 @@ async function betriebRoh(bid) {
   return t.join("\n");
 }
 
-const KOPIE_NICHT_HOCH_TEST = ["kopieMerker", "datenBetrieb", "cloudLeer", "standVon", "nochOffen"];
+const KOPIE_NICHT_HOCH_TEST = ["kopieMerker", "datenBetrieb", "cloudLeer", "standVon", "nochOffen", "neueWerte"];
 async function main() {
   const server = await starteServer(path.join(__dirname, ".."), PORT);
   const browser = await chromium.launch();
@@ -125,7 +125,9 @@ async function main() {
     });
 
     await pruefe("Kühe + Gruppe 2 zusammen speichern: zwei Einträge (Kühe, Gruppe 2) mit Uhrzeit; Lager sinkt genau um deren AGF/MLF/Wasser; doppelt speichern gesperrt", async () => {
-      await T.evaluate(() => { data.kuehe.anz = 38.5; data.kuehe2.anz = 57.2; save(); buildCalc(); });
+      await T.evaluate(() => { data.kuehe.anz = 38.5; data.kuehe2.anz = 57.2;
+        // Gruppe 2 braucht eine Ration – ohne wird seit R8 (25.12.) kein leerer Eintrag mehr gespeichert
+        [["Maissilage", 18], ["Grassilage", 8]].forEach(([name, kg], i) => Object.assign(data.kuehe2.items[i], { name, kg })); data.kuehe2.items.find(i => i.type === "agf").kg = 2; save(); buildCalc(); });
       const vor = await lager();
       const r = await T.evaluate(() => { const n = historyData.length; zusammenSpeichern(); return { neu: historyData.length - n, e: historyData.slice(0, 2) }; });
       assert.strictEqual(r.neu, 2);

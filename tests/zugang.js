@@ -151,14 +151,14 @@ async function verwaltungsPinSetzen(betriebId, pin) {
   });
 }
 
-// Bereich Fressmenge einschalten (ohne Wetter-/Herdenmanager-Abruf, ohne Einführung). Seit 25.12.2026 gibt es alle neuen Funktionen nur
-// damit – ausgeschaltet sieht die App aus und rechnet wie die normale App.
-async function fressmengeAn(page) {
-  await page.evaluate(() => { fmWetterHolen = async () => { }; fmStallzahlenHolen = async () => { }; if (!fmAn()) fmHauptschalter(true); einfOffen = null; einfMerken("milch"); einfBauen(); buildSettings(); buildCalc(); buildHistory(); });
+// Neue Rechenwege ohne die Fressmenge-Anzeige (so rechnet der Bereich Bullenmast, wenn dort die Fressmenge aus ist): alte Felder, neue Rechnung.
+// Im Bereich Milchvieh gibt es das seit 25.12.2026 nicht mehr (aus = wie die normale App) – hier für die Tests der Rechnung. Vor page.goto aufrufen.
+async function neueRechnung(context) {
+  await context.addInitScript(() => document.addEventListener("DOMContentLoaded", () => { neuAn = () => true; }));
 }
 
 module.exports = {
-  fressmengeAn,
+  neueRechnung,
   verwaltungsPinSetzen,
   erkenneModus, urlZusatz, vorbereiten, warteAufApp, warteAufUid, vorNeuladen, zweitesGeraet, aufraeumen,
   geraetEintragenOeffentlich: geraetEintragen, adminSchreiben

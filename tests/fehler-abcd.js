@@ -30,12 +30,11 @@ async function geraet(browser, port) {
   page.on("pageerror", e => g.meldungen.push("SEITENFEHLER: " + e.message));
   await page.clock.setFixedTime(new Date(S1.heute));
   await zugang.vorbereiten(context, page, "emulator");
+  if (port === PORT_NEU) await zugang.neueRechnung(context);
   await page.goto(`http://localhost:${port}/?emulator=1`);
   await zugang.warteAufApp(page, "emulator");
   await backupLaden(g, S1.backup);
   await page.waitForFunction(() => historyData.length > 10, null, { timeout: 20000 });
-  // Gruppe 2, eigene Ration der Restmischung usw. gibt es seit 25.12. nur noch mit eingeschalteter Fressmenge (aus = wie die normale App)
-  if (port === PORT_NEU) await zugang.fressmengeAn(page);
   await page.evaluate(() => cloudSyncFertig());
   return g;
 }

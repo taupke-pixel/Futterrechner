@@ -57,11 +57,11 @@ async function oeffne(browser, port) {
   page.on("pageerror", e => meldungen.push("SEITENFEHLER: " + e.message));
   await page.clock.setFixedTime(new Date(S1.heute));
   await zugang.vorbereiten(context, page, "emulator");
+  if (port === PORT_NEU) await zugang.neueRechnung(context);
   await page.goto(`http://localhost:${port}/?emulator=1`);
   await zugang.warteAufApp(page, "emulator");
   await page.setInputFiles("#backupFile", { name: "b.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(BACKUP)) });
   await page.waitForFunction(() => historyData.length > 10);
-  if (port === PORT_NEU) await zugang.fressmengeAn(page);
   await page.waitForTimeout(500);
   return { context, page, meldungen };
 }
@@ -169,6 +169,7 @@ async function main() {
       p.on("dialog", d => d.accept());
       await p.clock.setFixedTime(new Date(S1.heute));
       await zugang.vorbereiten(ctx, p, "emulator");
+      await zugang.neueRechnung(ctx);
       await p.goto(`http://localhost:${PORT_NEU}/?emulator=1`);
       await p.waitForFunction(() => typeof geraeteUid !== "undefined" && geraeteUid, null, { timeout: 30000 });
       await p.waitForFunction(() => document.getElementById("accessBlock").style.display === "flex", null, { timeout: 30000 });

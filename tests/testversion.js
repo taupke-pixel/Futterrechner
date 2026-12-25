@@ -54,7 +54,7 @@ async function main() {
     await zugang.vorbereiten(context, page, "emulator");
     return page;
   };
-  const stand = p => p.evaluate(() => gleicherStand({ data: { ...data, restbullen: null }, globalCfg, lagerData, historyData, lieferungen }));
+  const stand = p => p.evaluate(() => gleicherStand({ data: { ...data, restbullen: null, restRation: null /* eigene Ration der Restmischung: entsteht erst mit eingeschalteter Fressmenge */ }, globalCfg, lagerData, historyData, lieferungen }));
 
   // Normale App (Gerät A) mit Daten
   const A = await neueSeite();

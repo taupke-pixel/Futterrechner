@@ -31,7 +31,8 @@ function schnappschuss(page) {
       });
     });
     buildCalc(); buildSettings(); buildHistory();
-    const norm = s => s.replace(/⚠ Termin ist vorbei – sofort bestellen!/g, "").replace(/\s+/g, " ").trim(); // F10-Hinweis ist neu
+    const norm = s => s.replace(/⚠ Termin ist vorbei – sofort bestellen!/g, "").replace(/\s+/g, " ").trim() // F10-Hinweis ist neu
+      .replace(/(\d+\.\d) (\d+\.\d) \d+ min \d+ s/g, (g, ist, soll) => Number(soll) <= Number(ist) ? `${ist} ${soll} -` : g);   // D1 (Freigabe 29.11.): wird nichts geladen, keine Ladezeit
     // neue Auswahl „Mischung(en) für die Restmischung“ gibt es in der alten Fassung nicht – nicht mitvergleichen
     const wahl = document.getElementById("restquellen-wahl");
     // ebenso das neue dritte Futter (Klasse „drittes-futter“)

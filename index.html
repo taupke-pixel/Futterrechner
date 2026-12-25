@@ -931,7 +931,7 @@ function fmNurAnsehen(){ return istTestversion && (!testEigeneDaten() || testTab
 // Diese Einträge gehören zum Gerät und werden nicht vom Tablet übernommen
 const TABLET_EIGENE=["deviceID","betriebId","eigeneDaten","hiddenWarnings","calcHist","timer","einstellungenZu","einstGruppenZu","fmZu","fmFehler","lagerEigene",
   "fressmengeZeiten","fressmengeStand","fressmengeVorAbgleich","fressmengeBetrieb","tabletAnsehen","vorTabletAnsehen","ansichtGross","ansichtDunkel","tsSeite",
-  "bereich","kopieMerker","nurSpiegel","einfuehrung","einfuehrungSchritt","datenBetrieb","cloudLeer","nochOffen"];
+  "bereich","kopieMerker","nurSpiegel","einfuehrung","einfuehrungSchritt","datenBetrieb","cloudLeer","nochOffen","neueWerte"];
 const kopieStamm=k=>String(k).split("~")[0];   // "futter~bullen" → "futter"
 // „nurSpiegel“: dieses Gerät bleibt bewusst im Spiegel (selbst gewählt mit „Zurück zum Spiegel“) – kein automatisches Anschließen
 function testNurLesen(){ try{ return !!localStorage.getItem("nurSpiegel"); }catch(e){ return false; } }
@@ -6064,6 +6064,106 @@ function cloudBasisMerken(art, wert){
   if(art==="futter" && cloud.vomServer.futter) Object.keys(jetzt).forEach(a=>{ if(!(a in wert)) delete jetzt[a]; });   // fehlt im Betrieb → beim nächsten Speichern mitschicken
   cloud.basis[art]=jetzt;
 }
+// ALTE UND NEUE FASSUNG GLEICHZEITIG (25.12.2026): Bis alle Geräte die neue Fassung geladen haben, schickt ein altes Gerät Rationen und
+// Einstellungen immer im Ganzen – war es offline oder tippt es im selben Augenblick, dreht es damit neuere Werte von anderen zurück.
+// Die neue Fassung kennzeichnet, was sie schickt (fassung), und merkt sich im Gerät 14 Tage lang jeden geänderten Wert (vorher/nachher).
+// Kommt ein Stand ohne Kennzeichen mit einem Wert von vorher: eigene Eingabe von eben → gleich noch einmal schicken, sonst Hinweis im
+// Rechner mit „Neuere Werte zurückholen“ / „So lassen“. Es geht nichts still verloren.
+const FASSUNG_NR=2;
+let neueWerteListe=null;
+function neueWerteAktiv(){ return !istTestversion && BEREICH==="milch" && !!betriebId; }   // nur diese Daten kennt die alte Fassung
+function neueWerte(){
+  if(!neueWerteListe){
+    try{ const o=JSON.parse(localStorage.getItem("neueWerte")||"null"); neueWerteListe=o && o.betrieb===betriebId && Array.isArray(o.liste) ? o.liste : []; }catch(e){ neueWerteListe=[]; }
+  }
+  return neueWerteListe;
+}
+function neueWerteSichern(l){
+  neueWerteListe=l.filter(x=>x && x.t>Date.now()-14*86400000).slice(-80);
+  try{ if(neueWerteListe.length) localStorage.setItem("neueWerte", JSON.stringify({ betrieb:betriebId, liste:neueWerteListe })); else localStorage.removeItem("neueWerte"); }catch(e){}
+}
+const wertGleich=(a, b)=>gleicherStand([a===undefined ? null : a])===gleicherStand([b===undefined ? null : b]);
+function wertAus(o, p){ const a=(o||{})[p[0]]; return p.length===1 ? a : istKarte(a) ? a[p[1]] : undefined; }
+function neueWerteMerken(art, alt, neu, ich){
+  if(!neueWerteAktiv() || !istKarte(alt) || !Object.keys(alt).length || !istKarte(neu)) return;
+  const l=neueWerte().slice(), t=Date.now(); let neues=false;
+  const pruefe=p=>{
+    const v=wertAus(alt, p), n=wertAus(neu, p); if(n===undefined || wertGleich(v, n)) return;
+    const i=l.findIndex(x=>x.art===art && x.p.join()===p.join()); if(i>=0) l.splice(i, 1);
+    l.push(JSON.parse(JSON.stringify({ art, p, alt:v===undefined ? null : v, neu:n, t, ich:!!ich }))); neues=true;
+  };
+  Object.keys(neu).forEach(a=>{
+    if(!a || art==="futter" && (a==="restbullen" || a==="restRation")) return;   // Reste von heute und die eigene Restmischungs-Ration gehen eigene Wege
+    if(istKarte(neu[a]) && istKarte(alt[a])) Object.keys(neu[a]).forEach(b=>{ if(b && b!=="collapsed") pruefe([a,b]); }); else pruefe([a]);
+  });
+  if(neues) neueWerteSichern(l);
+}
+// Welche Zeilen einer Futterliste stehen wieder auf dem Wert von vorher? (null = keine Futterliste)
+function zeilenZurueck(x, da){
+  if(!Array.isArray(x.alt) || !Array.isArray(x.neu) || !Array.isArray(da)) return null;
+  return x.neu.map((n, i)=>i).filter(i=>!wertGleich(x.alt[i], x.neu[i]) && wertGleich(da[i], x.alt[i]));
+}
+function wertZurueckgedreht(x, inhalt){
+  const da=wertAus(inhalt, x.p), z=zeilenZurueck(x, da);
+  return z ? z.length>0 : !wertGleich(da, x.neu) && wertGleich(da, x.alt);
+}
+// Nach jedem Stand vom Server (Rationen/Einstellungen sind schon übernommen)
+function neueWertePruefen(art, fassung){
+  if(!neueWerteAktiv()) return;
+  const inhalt=art==="futter" ? data : globalCfg, l=neueWerte(); let gleich=false, anders=false;
+  const bleibt=l.filter(x=>{
+    if(x.art!==art) return true;
+    const zurueck=wertZurueckgedreht(x, inhalt);
+    if(zurueck && !fassung && !x.z){
+      anders=true;
+      if(x.ich && Date.now()-x.t<20000){ wertZurueckholen(x); gleich=true; } else x.z=true;
+      return true;
+    }
+    if(x.z){ if(!zurueck) anders=true; return zurueck; }
+    // von jemandem ganz neu gesetzt → erledigt; Futterlisten behalten (eine andere Zeile kann sich ändern)
+    if(!Array.isArray(x.neu) && !wertGleich(wertAus(inhalt, x.p), x.neu)){ anders=true; return false; }
+    return true;
+  });
+  if(anders) neueWerteSichern(bleibt);
+  if(gleich){ if(art==="futter") save(); else saveGlobal(); setTimeout(neuZeichnen, 0); }
+  if(anders) neueWerteZeigen();
+}
+function wertZurueckholen(x){
+  const inhalt=x.art==="futter" ? data : globalCfg, w=JSON.parse(JSON.stringify(x.neu)), da=wertAus(inhalt, x.p), z=zeilenZurueck(x, da);
+  let neu=w;
+  if(z){
+    // nur die zurückgedrehten Zeilen – wurde umsortiert oder umbenannt, die ganze Liste (sonst stünden Futter doppelt da)
+    const name=y=>y ? (y.type||y.name) : "", umgestellt=x.neu.length!==(x.alt||[]).length || x.neu.some((n, i)=>name(n)!==name(x.alt[i]));
+    if(!umgestellt){ neu=da.slice(); z.forEach(i=>{ neu[i]=w[i]; }); }
+  }
+  if(x.p.length===1) inhalt[x.p[0]]=neu; else if(istKarte(inhalt[x.p[0]])) inhalt[x.p[0]][x.p[1]]=neu;
+  delete x.z; x.t=Date.now();
+}
+function wertText(x){
+  const inhalt=x.art==="futter" ? data : globalCfg, zahl=w=>w===null || w===undefined || w==="" ? "–" : typeof w==="number" ? String(Math.round(w*100)/100).replace(".",",") : String(w);
+  if(x.art!=="futter") return [typeof x.neu==="object" ? "Einstellungen" : "Einstellung: "+zahl(x.neu)+" → "+zahl(x.alt)];
+  const karte=globalCfg[x.p[0]+"Name"]||"Ration", z=zeilenZurueck(x, wertAus(inhalt, x.p));
+  if(z) return z.map(i=>karte+" · "+(futterName(x.neu[i]||{})||"Futter")+": "+zahl((x.neu[i]||{}).kg)+" → "+zahl((x.alt[i]||{}).kg)+" kg");
+  return [x.p[1]==="anz" ? karte+" · Tiere: "+zahl(x.neu)+" → "+zahl(x.alt) : karte];
+}
+function neueWerteOffen(){ return neueWerteAktiv() && cloud.aktiv ? neueWerte().filter(x=>x.z && wertZurueckgedreht(x, x.art==="futter" ? data : globalCfg)) : []; }
+function neueWerteZeigen(){
+  const calc=document.getElementById("calc"), alt=document.getElementById("neuere-werte"); if(alt) alt.remove();
+  const l=neueWerteOffen(); if(!calc || !l.length) return;
+  const el=document.createElement("div"), zeilen=[...new Set(l.flatMap(wertText))];
+  el.id="neuere-werte"; el.style.cssText="background:#fff3cd;color:#5c4400;border:2px solid #f2a900;border-radius:10px;padding:12px;margin-bottom:12px;font-size:16px";
+  const kopf=document.createElement("div"); kopf.style.cssText="font-weight:bold;margin-bottom:6px";
+  kopf.textContent="⚠️ Ein Gerät mit der alten App hat neuere Werte überschrieben:"; el.appendChild(kopf);
+  zeilen.slice(0,6).concat(zeilen.length>6 ? ["und "+(zeilen.length-6)+" weitere"] : []).forEach(t=>{ const d=document.createElement("div"); d.textContent=t; el.appendChild(d); });
+  const tipp=document.createElement("div"); tipp.style.cssText="margin:6px 0 8px"; tipp.textContent="Dort die App einmal schließen und neu öffnen."; el.appendChild(tipp);
+  [["Neuere Werte zurückholen", ()=>{ const arten=new Set(neueWerteOffen().map(x=>{ wertZurueckholen(x); return x.art; })); neueWerteSichern(neueWerte()); if(arten.has("futter")) save(); if(arten.has("einstellungen")) saveGlobal(); }],
+   ["So lassen", ()=>{ const weg=neueWerteOffen(); neueWerteSichern(neueWerte().filter(x=>!weg.includes(x))); }]].forEach(([text, tu])=>{
+    const b=document.createElement("button"); b.type="button"; b.textContent=text; b.style.cssText="min-height:48px;margin:0 8px 8px 0;padding:8px 14px;font-size:16px;border-radius:8px";
+    b.onclick=()=>{ tu(); buildCalc(); buildSettings(); }; el.appendChild(b);
+  });
+  calc.insertBefore(el, calc.firstChild);
+}
+
 // Hat der Server schon einmal bestätigt, dass es hier (noch) nichts gibt? Dann ist „leer“ auch ohne Netz in Ordnung.
 function cloudLeerSchluessel(art){ return art+"|"+BEREICH+"|"+BEREICH_LAGER; }
 function cloudLeerLesen(){ try{ const o=JSON.parse(localStorage.getItem("cloudLeer")||"null"); return o && o.betrieb===betriebId && o.arten ? o : { betrieb:betriebId, arten:{} }; }catch(e){ return { betrieb:betriebId, arten:{} }; } }
@@ -6171,9 +6271,9 @@ function offenNachsenden(){
         if(o.dazu){ b.set(dok, { eintraege:FV.arrayUnion(...o.dazu) }, { merge:true }); n++; }
         else if(o.weg){ b.set(dok, { eintraege:FV.arrayRemove(...o.weg) }, { merge:true }); n++; }
         else if(o.felder && o.felder.length){
-          const inhalt={}, felder=["geaendert","von"];
+          const inhalt={}, felder=["geaendert","von","fassung"];
           o.felder.forEach(f=>{ const w="w" in f ? f.w : FV.delete(); if(f.p.length===1) inhalt[f.p[0]]=w; else (inhalt[f.p[0]]=inhalt[f.p[0]]||{})[f.p[1]]=w; felder.push(new F.FieldPath("inhalt", ...f.p)); });
-          b.set(dok, { geaendert:FV.serverTimestamp(), von:geraeteUid, inhalt }, { mergeFields:felder }); n++;
+          b.set(dok, { geaendert:FV.serverTimestamp(), von:geraeteUid, fassung:FASSUNG_NR, inhalt }, { mergeFields:felder }); n++;
         }
       });
       if(!n){ offenWeg(x.nr); return; }
@@ -6200,10 +6300,11 @@ function cloudSchreiben(){
     if(!offen[art]) return;
     const neu=kopie(art==="futter" ? data : globalCfg)||{}, a=cloudAenderungen(art, neu);
     const rationWartet = art==="futter" && !!neu.restRation && !(cloud.basis.futter||{}).restRation && !cloud.vomServer.futter;
+    neueWerteMerken(art, cloud.basis[art], neu, true);
     cloud.basis[art]=neu;
     if(rationWartet) delete neu.restRation;
     if(a.felder.length){
-      ops.push(b=>b.set(datenDok(art), {...kopf, inhalt:a.inhalt}, { mergeFields:["geaendert","von",...a.felder] }));
+      ops.push(b=>b.set(datenDok(art), {...kopf, fassung:FASSUNG_NR, inhalt:a.inhalt}, { mergeFields:["geaendert","von","fassung",...a.felder] }));
       protokoll.push({ pfad:datenDok(art).path, felder:a.roh });
     }
   });
@@ -6260,10 +6361,12 @@ function cloudSchreiben(){
       const dazu={}, weg={};
       ids.forEach((id,i)=>{
         if(bekannt.has(id)){
-          // Eintrag nachträglich geändert (Uhrzeit, Reste): alte Fassung entfernen, neue hinzufügen (g = wann geändert)
+          // Eintrag nachträglich geändert (Uhrzeit, Reste): alte Fassung entfernen, neue hinzufügen (geaendert = wann; steht im Eintrag,
+          // damit auch die App-Fassung vor dem 25.12. den Eintrag beim Löschen wiederfindet)
           const alt=bekannt.get(id);
           if(gleicherStand(alt.obj.e)===gleicherStand(kopie(liste[i]))){ neuStand.set(id, alt); return; }
-          const obj={ id, s:alt.s, e:kopie(liste[i]), g:Date.now() }, monat=monatVon(liste[i]);
+          liste[i].geaendert=Date.now();
+          const obj={ id, s:alt.s, e:kopie(liste[i]) }, monat=monatVon(liste[i]);
           (weg[alt.monat]=weg[alt.monat]||[]).push(alt.obj);
           (dazu[monat]=dazu[monat]||[]).push(obj);
           neuStand.set(id,{ s:alt.s, monat, obj });
@@ -6389,11 +6492,11 @@ function cloudUebernehmen(art, wert){
     geraetSpeichern("lager",JSON.stringify(lagerData));
   }
   if(art==="history" || art==="lieferungen"){
-    let docs=wert.slice().sort((a,b)=> (b.s-a.s) || (a.id<b.id?-1:a.id>b.id?1:0) || ((b.g||0)-(a.g||0)));
+    let docs=wert.slice().sort((a,b)=> (b.s-a.s) || (a.id<b.id?-1:a.id>b.id?1:0) || ((b.e.geaendert||0)-(a.e.geaendert||0)));
     // derselbe Eintrag auf zwei Geräten geändert: die zuletzt geänderte Fassung gilt
     const da=new Set(); cloud.ueberholt[art]=[];
     docs=docs.filter(d=>{ if(!da.has(d.id)){ da.add(d.id); return true; } const { monat, ...obj }=d; cloud.ueberholt[art].push({ monat, obj }); return false; });
-    cloud.stand[art]=new Map(docs.map(d=>[d.id,{ s:d.s, monat:d.monat, obj:{ id:d.id, s:d.s, e:d.e, ...(d.g===undefined ? {} : { g:d.g }) } }]));
+    cloud.stand[art]=new Map(docs.map(d=>[d.id,{ s:d.s, monat:d.monat, obj:{ id:d.id, s:d.s, e:d.e } }]));
     const liste=docs.map(d=>/["'<>`\\&]/.test(Object.values(d.e||{}).map(x=>typeof x==="object" ? (x||[]).length ? x.map(f=>f && f.name).join() : "" : x).join()) ? textSauber(kopie(d.e)) : kopie(d.e));   // eigene Kopien: sonst ändert sich der gemerkte Stand mit und nachträgliche Änderungen (Uhrzeit, Reste) gingen nie raus
     if(art==="history"){ historyData=liste; geraetSpeichern("history",JSON.stringify(historyData)); }
     else { lieferungen=liste; geraetSpeichern("lieferungen",JSON.stringify(lieferungen)); }
@@ -6447,7 +6550,7 @@ function cloudStandVeraltet(art, wert){
   let veraltet=false;
   k.dazu.forEach((t,id)=>{ if(ids.has(id)) k.dazu.delete(id); else veraltet=true; });
   k.weg.forEach((t,id)=>{ if(!ids.has(id)) k.weg.delete(id); else veraltet=true; });
-  k.geaendert.forEach((x,id)=>{ const l=(wert||[]).filter(o=>o.id===id); if(!l.length || l.some(o=>gleicherStand(o.e)===x.e || (o.g||0)>x.t)) k.geaendert.delete(id); else veraltet=true; });
+  k.geaendert.forEach((x,id)=>{ const l=(wert||[]).filter(o=>o.id===id); if(!l.length || l.some(o=>gleicherStand(o.e)===x.e || (o.e.geaendert||0)>x.t)) k.geaendert.delete(id); else veraltet=true; });
   return veraltet;
 }
 
@@ -6476,19 +6579,24 @@ function cloudAbonnieren(){
       unklar.forEach(a=>{ cloud.unklar[a]=true; });
       erledigt=true;
       cloud.restbullenBeimStart = true;
+      const imGeraet={ futter:localStorage.getItem("futter") ? kopie(data) : null, einstellungen:localStorage.getItem("gCfg") ? kopie(globalCfg) : null };
       arten.forEach(a=>{
         if(!erst[a].ausCache) cloud.vomServer[a]=true;
         if(cloud.unklar[a] && a!=="lager"){ cloudBasisMerken(a, null); return; }   // Stand dieses Geräts behalten
         cloudUebernehmen(a, cloud.unklar[a] ? { inhalt:lagerData } : erst[a].wert);
+        if((a==="futter" || a==="einstellungen") && !erst[a].leer){
+          if(erst[a].fassung) neueWerteMerken(a, imGeraet[a], cloud.basis[a]);   // was sich mit der neuen Fassung geändert hat, während die App zu war
+          if(!erst[a].ausCache) neueWertePruefen(a, erst[a].fassung);
+        }
       });
       cloud.restbullenBeimStart = false;
       fertig();
     };
-    const empfangen=(art, wert, meta, leer)=>{
+    const empfangen=(art, wert, meta, leer, fassung)=>{
       if(!meta.fromCache && !meta.hasPendingWrites) cloudLeerMerken(art, leer);
       if(art==="futter") verbindungMelden(!meta.fromCache); else if(!meta.fromCache) standMerken();
       if(!erledigt){
-        erst[art]={ wert, ausCache:meta.fromCache, leer };
+        erst[art]={ wert, ausCache:meta.fromCache, leer, fassung };
         pruefeFertig();
         return;
       }
@@ -6498,15 +6606,19 @@ function cloudAbonnieren(){
       const ersteAntwort = !meta.fromCache && !cloud.vomServer[art] && art==="futter";
       if(!meta.fromCache){ cloud.vomServer[art]=true; delete cloud.unklar[art]; }
       else if(cloud.unklar[art]) return;   // weiter leerer Zwischenspeicher – nichts übernehmen
-      const vorher=gleicherStand([data,globalCfg,lagerData,historyData,lieferungen]);
+      const vorher=gleicherStand([data,globalCfg,lagerData,historyData,lieferungen]), basisVorher=cloud.basis[art];
       cloudUebernehmen(art, wert);
+      if((art==="futter" || art==="einstellungen") && !leer){
+        if(fassung) neueWerteMerken(art, basisVorher, cloud.basis[art]);
+        if(!meta.fromCache) neueWertePruefen(art, fassung);
+      }
       // Eigene Ration der Restmischung fehlt im Betrieb wirklich (Server hat geantwortet): jetzt schicken
       if(art==="futter" && cloud.aktiv && cloud.vomServer.futter && data.restRation && !(wert||{}).restRation) cloudSpeichern("futter");
       if(ersteAntwort || gleicherStand([data,globalCfg,lagerData,historyData,lieferungen])!==vorher) neuZeichnen();
     };
     ["futter","einstellungen","lager"].forEach(art=>{
       cloud.abos.push(datenDok(art).onSnapshot({includeMetadataChanges:true}, s=>{
-        empfangen(art, s.exists ? (art==="lager" ? s.data() : s.data().inhalt) : null, s.metadata, !s.exists);
+        empfangen(art, s.exists ? (art==="lager" ? s.data() : s.data().inhalt) : null, s.metadata, !s.exists, s.exists ? s.data().fassung : undefined);
       }, e=>{ cloudFehler(e); fehler(e); }));
     });
     ["history","lieferungen"].forEach(art=>{
@@ -6542,7 +6654,7 @@ async function pruefeGeraetNochDa(){
 // Gerät wurde entfernt: Daten des Betriebs von diesem Gerät löschen, Zugangsseite zeigen
 const BETRIEB_EINTRAEGE=["futter","gCfg","history","lager","lieferungen","lagerEigene","hiddenWarnings","fressmenge","fressmengeZeiten","fressmengeStand",
   "fressmengeVorAbgleich","fressmengeBetrieb","fmTage","fmRestZuletzt","fmZu","fmMlp","fmStallzahlen","fmFehler","tsSeite","bereich","bereichBullenDa","bereichImport",
-  "bereichLagerWechsel","bereichLagerZusammen","betriebVorUebernahme","cloudLeer","nochOffen","standVon","eigeneDaten","kopieMerker","tabletAnsehen","vorTabletAnsehen","datenBetrieb"];
+  "bereichLagerWechsel","bereichLagerZusammen","betriebVorUebernahme","cloudLeer","nochOffen","neueWerte","standVon","eigeneDaten","kopieMerker","tabletAnsehen","vorTabletAnsehen","datenBetrieb"];
 function betriebDatenWeg(){
   const vorn=istTestversion ? "fmtest:" : "", weg=[], schluessel=Storage.prototype.key;
   for(let i=0;i<localStorage.length;i++){ const n=schluessel.call(localStorage,i); if(n && n.indexOf(vorn)===0 && BETRIEB_EINTRAEGE.includes(n.slice(vorn.length).split("~")[0])) weg.push(n.slice(vorn.length)); }
@@ -11336,7 +11448,7 @@ function fmRestNassZurueck(){
 // Gerätespeicher der Testversion nach test/{betriebId}/kopie/… geschrieben – je Eintrag ein Dokument (große in Teilen),
 // nur geänderte Einträge. Dazu ein Fehlerprotokoll (fmFehler). Lesen/schreiben dürfen dort nur Geräte des Betriebs (Regel).
 let fmKopieTimer=null, fmKopieLaeuft=false;
-const KOPIE_NICHT_HOCH=["kopieMerker","datenBetrieb","cloudLeer","standVon","nochOffen"];   // Merker der gemeinsamen Testdaten (gehört zum Gerät)
+const KOPIE_NICHT_HOCH=["kopieMerker","datenBetrieb","cloudLeer","standVon","nochOffen","neueWerte"];   // Merker der gemeinsamen Testdaten (gehört zum Gerät)
 function fmKopieAktiv(){ return istTestversion && testEigeneDaten() && !testTabletAnsehen() && !!betriebId && !!(auth && auth.currentUser); }
 function fmKopieAnstossen(sofort, ms){
   if(!istTestversion || !testEigeneDaten() || testTabletAnsehen()) return;   // „Tablet ansehen“: nie hochladen
@@ -12239,7 +12351,7 @@ function ruStall1Schmal(karte){
 }
 function ruStall1Umschalten(){ ruStall1Offen=!ruStall1Offen; buildCalc(); }
 const _buildCalcVorUebersicht=buildCalc;
-buildCalc=function(){ _buildCalcVorUebersicht(); fmSicher(ruRechnerErgaenzen); fmSicher(doppeltZeigen); };
+buildCalc=function(){ _buildCalcVorUebersicht(); fmSicher(ruRechnerErgaenzen); fmSicher(doppeltZeigen); fmSicher(neueWerteZeigen); };
 // 2. Akkordeon: läuft VOR dem onclick des Kopfs (Fangphase). Wird eine zugeklappte Karte geöffnet, alle anderen zuklappen –
 //    das Speichern und Neuzeichnen macht danach der bisherige onclick des Kopfs (save(); buildCalc();).
 document.addEventListener("click", ev=>{
