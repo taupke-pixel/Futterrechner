@@ -185,6 +185,15 @@ wieder gelöscht; neues Futter in leerer Zeile verschwand). Ursache war, dass Ei
 Restmischung mit so kleinem Zielgewicht, dass 0 Tiere herauskommen: jedes Futter bekommt das volle Zielgewicht (auch jetzige App) – **Rechenfehler,
 Fritz entscheidet**. Der Kasten „Reste nass“ erscheint erst über 0,5 % Zuschlag (beim Startwert also nicht).
 Gruppenliste und Regenzuschlag der Fressmenge gelten je als ein Stück: Ändern zwei Geräte gleichzeitig daran, gilt der letzte Stand.
+**Vierte Gegenprüfung (auf 818415b):** Alle bisherigen Punkte behoben, aber drei neue Fehler gefunden (nur auf diesem Rechner, nie online). Behoben:
+- **H12** Futter mit Sonderzeichen aus dem Berater-PDF (z. B. `'GVO-frei'`) oder ein unpassender Vermerk → Zeilen vermehrten sich endlos. Namen werden
+  jetzt überall gereinigt, unpassende Vermerke übergangen, dazu eine Notbremse (höchstens 30 Berichtigungen je Minute).
+- **H13** Zwischennamen beim Tippen („Mais“ auf dem Weg zu „Mais 2. Schnitt“) galten nach 0,4 s als Eingabe. Im Namensfeld wird jetzt erst nach 3 s Pause
+  oder beim Verlassen des Felds geschickt.
+- **H14** Dasselbe Futter auf zwei Geräten verschieden umbenannt → stand doppelt da (3250 statt 2250 kg), ohne Hinweis. Jedes Futter trägt jetzt seine
+  Herkunft; es gilt die spätere Eingabe, das andere Gerät bekommt den Hinweis.
+- **H15** Kam die Änderung des anderen Geräts genau beim Schließen der App an, fehlte beim nächsten Öffnen der Hinweis.
+
 **Alte und neue App gleichzeitig:** Tippt ein altes Gerät im selben Augenblick (oder ohne Netz) in derselben Karte, kann seine Eingabe verloren
 gehen – seltener als heute mit zwei alten Geräten, vorbei, sobald alle neu geladen haben. Löschen alt und neu denselben Eintrag, bucht das Lager doppelt zurück.
 Derselbe **History-Eintrag** wird auf zwei Geräten gleichzeitig berichtigt → es gilt eine Fassung, ohne Hinweis. Geht die Uhr eines Geräts
