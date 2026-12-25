@@ -30,10 +30,10 @@ function schnappschuss(page) {
     // neue Auswahl „Mischung(en) für die Restmischung“ gibt es in der alten Fassung nicht – nicht mitvergleichen
     const wahl = document.getElementById("restquellen-wahl");
     // ebenso das neue dritte Futter (Klasse „drittes-futter“)
-    const ohneNeues = id => { const c = document.getElementById(id).cloneNode(true); c.querySelectorAll(".cat-restbullen").forEach(h => { const k = h.closest(".category"); if (k) k.querySelectorAll("tr").forEach(tr => { const c = tr.cells; if (c.length >= 4 && parseFloat(c[2].textContent) < parseFloat(c[1].textContent)) c[3].textContent = "-"; }); /* Fehler D1 (Freigabe Fritz 29.11.): zu viel im Rest → keine Ladezeit (alt zeigte eine) */ if (k) k.querySelectorAll("tr > td:nth-child(5), tr > td:nth-child(3), .rest-auffuellen").forEach(td => td.textContent = ""); }); c.querySelectorAll(".design-neu, .rest-info, .rest-nur-ziel, .drittes-futter, .rest-ration-neu, #restquellen-wahl, #kategorien-wahl, #timer-kasten, #app-update, .gruppe2, #kuehe2-modus, #alte-jahre-loeschen, [onclick*=\"kategorien['kuehe2']\"]").forEach(e => e.remove()); return c.textContent; };
+    const ohneNeues = id => { const c = document.getElementById(id).cloneNode(true); c.querySelectorAll(".cat-restbullen").forEach(h => { const k = h.closest(".category"); if (k) k.querySelectorAll("tr").forEach(tr => { const c = tr.cells; if (c.length >= 4 && parseFloat(c[2].textContent) <= parseFloat(c[1].textContent)) c[3].textContent = "-"; }); /* Fehler D1 (Freigabe Fritz 29.11.): zu viel im Rest → keine Ladezeit (alt zeigte eine) */ /* Soll und Summe werden seit 25.12. mitverglichen: ohne Fressmenge rechnet die Restmischung wie die jetzige App (Entscheidung 3a) */ }); c.querySelectorAll(".design-neu, .rest-info, .rest-nur-ziel, .drittes-futter, .rest-ration-neu, #restquellen-wahl, #kategorien-wahl, #timer-kasten, #app-update, .gruppe2, #kuehe2-modus, #alte-jahre-loeschen, [onclick*=\"kategorien['kuehe2']\"]").forEach(e => e.remove()); return c.textContent; };
     const text = id => norm(ohneNeues(id));
     const werte = id => [...document.querySelectorAll("#" + id + " input, #" + id + " select")]
-      .filter(e => e.type !== "file" && !(wahl && wahl.contains(e)) && !e.closest(".drittes-futter, .rest-ration-neu, #kategorien-wahl, #timer-kasten, .gruppe2")).map(e => /* Restmischung (Wunsch Fritz 01.12.): 0 steht als leeres Feld mit grauer „0“ – „0“ und leer gelten gleich */ (e.value === "0" && e.closest(".category") && e.closest(".category").querySelector(".cat-restbullen") ? "" : e.value));
+      .filter(e => e.type !== "file" && !(wahl && wahl.contains(e)) && !e.closest(".drittes-futter, .rest-ration-neu, #kategorien-wahl, #timer-kasten, .gruppe2")).map(e => /* Restmischung (Wunsch Fritz 01.12.): 0 steht als leeres Feld mit grauer „0“ – „0“ und leer gelten gleich */ (e.value === "0" && e.closest(".category") && e.closest(".category").querySelector(".cat-restbullen") ? "" : e.value)).map(w => w !== "" && isFinite(w) && w.includes(".") ? String(Math.round(w * 1e6) / 1e6) : w);
     return JSON.stringify({
       rechner: text("calc"), rechnerFelder: werte("calc"),
       einstellungen: text("settings"), einstellungenFelder: werte("settings"),
@@ -191,8 +191,8 @@ async function main() {
   await N.page.evaluate(async () => { await cloudSyncFertig(); ["futter", "gCfg", "history", "lager", "lieferungen"].forEach(k => localStorage.removeItem(k)); });
   await N.page.reload(); await zugang.warteAufApp(N.page, "emulator", true); await N.page.waitForTimeout(800);
   await vergleiche("Nach dem Neuladen (neu: alles aus der Cloud)");
-  // Meldungen (Hinweisfenster) vergleichen – F4-Rückfrage beim Backup ist neu und gewollt
-  const mA = A.meldungen.filter(m => !m.startsWith("Alle Daten des Betriebs")), mN = N.meldungen.filter(m => !m.startsWith("Alle Daten des Betriebs"));
+  // Meldungen (Hinweisfenster) vergleichen – F4-Rückfrage beim Backup und „Lieferung wirklich löschen?“ (Wunsch Fritz 29.11.) sind neu und gewollt
+  const mA = A.meldungen.filter(m => !m.startsWith("Alle Daten des Betriebs")), mN = N.meldungen.filter(m => !m.startsWith("Alle Daten des Betriebs") && m !== "Lieferung wirklich löschen?");
   if (JSON.stringify(mA) === JSON.stringify(mN)) console.log("✔ Gleiche Hinweisfenster (" + mA.join(" | ") + ")");
   else { fehler++; console.log("✘ Hinweisfenster\n   alt " + JSON.stringify(mA) + "\n   neu " + JSON.stringify(mN)); }
   await browser.close(); sAlt.close(); sNeu.close();

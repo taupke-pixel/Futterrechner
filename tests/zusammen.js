@@ -31,6 +31,7 @@ async function main() {
   const normalerDialog = d => { meldungen.push(d.message()); d.accept(); };
   page.on("dialog", normalerDialog);
   page.on("pageerror", e => meldungen.push("SEITENFEHLER: " + e.message));
+  await zugang.neueRechnung(context);   // „zusammen mischen“ gibt es nur mit Fressmenge (3a/4a, 25.12.)
   await zugang.vorbereiten(context, page, "emulator");
   const sichtbar = sel => page.evaluate(s => [...document.querySelectorAll(s)].filter(e => e.offsetParent !== null).length, sel);
   const heuteLeeren = () => page.evaluate(() => { historyData = historyData.filter(h => h.datum !== getToday()); });

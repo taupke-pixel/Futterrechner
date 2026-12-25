@@ -111,7 +111,7 @@ async function main() {
     });
 
     await pruefe("Standard wiederherstellen setzt alle Werte zurück; Unterschalter ausschaltbar", async () => {
-      await mitte(A, "text=Standard wiederherstellen"); await A.click("text=Standard wiederherstellen");
+      await mitte(A, "button[onclick='fmStandard()']"); await A.click("button[onclick='fmStandard()']");
       assert.strictEqual(await A.evaluate(() => fmWert("restZuschlag")), 4);
       assert.deepStrictEqual(await A.evaluate(() => fmCfg.werte), {});
       await A.uncheck("#fm-regen");

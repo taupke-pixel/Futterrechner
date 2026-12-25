@@ -166,11 +166,13 @@ async function main() {
       assert(parseFloat(agf(r.alt.viel, n)[1]) > parseFloat(agf(r.alt.viel, n)[2]), "Testdaten: Rest hat mehr AGF als Soll");
       assert(agf(r.alt.viel, n)[3].includes("min"), "vorher: Ladezeit angezeigt");
       assert.strictEqual(agf(r.neu.viel, n)[3], "-", "jetzt keine Ladezeit");
-      assert.deepStrictEqual(r.neu.viel.map(z => z.filter((_, i) => i !== 3)), r.alt.viel.map(z => z.filter((_, i) => i !== 3)), "übrige Spalten gleich");
+      assert.deepStrictEqual(r.neu.viel.map(z => z.slice(0, 3)), r.alt.viel.map(z => z.slice(0, 3)), "Futter, Ist und Soll gleich");
+      // R7 (Freigabe 25.12.): die Summe zählt nur, was dazukommt – selbst nachgerechnet
+      let lauf = 2000; r.neu.viel.filter(z => z.length > 4 && !isNaN(parseFloat(z[1]))).forEach(z => { lauf += Math.max(0, z[2] - z[1]); assert(Math.abs(lauf - z[4]) < 0.5, "Summe " + z.join(" | ") + " soll " + lauf); });
       assert(agf(r.neu.wenig, n)[3].includes("min"));
       // übrige Zeilen wie bisher – nur Zeilen mit Soll < Ist (z. B. MLF, das Gruppe 2 nicht hat) zeigen jetzt „-“
-      const norm = z => z.map(x => x.length > 3 && parseFloat(x[2]) < parseFloat(x[1]) ? [...x.slice(0, 3), "-", ...x.slice(4)] : x);
-      assert.deepStrictEqual(r.neu.wenig, norm(r.alt.wenig), "zu wenig im Rest: wie bisher");
+      const norm = z => z.map(x => x.length > 3 && parseFloat(x[2]) < parseFloat(x[1]) ? [...x.slice(0, 3), "-"] : x.slice(0, 4));
+      assert.deepStrictEqual(r.neu.wenig.map(z => z.slice(0, 4)), norm(r.alt.wenig), "zu wenig im Rest: wie bisher");
     });
 
     // ---------- D2 ----------
@@ -234,7 +236,8 @@ async function main() {
       assert(r.alt.null0 && r.alt.null0.includes("+0 kg"), "vorher: Vorschlag bei 0 Tieren: " + r.alt.null0);
       assert.strictEqual(r.neu.null0, null, "jetzt kein Vorschlag");
       assert(r.neu.mit && r.neu.mit.includes("übernehmen"), "mit Tieren Vorschlag: " + r.neu.mit);
-      assert.strictEqual(r.neu.mit, r.alt.mit);
+      const menge = t => (t.match(/\+10 % \(\+[\d.]+ kg\)/) || [t])[0];   // Aussehen des Kastens ist seit 25.12. neu, die Menge gleich
+      assert.strictEqual(menge(r.neu.mit), menge(r.alt.mit)); assert(/kg/.test(menge(r.alt.mit)));
     });
 
     // ---------- Zusatz: 🗑 in der Lieferliste fragt vorher ----------

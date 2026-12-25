@@ -25,6 +25,7 @@ async function main() {
   page.on("dialog", d => { meldungen.push(d.message()); d.accept(); });
   page.on("pageerror", e => meldungen.push("SEITENFEHLER: " + e.message));
   await page.clock.install({ time: new Date(S1.heute) });
+  await zugang.neueRechnung(context);   // runder Knopf mit Timer/Rechner gehört zum neuen Aussehen (4a, 25.12.)
   await zugang.vorbereiten(context, page, "emulator");
   await page.goto(`http://localhost:${PORT}/?emulator=1`);
   await page.clock.runFor(1000);

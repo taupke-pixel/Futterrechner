@@ -781,6 +781,7 @@ header>div{font-size:13px!important;opacity:.95!important}
 .history-header{min-height:30px;display:flex;align-items:center}
 .warning-banner.bed-warn{padding:8px 12px;font-size:16px;flex-wrap:nowrap;gap:10px}
 .warning-banner.bed-warn button{flex:none}
+html.gross .warning-banner.bed-warn{flex-wrap:wrap}   /* sonst ragt „Ausblenden“ auf schmalen Handys heraus */
 @media (orientation:landscape) and (max-height:520px){
   header{flex-wrap:nowrap!important;padding-top:6px!important;padding-bottom:6px!important}
   #bereich-kopf{flex-basis:auto!important;order:0!important;margin:0 auto!important}
@@ -1464,7 +1465,7 @@ let data={
 
   restbullen:{rest:0,ziel:0,anz:0,collapsed:false},
   // Eigene Ration der Restmischung (Fritz 02.12.) – fehlt sie, wird beim ersten Zeichnen einmalig kopiert (restRationSicher)
-  restRation: saved.restRation||null,
+  ...(saved.restRation ? { restRation: saved.restRation } : {}),
 
   bullen: saved.bullen||buildCat(10),
   trocken: saved.trocken||buildCat(5),
@@ -6442,7 +6443,7 @@ function futterAusCloud(saved){
     // Eigene Ration der Restmischung (Fritz 02.12.): wie die anderen Rationen aus dem Betrieb. Fehlt sie dort (noch nie gespeichert
     // oder eine ältere Fassung auf einem anderen Gerät hat ohne sie gespeichert): die zuletzt in diesem Gerät gespeicherte behalten;
     // nur eine eben erst vor dem Laden gemachte Kopie (evtl. aus alten Gerätedaten) wird beim Öffnen neu aus dem Betrieb kopiert
-    restRation: saved.restRation || ((cloud.restbullenBeimStart && restRationFrisch) ? null : data.restRation),
+    ...(r=>r ? { restRation:r } : {})(saved.restRation || ((cloud.restbullenBeimStart && restRationFrisch) ? null : data.restRation)),
     bullen: saved.bullen||buildCat(10),
     trocken: saved.trocken||buildCat(5),
     kaelber: saved.kaelber||buildCat(20)

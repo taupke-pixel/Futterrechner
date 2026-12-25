@@ -11,6 +11,7 @@ const { execSync } = require("child_process");
 const { chromium } = require("playwright");
 const { starteServer } = require("./server");
 const zugang = require("./zugang");
+const { mitFreigaben } = require("./freigaben");
 const szenarien = require("./szenarien");
 
 const PORT = 5058;
@@ -31,12 +32,11 @@ function schnappschuss(page) {
       });
     });
     buildCalc(); buildSettings(); buildHistory();
-    const norm = s => s.replace(/⚠ Termin ist vorbei – sofort bestellen!/g, "").replace(/\s+/g, " ").trim() // F10-Hinweis ist neu
-      .replace(/(\d+\.\d) (\d+\.\d) \d+ min \d+ s/g, (g, ist, soll) => Number(soll) <= Number(ist) ? `${ist} ${soll} -` : g);   // D1 (Freigabe 29.11.): wird nichts geladen, keine Ladezeit
+    const norm = s => s.replace(/⚠ Termin ist vorbei – sofort bestellen!/g, "").replace(/\s+/g, " ").trim(); // F10-Hinweis ist neu
     // neue Auswahl „Mischung(en) für die Restmischung“ gibt es in der alten Fassung nicht – nicht mitvergleichen
     const wahl = document.getElementById("restquellen-wahl");
     // ebenso das neue dritte Futter (Klasse „drittes-futter“)
-    const ohneNeues = id => { const c = document.getElementById(id).cloneNode(true); c.querySelectorAll(".cat-restbullen").forEach(h => { const k = h.closest(".category"); if (k) k.querySelectorAll("tr > td:nth-child(5), tr > td:nth-child(3), .rest-auffuellen").forEach(td => td.textContent = ""); }); c.querySelectorAll(".design-neu, .rest-info, .rest-nur-ziel, .drittes-futter, .rest-ration-neu, #restquellen-wahl, #kategorien-wahl, #timer-kasten, #app-update, .gruppe2, #kuehe2-modus, #alte-jahre-loeschen, [onclick*=\"kategorien['kuehe2']\"]").forEach(e => e.remove()); return c.textContent; };
+    const ohneNeues = id => { const c = document.getElementById(id).cloneNode(true); c.querySelectorAll(".design-neu, .rest-info, .rest-nur-ziel, .drittes-futter, .rest-ration-neu, #restquellen-wahl, #kategorien-wahl, #timer-kasten, #app-update, .gruppe2, #kuehe2-modus, #alte-jahre-loeschen, [onclick*=\"kategorien['kuehe2']\"]").forEach(e => e.remove()); return c.textContent; };
     const text = id => norm(ohneNeues(id));
     const werte = id => [...document.querySelectorAll("#" + id + " input, #" + id + " select")]
       .filter(e => e.type !== "file" && !(wahl && wahl.contains(e)) && !e.closest(".drittes-futter, .rest-ration-neu, #kategorien-wahl, #timer-kasten, .gruppe2")).map(e => /* Restmischung (Wunsch Fritz 01.12.): 0 steht als leeres Feld mit grauer „0“ – „0“ und leer gelten gleich */ (e.value === "0" && e.closest(".category") && e.closest(".category").querySelector(".cat-restbullen") ? "" : e.value));
@@ -59,7 +59,7 @@ function nurTonnenAnders(a, b) {
 
 function vergleiche(alt, neu, wo) {
   for (const k of Object.keys(alt)) {
-    const a = JSON.stringify(alt[k]), b = JSON.stringify(neu[k]);
+    const a = JSON.stringify(mitFreigaben(alt[k])), b = JSON.stringify(mitFreigaben(neu[k]));
     if (a !== b && !(k === "history" && nurTonnenAnders(a, b))) {
       let i = 0; while (i < a.length && a[i] === b[i]) i++;
       throw new Error(`${wo}/${k} weicht ab ab Zeichen ${i}:\n   vorher …${a.slice(Math.max(0, i - 60), i + 60)}…\n   jetzt  …${b.slice(Math.max(0, i - 60), i + 60)}…`);

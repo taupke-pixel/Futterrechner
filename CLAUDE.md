@@ -76,6 +76,16 @@ App als APK-Link (`download.html`).
   AGB (`agb.html`, AGB-2026-10-06) und Datenschutzerklärung (`datenschutz.html`, Datenschutz-2026-10-06) ausgefüllt
   (Anbieter: Fritz Taupke-Westerhaus, Bersenbrücker Straße 11, 49434 Neuenkirchen-Vörden, taupkewesterhausfritz@gmail.com),
   rechtliche Prüfung steht aus. Neue Dienstleister/Datenarten → Datenschutzerklärung + Fassung anpassen.
+- **Umbau 25.12.2026 (Zweig `fressmenge-test`, Auftrag vom 24.12., noch nicht live):** Entscheidungen von Fritz: R1–R9 alle beheben;
+  Restmischung (3a) und Aussehen (4a) bei ausgeschalteter Fressmenge genau wie main; Regenzuschlag Start 0,5 %; Erweiterungen E2 und E4.
+  - Schalter: `fmAn()` (Bereich Fressmenge, gilt für den ganzen Betrieb, Standard aus), `neuAn()` = Bullenmast oder Fressmenge an.
+    Aus = „klassisch“ (sieht aus und rechnet wie main). Neues Aussehen/neue Rechnung nur hinter `neuAn()`; Fehlerbehebungen, Tempo, offline immer.
+  - Abschnitte in index.html: OHNE INTERNET (mit `sw.js`, neue Fassung nie mitten in einer Eingabe), NACHSENDEN (`nochOffen`: Eingabe kurz vor dem
+    Schließen), ALTE UND NEUE FASSUNG GLEICHZEITIG (`neueWerte`, Kennzeichen `fassung` im Dokument), BACKUP VON SELBST (IndexedDB
+    `futterrechner-sicherungen`), KALENDER. Rationen/Einstellungen werden **je Feld** geschickt (`cloudAenderungen`), nie wieder im Ganzen.
+  - History: geänderte Einträge tragen `geaendert` **im Eintrag** (sonst findet die alte Fassung sie beim Löschen nicht).
+  - Neue Geräte-Schlüssel in localStorage immer auch in TABLET_EIGENE, BETRIEB_EINTRAEGE und KOPIE_NICHT_HOCH eintragen (Test systemlauf).
+  - Alle Dateien, die die App lädt, müssen in `sw.js` stehen.
 - Handy-Ansicht: zweiter `<style>`-Block in index.html (nur Aussehen). Test `tests/handy.js` (nichts breiter als Bildschirm).
 - Teilen: Einladungs-Link + WhatsApp/Kopieren unter dem QR-Code, „App weitergeben“; in der App über `FutterrechnerApp.teilen`.
   App-Version bei Änderungen am Android-Teil erhöhen (`android/app/build.gradle`, zuletzt 4 / 1.3).
@@ -95,6 +105,9 @@ App als APK-Link (`download.html`).
   - `uebernahme.js` – alte Fassung → neue unter derselben Adresse, Datenübernahme 1:1, zweites altes Handy warnt.
   - `funktionen.js` – 22 Handgriffe (Lieferung löschen, Warnstufen, Sortieren, kilo, Umbenennen, Bundesland …) gleichzeitig
     in alter und neuer Fassung, Anzeige muss gleich sein. `handy.js` (Bildschirmbreite), `fehler.js` (F1–F10).
+  - Neu 25.12.: `klassisch.js` (Fressmenge aus = main), `rechenfehler.js` (R1–R9), `daten-sicher.js`, `alt-und-neu.js` (main und neue Fassung
+    gleichzeitig), `offline.js`, `regenzuschlag.js`, `bedienung.js`, `sicherung.js`. Tests der neuen Rechnung ohne eingeschaltete Fressmenge
+    rufen vor `page.goto` `zugang.neueRechnung(context)` auf.
   - Achtung Ports: 5060 ist in Chrome gesperrt (ERR_UNSAFE_PORT).
   - `regeln.test.js` (Rules), `sync.js` (2 Geräte, offline, entfernen), `freigabe.js` (Phase 2), `geraete.js` (Phase 3),
     `bilder.js` (Screenshots nach `tests/.tmp/bilder`).

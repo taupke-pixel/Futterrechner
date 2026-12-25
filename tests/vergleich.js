@@ -15,6 +15,7 @@ const { chromium } = require("playwright");
 const { starteServer } = require("./server");
 const szenarien = require("./szenarien");
 const zugang = require("./zugang");
+const { mitFreigaben } = require("./freigaben");
 
 const BASIS_COMMIT = "d250375";
 const ERWARTET = path.join(__dirname, "erwartet");
@@ -204,19 +205,7 @@ function vergleiche(a, b, pfad, fehler) {
 }
 
 // Die Erwartung ist die jetzige richtige App (main); nur s3-leer enthält die am 29.11./25.12. freigegebene Meldung „Nichts zu speichern“ statt leerer Einträge.
-// Von Fritz freigegebene Korrekturen werden hier umgerechnet, die gespeicherte Erwartung bleibt:
-// R9: letzte Woche im Monat endet am Monatsende („29.11 - 35.11“ → „29.11 - 30.11“), R1: Zielgewicht im Eingabefeld auf 2 Stellen („202.95000000000002“ → „202.95“)
-function mitFreigaben(o) {
-  if (typeof o === "string") {
-    if (/^-?\d+\.\d{6,}$/.test(o)) return String(Math.round(parseFloat(o) * 100) / 100);
-    // D1 (Freigabe 29.11.2026): schon zu viel im Rest → keine Ladezeit („Ist Soll Zeit“)
-    o = o.replace(/(\d+\.\d) (\d+\.\d) \d+ min \d+ s/g, (g, ist, soll) => Number(soll) <= Number(ist) ? `${ist} ${soll} -` : g);
-    return o.replace(/(\d\d\.(\d\d) - )(\d\d)(?=\.\2)/g, (g, vorn, m, t) => vorn + String(Math.min(Number(t), m === "02" ? 28 : ["04", "06", "09", "11"].includes(m) ? 30 : 31)).padStart(2, "0"));
-  }
-  if (Array.isArray(o)) return o.map(mitFreigaben);
-  if (o && typeof o === "object") return Object.fromEntries(Object.entries(o).map(([k, v]) => [mitFreigaben(k), mitFreigaben(v)]));
-  return o;
-}
+// Von Fritz freigegebene Korrekturen werden umgerechnet (tests/freigaben.js), die gespeicherte Erwartung bleibt.
 
 async function main() {
   const basis =process.argv.includes("--basis");

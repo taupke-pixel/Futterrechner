@@ -25,6 +25,7 @@ async function main() {
   page.on("dialog", d => { meldungen.push(d.message()); d.accept(); });
   page.on("pageerror", e => meldungen.push("SEITENFEHLER: " + e.message));
   await page.clock.setFixedTime(new Date(S1.heute));
+  await zugang.neueRechnung(context);   // Häkchen „Kategorien“ wirken auf die Einstellungen nur im neuen Aussehen (4a, 25.12.)
   await zugang.vorbereiten(context, page, "emulator");
   await page.goto(`http://localhost:${PORT}/?emulator=1`);
   await zugang.warteAufApp(page, "emulator");
@@ -58,10 +59,10 @@ async function main() {
       for (const [id, titel] of [["kategorien-wahl", "Kategorien auf dem Start anzeigen"], ["restquellen-wahl", "Reste für die Restmischung"]]) {
         const kopf = page.locator("#" + id + " .history-header");
         const inhalt = page.locator("#" + id + " .klapp-inhalt");
-        assert.strictEqual((await kopf.innerText()).trim(), "▶ " + titel);
+        assert.strictEqual((await kopf.innerText()).replace(/\s+/g, " ").trim(), "▶ " + titel);
         assert(!(await inhalt.isVisible()), id + " sollte zu sein");
         await kopf.click();
-        assert.strictEqual((await page.locator("#" + id + " .history-header").innerText()).trim(), "▼ " + titel);
+        assert.strictEqual((await page.locator("#" + id + " .history-header").innerText()).replace(/\s+/g, " ").trim(), "▼ " + titel);
         assert(await page.locator("#" + id + " .klapp-inhalt").isVisible(), id + " sollte offen sein");
         await page.locator("#" + id + " .history-header").click();
         assert(!(await page.locator("#" + id + " .klapp-inhalt").isVisible()), id + " sollte wieder zu sein");
@@ -150,6 +151,7 @@ async function main() {
       const B = await ctxB.newPage();
       B.on("dialog", d => d.accept());
       await B.clock.setFixedTime(new Date(S1.heute));
+      await zugang.neueRechnung(ctxB);   // Häkchen „Kategorien“ wirken auf die Einstellungen nur im neuen Aussehen (4a, 25.12.)
       await zugang.vorbereiten(ctxB, B, "emulator");
       await B.goto(`http://localhost:${PORT}/?emulator=1`);
       const uidB = await B.evaluate(async () => { while (!geraeteUid) await new Promise(r => setTimeout(r, 50)); return geraeteUid; });

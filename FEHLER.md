@@ -123,3 +123,30 @@ in der Restmischung hob das Auffüllen aufs Zielgewicht den Hitze-Abzug wieder a
 Zielgewicht, und bei „zusammen mischen“ kam der Abzug bei Gruppe 2 nicht an. Jetzt wie beim Regen: Ziel mit normaler Ration,
 Abzug nur auf das Dazugeladene; Gruppe 2 bekommt denselben Abzug; History = wirklich gefütterte (kleinere) Menge; „rückgängig“
 stellt alles wieder her. Tage ohne Hitze rechnen gleich.
+
+---
+
+## Große Prüfung vom 24./25.12.2026 – Freigabe Fritz 25.12. („2 ja“ = alle), behoben auf `fressmenge-test`, **noch nicht live**
+
+Beschreibung der Fehler: `PRUEFBERICHT.md` (F1–F20 Abschnitt 2, R1–R9 Abschnitt 3).
+
+| Nr. | Kurz | Behoben in | Test |
+|---|---|---|---|
+| R1–R9 | Rechenfehler („6.000“, Feiertage im Bestelldatum, „Gesamt (kilo)“ antippen, alter Rationswechsel, Regen bei zusammen gemischt, Bullen ohne Wiegung, Summe beim Aufwerten, leere Mischung, Kleinigkeiten) | 03445b2 | `rechenfehler.js` |
+| F1–F6, F16–F20 | Daten sicher: abgleichen je Feld, berichtigte History kommt an, voller Speicher wird gemeldet, ehrliche Anzeige, Betriebswechsel, Sonderzeichen in Namen, Bullen-Lager | 9df8ec2 | `daten-sicher.js` |
+| F13–F15 | Start ohne Internet, E-Mail-Dienst nicht erreichbar | 95b14a1 | `offline.js` |
+| F7–F12 | ein Tipp genügt, Eingabe beim Schließen, Löschen fragt, unvollständiges Backup, Regen von gestern, Minus-Tierzahl | 1705cab | `bedienung.js` |
+
+**Beim Bauen zusätzlich gefunden und behoben:**
+- **N1 – Eingabe direkt vor dem Schließen/Neuladen ging verloren** (auch jetzige App): Ein Rest von Sekundenbruchteilen, in dem die
+  Änderung weder beim Server noch im Offline-Speicher war. Jetzt merkt sich das Gerät jede Änderung, bis sie sicher angekommen ist,
+  und schickt sie beim nächsten Öffnen nach (1705cab, `daten-sicher.js`).
+- **N2 – Teil-Backup vom Bereich Bullen hätte beim Laden alle Lieferungen gelöscht** (nur Testversion, nur bei gemeinsamem Lager): 1705cab.
+- **N3 – Alte und neue Fassung gleichzeitig:** Die jetzige App schickt Rationen und Einstellungen immer im Ganzen. War ein altes Gerät offline,
+  drehte es damit neuere Werte der anderen Geräte still zurück. Die neue Fassung erkennt das und bietet „Neuere Werte zurückholen“ an
+  (3d03397, `alt-und-neu.js`). Vorbei, sobald alle Geräte die neue Fassung haben.
+
+**Sichtbarer Unterschied bei „Fressmenge aus“:** In der leeren Restmischung steht „-“ statt „0 min 0 s“ (Folge von D1, Freigabe 29.11.).
+
+**Bekannt, nicht behoben:** Zwei Geräte **ohne Netz** löschen denselben Eintrag oder tragen dieselbe Lieferung ein → das Lager bucht doppelt.
+Gruppenliste und Regenzuschlag der Fressmenge gelten je als ein Stück: Ändern zwei Geräte gleichzeitig daran, gilt der letzte Stand.
