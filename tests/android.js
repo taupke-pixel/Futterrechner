@@ -145,6 +145,18 @@ async function main() {  const server = await starteServer(path.join(__dirname, 
       assert.strictEqual(await page.evaluate(() => data.kuehe.anz), 55);
     });
 
+    // Nur mit APK (alte Fassung) und APK_NEU: die neue App über die alte installieren
+    if (process.env.APK_NEU) await pruefe("Neue App über die alte installiert: Zugang und Daten bleiben", async () => {
+      await browser.close().catch(() => {});
+      const fassung = () => (adb(`shell dumpsys package ${PAKET}`).match(/versionName=(\S+)/) || [])[1], vor = fassung(); assert(vor, "alte Fassung nicht lesbar");
+      adb(`install -r "${process.env.APK_NEU}"`); await new Promise(f => setTimeout(f, 3000)); assert(fassung() && fassung() !== vor, "nicht aktualisiert");
+      adb(`shell am start -n ${PAKET}/de.stallultra.futterrechner.MainActivity --es testUrl "${url}"`);
+      ({ browser, page } = await verbinde());
+      await page.waitForFunction(() => document.querySelector("html:not(.laedt) #calc .category"), null, { timeout: 60000 });
+      assert.strictEqual(await page.evaluate(() => geraeteUid), uid); assert.strictEqual(await page.evaluate(() => data.kuehe.anz), 55);
+      console.log("  " + vor + " → " + fassung());
+    });
+
     await pruefe("Kopfzeile: „Betrieb & Geräte“ lässt sich antippen (nicht unter der Statusleiste)", async () => {
       await page.evaluate(() => { showTab("calc"); window.scrollTo(0, 0); return true; });
       let k = null;
@@ -153,11 +165,15 @@ async function main() {  const server = await starteServer(path.join(__dirname, 
       const statusleiste = statusleisteUnten();
       assert(k.y1 >= statusleiste, `Link liegt unter der Statusleiste (y=${k.y1}, Statusleiste bis ${statusleiste})`);
       adb(`shell input tap ${Math.round((k.x1 + k.x2) / 2)} ${Math.round((k.y1 + k.y2) / 2)}`);
-      await warte(1500);
-      const ok = await page.evaluate(() => !document.getElementById("settings").classList.contains("hidden") &&
-        document.getElementById("betrieb").getBoundingClientRect().top < window.innerHeight);
-      assert(ok, "Tippen hat den Bereich Betrieb & Geräte nicht geöffnet");
+      // das Blättern nach unten dauert im Emulator unterschiedlich lange
+      let ok = false, stand = "";
+      for (let i = 0; i < 12 && !ok; i++) {
+        await warte(1000);
+        [ok, stand] = await page.evaluate(() => { const zu = document.getElementById("settings").classList.contains("hidden"), oben = document.getElementById("betrieb").getBoundingClientRect().top;
+          return [!zu && oben < window.innerHeight, "Einstellungen " + (zu ? "zu" : "offen") + ", Bereich bei " + Math.round(oben) + " von " + window.innerHeight]; });
+      }
       adb("shell screencap -p /sdcard/oben.png"); adb(`pull /sdcard/oben.png "${path.join(__dirname, ".tmp", "app-oben.png")}"`);
+      assert(ok, "Tippen hat den Bereich Betrieb & Geräte nicht geöffnet (" + stand + ")");
     });
 
     await pruefe("Unten: „Teilen“ (App weitergeben) liegt über der Bedienleiste und öffnet das Teilen-Menü", async () => {

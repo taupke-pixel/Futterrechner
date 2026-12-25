@@ -160,9 +160,22 @@ Beschreibung der Fehler: `PRUEFBERICHT.md` (F1–F20 Abschnitt 2, R1–R9 Abschn
   Geräten konnte als Seitencode laufen (Rechner-Verlauf, Warnstufen). **G10** Selbst-Update lud mitten in „Stall hinzufügen“.
 - **G11** (beim Testen gefunden) Mit eingeschalteter Fressmenge hätte sich die App im laufenden Betrieb nie selbst aktualisiert.
 
+**Zweite Gegenprüfung (auf 545d32b) gefunden und behoben** (Test `gleichzeitig.js`):
+- **H1** Eigene neue Eingabe sprang auf die vorherige zurück, wenn das andere Gerät im selben Augenblick eine andere Zeile änderte.
+- **H2** Zwei Fenster desselben Geräts löschen denselben Eintrag → Futter wurde doppelt zurückgebucht.
+- **H3** Umsortiert auf dem einen, geändert (0 kg, umbenannt) auf dem anderen Gerät → ein Futter verschwand oder stand doppelt.
+- **H4** Backup am selben Regentag geladen, Fressmenge-Einstellungen „Nein“ → die Karte glaubte weiter, der Regen sei eingerechnet, und
+  „Speichern“ schrieb zu wenig (952 statt 1000 kg) in die History.
+- **H5** Backup mit einer Lieferung ohne Menge ließ die History abstürzen, jetzt wird es abgelehnt.
+- **H6** Es gilt jetzt immer, was zuletzt **eingetippt** wurde, nicht was zuletzt ankommt (Gerät war ohne Netz, App sofort geschlossen).
+- **H7** Ändern zwei Geräte denselben Wert, ohne voneinander zu wissen, gilt der spätere. Wer den früheren eingetippt hat, bekommt im
+  Rechner einen Hinweis mit beiden Werten und den Knöpfen „Meine Eingabe nehmen“ / „So lassen“.
+
 **Sichtbarer Unterschied bei „Fressmenge aus“:** In der leeren Restmischung steht „-“ statt „0 min 0 s“ (Folge von D1, Freigabe 29.11.).
 
 **Bekannt, nicht behoben:** Zwei Geräte tragen dieselbe Lieferung ein → sie steht zweimal da (sichtbar, einen Eintrag löschen).
 Restmischung mit so kleinem Zielgewicht, dass 0 Tiere herauskommen: jedes Futter bekommt das volle Zielgewicht (auch jetzige App) – **Rechenfehler,
 Fritz entscheidet**. Der Kasten „Reste nass“ erscheint erst über 0,5 % Zuschlag (beim Startwert also nicht).
 Gruppenliste und Regenzuschlag der Fressmenge gelten je als ein Stück: Ändern zwei Geräte gleichzeitig daran, gilt der letzte Stand.
+Derselbe **History-Eintrag** wird auf zwei Geräten gleichzeitig berichtigt → es gilt eine Fassung, ohne Hinweis. Geht die Uhr eines Geräts
+falsch vor, kann seine Eingabe eine spätere von einem Gerät ohne Netz schlagen (mit Hinweis dort).

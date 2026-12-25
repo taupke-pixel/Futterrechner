@@ -132,7 +132,7 @@ async function main() {
     await pruefe("Langsam getippt (100 → 10 → 105) und zweimal geändert (21 → 22): Das alte Gerät dreht auf den ersten Wert zurück → Hinweis, Zurückholen stellt den letzten her", async () => {
       await N.evaluate(() => { data.kuehe.anz = 100; data.kuehe.items[0].kg = 20; save(); }); await fertig(N); await alleGleich(A, N, M);
       await netz(A, false);
-      for (const [anz, kg] of [[10, 21], [105, 22]]) { await N.evaluate(([anz, kg]) => { data.kuehe.anz = anz; data.kuehe.items[0].kg = kg; save(); }, [anz, kg]); await fertig(N); await M.waitForFunction(a => data.kuehe.anz === a, anz); }
+      for (const [anz, kg] of [[10, 20.1], [11, 20.2], [12, 20.3], [13, 20.4], [14, 20.5], [15, 20.6], [16, 20.7], [17, 20.8], [18, 20.9], [19, 21], [105, 22]]) { await N.evaluate(([anz, kg]) => { data.kuehe.anz = anz; data.kuehe.items[0].kg = kg; save(); }, [anz, kg]); await fertig(N); await M.waitForFunction(a => data.kuehe.anz === a, anz); }
       await aelter(N); await aelter(M);
       await A.evaluate(() => { data.faersen.anz = 71; save(); }); await A.waitForTimeout(600); await netz(A, true); await fertig(A);
       for (const g of [N, M]) await g.waitForFunction(() => document.getElementById("neuere-werte"), null, { timeout: 30000 });

@@ -15,7 +15,7 @@ const SCHREIBEN = /Write\/channel/;
 async function main() {
   const server = await starteServer(path.join(__dirname, ".."), PORT);
   const browser = await chromium.launch();
-  const tmp = path.join(__dirname, ".tmp", "gleichzeitig"); fs.mkdirSync(tmp, { recursive: true });
+  const tmp = path.join(__dirname, ".tmp", "gleichzeitig"); fs.mkdirSync(tmp, { recursive: true }); fs.mkdirSync(path.join(__dirname, ".tmp", "bilder"), { recursive: true });
   let fehler = 0; const meldungen = []; let antworten = [];
   const pruefe = async (name, fn) => {
     try { await fn(); console.log("✔ " + name); }
@@ -103,6 +103,113 @@ async function main() {
       const t = await alleGleich(M, N); assert.deepStrictEqual(t.kuehe.slice(0, 4).map(x => x[0]).sort(), ["Gras", "Heu", "Mais", "Stroh"], JSON.stringify(t.kuehe)); await ruhig(M, N);
     });
 
+    const setze = (p, i, kg) => p.evaluate(([i, kg]) => { data.kuehe.items[i].kg = kg; save(); }, [i, kg]);
+    const grund = async () => { await M.evaluate(() => { [["Mais", 20], ["Gras", 15], ["Stroh", 1], ["Heu", 2]].forEach(([name, kg], i) => { data.kuehe.items[i] = { name, kg }; }); save(); }); await fertig(M); await alleGleich(M, N); };
+    await pruefe("Die eigene, neuere Eingabe springt nicht zurück, wenn das andere Gerät dazwischen eine andere Zeile ändert (8 Abstände)", async () => {
+      await grund();
+      for (const [i, ms] of [0, 100, 200, 300, 400, 450, 550, 800].entries()) {
+        await Promise.all([M.evaluate(async ([i, ms]) => { data.kuehe.items[0].kg = 21 + i; save(); await new Promise(f => setTimeout(f, ms)); data.kuehe.items[0].kg = 61 + i; save(); }, [i, ms]), N.evaluate(async i => { await new Promise(f => setTimeout(f, 60)); data.kuehe.items[1].kg = 31 + i; save(); }, i)]);
+        await fertig(M); await fertig(N); await N.waitForTimeout(600); const t = await alleGleich(M, N); assert.deepStrictEqual([t.kuehe[0][1], t.kuehe[1][1]], [61 + i, 31 + i], "Abstand " + ms + " ms");
+      }
+      await ruhig(M, N);
+    });
+
+    await pruefe("Zwei Leute tippen gleichzeitig Ziffer für Ziffer in derselben Karte, 12 Runden: jede Zahl stimmt am Ende auf beiden Geräten", async () => {
+      await grund(); const falsch = [];
+      for (const g of [M, N]) await g.evaluate(() => { data.kuehe.collapsed = false; showTab("settings"); buildSettings(); });
+      for (let runde = 0; runde < 12; runde++) {
+        const soll = {};
+        await Promise.all([M, N].map(async (g, i) => {
+          const z = runde % 2 ? i + 1 : i, text = (10 + (runde * 13 + i * 29) % 80) + "." + (1 + (runde + i) % 9); soll[z] = Number(text);
+          const feld = g.locator(`input[oninput*="data['kuehe'].items[${z}].kg"]`).first(); await g.waitForTimeout((runde * 170 + i * 90) % 500); await feld.click(); await g.keyboard.press("Control+A");
+          for (const [n, x] of [...text].entries()) { await g.keyboard.type(x); await g.waitForTimeout(120 + (runde * 97 + n * 211 + i * 53) % 650); }
+          await g.evaluate(() => document.activeElement && document.activeElement.blur());
+        }));
+        await fertig(M); await fertig(N); await N.waitForTimeout(900); const t = await alleGleich(M, N);
+        Object.keys(soll).forEach(z => { if (t.kuehe[z][1] !== soll[z]) falsch.push([runde, z, soll[z], t.kuehe[z][1]]); });
+      }
+      assert.deepStrictEqual(falsch, []); for (const g of [M, N]) await g.evaluate(() => showTab("calc"));
+    });
+
+    const foto = async (p, id, datei) => { const g = p.viewportSize(); await p.setViewportSize({ width: 390, height: 600 }); await p.evaluate(id => document.getElementById(id).scrollIntoView({ block: "center" }), id); await p.waitForTimeout(400); await p.screenshot({ path: path.join(__dirname, ".tmp", "bilder", datei) }); await p.setViewportSize(g); };
+    const doppelt = p => p.evaluate(() => { const e = document.getElementById("doppelt-geaendert"); return e ? [...e.children].map(x => x.textContent).filter(Boolean).slice(1, -2) : null; });
+    await pruefe("Beide ändern denselben Wert, ohne voneinander zu wissen: Es gilt der spätere, und wer den früheren eingetippt hat, bekommt den Hinweis mit beiden Werten", async () => {
+      const weg = async () => { for (const g of [M, N]) await g.evaluate(() => { neueWerteSichern(neueWerte().filter(x => x.z !== 3)); neueWerteZeigen(); }); };
+      await grund(); await weg();
+      // a) M ohne Netz zuerst, N später  b) N mit Netz zuerst, M später ohne Netz  c) beide mit Netz fast gleichzeitig
+      await netz(M, false); await setze(M, 1, 31); await M.waitForTimeout(900); await setze(N, 1, 51); await fertig(N); await netz(M, true); await fertig(M); await M.waitForFunction(() => document.getElementById("doppelt-geaendert"), null, { timeout: 20000 });
+      assert.strictEqual((await alleGleich(M, N)).kuehe[1][1], 51); assert.deepStrictEqual(await doppelt(M), ["Kühe · Gras: 31 → 51 kg"]); assert.strictEqual(await doppelt(N), null); await foto(M, "doppelt-geaendert", "altneu-3.png");
+      await M.reload(); await zugang.warteAufApp(M, "emulator", true); await M.waitForFunction(() => document.getElementById("doppelt-geaendert"), null, { timeout: 20000 });
+      await M.click("#doppelt-geaendert button >> nth=0"); await fertig(M); assert.strictEqual((await alleGleich(M, N)).kuehe[1][1], 31); assert.deepStrictEqual([await doppelt(M), await doppelt(N)], [null, null]);
+      await grund(); await weg(); await netz(M, false); await setze(N, 1, 41); await fertig(N); await setze(M, 1, 42); await M.waitForTimeout(700); await netz(M, true); await fertig(M); await N.waitForFunction(() => document.getElementById("doppelt-geaendert"), null, { timeout: 20000 });
+      assert.strictEqual((await alleGleich(M, N)).kuehe[1][1], 42); assert.deepStrictEqual(await doppelt(N), ["Kühe · Gras: 41 → 42 kg"]); assert.strictEqual(await doppelt(M), null);
+      await N.click("#doppelt-geaendert button >> nth=1"); await fertig(N); assert.strictEqual((await alleGleich(M, N)).kuehe[1][1], 42); assert.strictEqual(await doppelt(N), null);
+      await grund(); await weg(); await Promise.all([setze(M, 1, 61), N.evaluate(async () => { await new Promise(f => setTimeout(f, 40)); data.kuehe.items[1].kg = 62; save(); })]); await fertig(M); await fertig(N); await M.waitForTimeout(1500);
+      assert.strictEqual((await alleGleich(M, N)).kuehe[1][1], 62); assert.deepStrictEqual(await doppelt(M), ["Kühe · Gras: 61 → 62 kg"]); assert.strictEqual(await doppelt(N), null); await weg(); await ruhig(M, N);
+    });
+
+    await pruefe("Nacheinander geändert (auch während das andere Gerät zu war oder schlief): kein Hinweis", async () => {
+      await grund(); await setze(M, 1, 31); await fertig(M); await alleGleich(M, N); await setze(N, 1, 32); await fertig(N); await alleGleich(M, N); assert.deepStrictEqual([await doppelt(M), await doppelt(N)], [null, null]);
+      await setze(M, 1, 33); await fertig(M); await alleGleich(M, N); await M.goto("about:blank");
+      for (const kg of [34, 35, 36]) { await N.evaluate(() => { cloud.tippen = {}; }); await setze(N, 1, kg); await fertig(N); }   // mit langen Pausen dazwischen
+      await M.goto(URL); await zugang.warteAufApp(M, "emulator", true); await M.waitForFunction(() => cloud.aktiv); await M.waitForTimeout(1500); assert.strictEqual((await alleGleich(M, N)).kuehe[1][1], 36); assert.strictEqual(await doppelt(M), null);
+    });
+
+    await pruefe("Umsortiert auf dem einen, ohne Netz geändert auf dem anderen (0 kg, umbenannt): jedes Futter genau einmal, die Änderung bleibt", async () => {
+      for (const zuerst of ["M", "N"]) for (const [name, tun, soll] of [
+        ["Gras auf 0", l => { l[1].kg = 0; }, { Mais: 20, Gras: 0 }], ["Mais auf 0", l => { l[0].kg = 0; }, { Mais: 0, Gras: 15 }], ["Gras umbenannt", l => { l[1].name = "Gras 2. Schnitt"; l[1].kg = 16; }, { Mais: 20, "Gras 2. Schnitt": 16 }]]) {
+        await grund(); await netz(M, false); await netz(N, false);
+        await M.evaluate(() => { const l = data.kuehe.items; [l[0], l[1]] = [l[1], l[0]]; save(); }); await N.evaluate(t => { new Function("l", "(" + t + ")(l)")(data.kuehe.items); save(); }, tun.toString()); await N.waitForTimeout(700);
+        for (const g of zuerst === "M" ? [M, N] : [N, M]) { await netz(g, true); await fertig(g); await g.waitForTimeout(500); }
+        const t = await alleGleich(M, N); assert.deepStrictEqual(Object.fromEntries(t.kuehe.slice(0, 2)), soll, name + ", zuerst verbunden: " + zuerst); assert.deepStrictEqual(t.kuehe.slice(2, 4), [["Stroh", 1], ["Heu", 2]]);
+      }
+      await ruhig(M, N);
+    });
+
+    await pruefe("Name Buchstabe für Buchstabe geändert, das andere Gerät schickt danach seine alte Liste: der neue Name bleibt", async () => {
+      for (let runde = 0; runde < 4; runde++) {
+        await grund(); await netz(N, false); await setze(N, 0, 22); await N.waitForTimeout(600);
+        for (const n of ["Gra", "Gr", "G", "Gp", "Gps", "Gps 2"]) { await M.evaluate(n => { data.kuehe.items[1].name = n; save(); }, n); await fertig(M); }
+        if (runde > 1) { await M.evaluate(() => { cloud.tippen = {}; data.kuehe.items[1].kg = 16; save(); }); await fertig(M); }   // später noch die Menge geändert
+        await netz(N, true); await fertig(N); const t = await alleGleich(M, N); assert.deepStrictEqual(t.kuehe.slice(0, 2), [["Mais", 22], ["Gps 2", runde > 1 ? 16 : 15]], "Runde " + runde);
+      }
+    });
+
+    await pruefe("Ältere Eingabe kommt später an (Gerät war ohne Netz): Es gilt, was zuletzt eingetippt wurde", async () => {
+      await grund(); await netz(M, false); await setze(M, 1, 31); await M.evaluate(() => { data.kuehe.anz = 44; save(); }); await M.waitForTimeout(900);
+      await setze(N, 1, 51); await N.evaluate(() => { data.kuehe.anz = 46; save(); }); await fertig(N); await netz(M, true); await fertig(M); await M.waitForTimeout(800);
+      const t = await alleGleich(M, N); assert.deepStrictEqual([t.kuehe[1][1], t.anz], [51, 46]); await ruhig(M, N);
+      // umgekehrt: die spätere Eingabe war ohne Netz → sie gilt
+      await setze(N, 1, 52); await fertig(N); await netz(M, false); await M.waitForTimeout(300); await setze(M, 1, 53); await M.waitForTimeout(600); await netz(M, true); await fertig(M); assert.strictEqual((await alleGleich(M, N)).kuehe[1][1], 53);
+    });
+
+    await pruefe("Dasselbe, aber das Gerät mit der neueren Eingabe war zu: beim Öffnen Hinweis, „Neuere Werte zurückholen“ stellt sie her", async () => {
+      await grund(); await netz(M, false); await setze(M, 1, 31); await M.waitForTimeout(900); await setze(N, 1, 51); await fertig(N); await N.goto("about:blank");
+      await netz(M, true); await fertig(M); await M.waitForTimeout(500);
+      await N.goto(URL); await zugang.warteAufApp(N, "emulator", true); await N.waitForFunction(() => document.getElementById("neuere-werte"), null, { timeout: 30000 });
+      const text = await N.textContent("#neuere-werte"); assert(text.includes("ohne Internet") && text.includes("Gras: 51 → 31 kg"), text);
+      await foto(N, "neuere-werte", "altneu-2.png");
+      await N.click("#neuere-werte button >> nth=0"); await fertig(N); assert.strictEqual((await alleGleich(M, N)).kuehe[1][1], 51); assert.strictEqual(await N.locator("#neuere-werte").count(), 0); await ruhig(M, N);
+    });
+
+    await pruefe("Eintippen und sofort schließen, das andere Gerät ändert später denselben Wert: beim Wiederöffnen gewinnt nicht der alte", async () => {
+      await grund(); await M.evaluate(() => { data.kuehe.items[1].kg = 31; save(); location.href = "about:blank"; }).catch(() => { }); await N.waitForTimeout(1200);
+      await setze(N, 1, 51); await fertig(N); await N.waitForTimeout(300); await M.goto(URL); await zugang.warteAufApp(M, "emulator", true); await M.waitForFunction(() => cloud.aktiv); await M.waitForTimeout(1500);
+      assert.strictEqual((await alleGleich(M, N)).kuehe[1][1], 51); await ruhig(M, N);
+    });
+
+    await pruefe("Zwei Fenster desselben Handys löschen denselben Eintrag (mit und ohne Netz): Futter kommt genau einmal zurück", async () => {
+      const Z = await seite(M.context(), "M2");
+      for (const an of [true, false]) {
+        await M.evaluate(() => { data.kuehe.items.find(i => i.type === "agf").kg = 2; saveHistory("kuehe"); }); await fertig(M); const vor = await alleGleich(M, N), id = vor.history[0], agf = await M.evaluate(i => historyData.find(e => e.id === i).agf, id);
+        await Z.goto(URL); await zugang.warteAufApp(Z, "emulator", true); await Z.waitForFunction(i => cloud.aktiv && historyData.some(e => e.id === i), id);
+        if (!an) { await netz(M, false); await M.waitForTimeout(300); }
+        await Promise.all([M.evaluate(i => deleteHistory(i), id), Z.evaluate(i => deleteHistory(i), id)]); await M.waitForTimeout(500); if (!an) await netz(M, true); await fertig(M); await fertig(Z);
+        const t = await alleGleich(M, N, Z); assert.strictEqual(t.agf, Math.round((vor.agf + agf) * 100) / 100, an ? "mit Netz" : "ohne Netz"); assert(!t.history.includes(id)); await Z.goto("about:blank");
+      }
+      await Z.close();
+    });
+
     await pruefe("Zwei Geräte löschen denselben Eintrag (eins ohne Netz): Futter kommt genau einmal zurück", async () => {
       await M.evaluate(() => saveHistory("kuehe")); await fertig(M);
       const vor = await alleGleich(M, N), id = vor.history[0], agf = await M.evaluate(() => historyData[0].agf); assert(agf > 0);
@@ -128,6 +235,10 @@ async function main() {
       await laden(M, backup); await fertig(M); assert.deepStrictEqual(await alleGleich(M, N), s0);
       await N.evaluate(i => deleteHistory(i), id); await fertig(N);
       const s = await alleGleich(M, N); assert.strictEqual(s.history.length, 0); assert.strictEqual(s.agf, Math.round((s0.agf + agf) * 100) / 100);
+      // dasselbe ganz ohne Netz auf einem Gerät: löschen, Backup, wieder löschen
+      await laden(M, backup); await fertig(M); await alleGleich(M, N); await netz(M, false);
+      await M.evaluate(i => deleteHistory(i), id); await laden(M, backup); await M.evaluate(i => deleteHistory(i), id); await M.waitForTimeout(600); await netz(M, true); await fertig(M);
+      const u = await alleGleich(M, N); assert.strictEqual(u.history.length, 0); assert.strictEqual(u.agf, Math.round((s0.agf + agf) * 100) / 100, "ohne Netz");
     });
 
     await pruefe("App zweimal im selben Browser offen: beide Fenster buchen ins Lager, nichts geht verloren", async () => {
@@ -167,10 +278,21 @@ async function main() {
       const s = await alleGleich(M, N); assert.deepStrictEqual(s.kuehe.slice(0, 2), [["Gras", 20], ["Mais", 15]]);
     });
 
+    await pruefe("Heute Regen übernommen, dann Backup geladen (Fressmenge-Einstellungen: Nein): die Anpassung gilt nicht mehr, „Speichern“ schreibt die echten Mengen", async () => {
+      const mengen = () => M.evaluate(() => ({ gras: data.kuehe.items[0].kg, zettel: !!(fmCfg.tagesZuschlag && fmCfg.tagesZuschlag.karten.kuehe) })), regen = () => M.evaluate(() => { fmCfg.tagesZuschlag = { datum: fmIso(new Date()), art: "regen", prozent: 5, karten: { kuehe: [{ i: 0, typ: null, name: "Gras", vorher: 20, nachher: 21, p: 5 }] } }; data.kuehe.items[0].kg = 21; fmSpeichern(); save(); });
+      const packen = () => M.evaluate(() => JSON.parse(JSON.stringify({ data, globalCfg, historyData, lagerData, lieferungen, hiddenWarnings, historyCollapsed, zusatz: { fressmenge: fmCfg } })));
+      const trocken = await packen(); await regen(); const nass = await packen(); antworten = ["Fressmenge-Einstellungen aus dem Backup"];
+      for (const b of [nass, trocken]) {
+        await regen(); await laden(M, b); assert.deepStrictEqual(await mengen(), { gras: 20, zettel: false });
+        const g = await M.evaluate(() => { historyData = historyData.filter(e => !(e.kategorie === "kuehe" && e.datum === getToday())); data.kuehe.anz = 50; saveHistory("kuehe"); const e = historyData[0], x = e.futter.find(f => f.name === "Gras"); deleteHistory(e.id); return x.kg; }); assert.strictEqual(Math.round(g), 1000);
+      }
+      antworten = []; await regen(); await laden(M, nass); assert.deepStrictEqual(await mengen(), { gras: 21, zettel: true }, "mit den Einstellungen bleibt die Anpassung"); await M.evaluate(() => { fmWetterZurueck("kuehe"); }); assert.strictEqual((await mengen()).gras, 20); await fertig(M);
+    });
+
     await pruefe("Beschädigtes Backup (leeres Futterfeld, Lieferung ohne Angaben): wird abgelehnt, nichts geändert; fehlende Restmischung stört nicht", async () => {
       const gut = await M.evaluate(() => JSON.parse(JSON.stringify({ data, globalCfg, historyData, lagerData, lieferungen, hiddenWarnings, historyCollapsed }))), vor = await kern(M);
-      const a = JSON.parse(JSON.stringify(gut)); a.data.kuehe.items[2] = null; const b = JSON.parse(JSON.stringify(gut)); b.lieferungen = [{}]; const c = JSON.parse(JSON.stringify(gut)); c.data.restRation = { items: [null] };
-      for (const x of [a, b, c]) { assert((await laden(M, x)).some(m => m.includes("nichts geändert")), "nicht abgelehnt"); assert.deepStrictEqual(await kern(M), vor); }
+      const a = JSON.parse(JSON.stringify(gut)); a.data.kuehe.items[2] = null; const b = JSON.parse(JSON.stringify(gut)); b.lieferungen = [{}]; const c = JSON.parse(JSON.stringify(gut)); c.data.restRation = { items: [null] }; const e = JSON.parse(JSON.stringify(gut)); e.lieferungen = [{ id: "x", datum: "24.12.2026", produkt: "agf" }];
+      for (const x of [a, b, c, e]) { assert((await laden(M, x)).some(m => m.includes("nichts geändert")), "nicht abgelehnt"); assert.deepStrictEqual(await kern(M), vor); }
       const d = JSON.parse(JSON.stringify(gut)); delete d.data.restbullen; assert((await laden(M, d)).some(m => m.includes("Backup geladen"))); assert.deepStrictEqual(await kern(M), vor); assert(await M.evaluate(() => !!data.restbullen));
     });
 
