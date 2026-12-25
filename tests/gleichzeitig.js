@@ -250,6 +250,23 @@ async function main() {
       await M.evaluate(() => { data.kuehe.items[4] = { name: "", kg: 0 }; save(); }); await fertig(M); await alleGleich(M, N);
     });
 
+    await pruefe("Zwei gleich benannte Zeilen (auch zwei ohne Namen) direkt nacheinander umbenannt: beide bleiben, kein Hinweis", async () => {
+      for (const alt of ["Mais", ""]) {
+        await grund(); await M.evaluate(alt => { data.kuehe.items[0] = { name: alt, kg: 10 }; data.kuehe.items[3] = { name: alt, kg: 12 }; save(); }, alt); await fertig(M); await alleGleich(M, N);
+        await M.evaluate(() => { data.kuehe.items[0].name = "Mais Silo 1"; save(); data.kuehe.items[3].name = "Mais Silo 2"; save(); }); await fertig(M); await M.waitForTimeout(1500); await alleGleich(M, N);
+        assert.deepStrictEqual((await namenListe(N)).slice(0, 4), [["Mais Silo 1", 10], ["Gras", 15], ["Stroh", 1], ["Mais Silo 2", 12]], alt || "ohne Namen"); assert.deepStrictEqual([await doppelt(M), await doppelt(N)], [null, null]); await ruhig(M, N);
+      }
+    });
+
+    await pruefe("Umbenannt und den alten Namen neu eingetragen, das andere Gerät ändert ohne Netz die Menge: „Meine Eingabe nehmen“ holt beide Futter zurück", async () => {
+      await grund(); await netz(N, false);
+      await M.evaluate(() => { data.kuehe.items[0].name = "Mais alt"; save(); }); await fertig(M); await M.evaluate(() => { data.kuehe.items[4] = { name: "Mais", kg: 8 }; save(); }); await fertig(M); await setze(M, 0, 12); await fertig(M); await M.waitForTimeout(500);
+      await setze(N, 0, 25); await N.waitForTimeout(700); await netz(N, true); await fertig(N); await alleGleich(M, N); await M.waitForFunction(() => document.getElementById("doppelt-geaendert"));
+      await M.click("#doppelt-geaendert button >> nth=0"); await fertig(M); await M.waitForTimeout(1500); await alleGleich(M, N);
+      const l = await namenListe(N); assert.deepStrictEqual(l.map(x => x.join(" ")).sort(), ["Gras 15", "Heu 2", "Mais 8", "Mais alt 12", "Stroh 1"]); await ruhig(M, N);
+      await M.evaluate(() => { data.kuehe.items = data.kuehe.items.map((x, i) => x.type ? x : { name: "", kg: 0 }); save(); }); await fertig(M); await grund();
+    });
+
     await pruefe("Regenzuschlag von gestern fällt von selbst weg, ein anderes Gerät hatte ohne Netz neu eingetippt: Die Eingabe gilt", async () => {
       await grund(); const gestern = p => p.evaluate(() => { const g = new Date(); g.setDate(g.getDate() - 1); fmCfg.tagesZuschlag = { datum: fmIso(g), art: "regen", prozent: 0.5, karten: { kuehe: [{ i: 0, typ: null, name: "Mais", vorher: 20, nachher: 20.1, p: 0.5 }] } }; });
       await setze(M, 0, 20.1); await fertig(M); await alleGleich(M, N); await netz(N, false); await setze(N, 0, 16); await N.waitForTimeout(700);

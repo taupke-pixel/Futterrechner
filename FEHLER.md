@@ -194,6 +194,12 @@ Gruppenliste und Regenzuschlag der Fressmenge gelten je als ein Stück: Ändern 
   Herkunft; es gilt die spätere Eingabe, das andere Gerät bekommt den Hinweis.
 - **H15** Kam die Änderung des anderen Geräts genau beim Schließen der App an, fehlte beim nächsten Öffnen der Hinweis.
 
+**Letzte Gegenprüfung (auf e08f5f7):** Endlosschleife, Zwischennamen und doppeltes Futter bestätigt behoben. Zwei Folgefehler gefunden und behoben:
+- **H16** Zwei gleich benannte Zeilen direkt nacheinander umbenannt → eine verschwand.
+- **H17** „Meine Eingabe nehmen“ nahm in einem seltenen Fall ein eigenes Futter mit heraus.
+Bleibt so (selten, immer mit Hinweis): Ein Futter wird durch ein ganz anderes überschrieben, während ein anderes Gerät ohne Netz die alte Menge ändert →
+eins der beiden fällt heraus, „Meine Eingabe nehmen“ holt es zurück.
+
 **Alte und neue App gleichzeitig:** Tippt ein altes Gerät im selben Augenblick (oder ohne Netz) in derselben Karte, kann seine Eingabe verloren
 gehen – seltener als heute mit zwei alten Geräten, vorbei, sobald alle neu geladen haben. Löschen alt und neu denselben Eintrag, bucht das Lager doppelt zurück.
 Derselbe **History-Eintrag** wird auf zwei Geräten gleichzeitig berichtigt → es gilt eine Fassung, ohne Hinweis. Geht die Uhr eines Geräts

@@ -6189,7 +6189,7 @@ function gesetztVergleich(art, a, b, alt, neu, bekannt, ziel){
     if(cloud.herkunft[s]) return cloud.herkunft[s];
     if(vorher.has(n) || !(alt||[]).length) return bekannte(n);
     const x=(alt||[])[jetzt.get(n)[0]], o=x && !x.type && !leereZeile(x) ? futterZeileName(x) : null;
-    return o!==null && !jetzt.has(o) ? bekannte(o) : n+FELD_TRENNER+Date.now();
+    return o!==null && !jetzt.has(o) && vorher.get(o).length===1 ? bekannte(o) : n+FELD_TRENNER+Date.now();   // stand der alte Name mehrfach drin, sind es verschiedene Futter
   };
   new Set([...vorher.keys(), ...namen]).forEach(n=>{
     const w=futterInhalt(neu, n), v=futterInhalt(alt||[], n); if(wertGleich(w, v)) return;
@@ -6340,7 +6340,7 @@ function wertZurueckholen(werte){
     // Das Futter steht inzwischen unter einem anderen Namen drin (auf dem anderen Gerät umbenannt) → dort herausnehmen, sonst stünde es doppelt
     const [a,b,futter]=feldTeile(x.k), l=futter!==undefined && x.w ? (neueWerteInhalt(x.art)[a]||{})[b] : null, h=x.h||futter||FELD_TRENNER; if(!istListe(l) || [].concat(x.w)[0].type) return;
     const zeile=a+FELD_TRENNER+b+FELD_TRENNER, g=cloud.gesetzt[x.art]||{}; cloud.herkunft[x.k]=h;
-    [...futterZeilen(l).keys()].forEach(n=>{ const m=g[zeile+n]; if(n!==futter && ((istKarte(m) && m.h)||n||FELD_TRENNER)===h) futterSetzen(l, n, null); });
+    [...futterZeilen(l).keys()].forEach(n=>{ const m=g[zeile+n]; if(n!==futter && (cloud.herkunft[zeile+n]||(istKarte(m) && m.h)||n||FELD_TRENNER)===h) futterSetzen(l, n, null); });
   });
 }
 function wertText(x){
