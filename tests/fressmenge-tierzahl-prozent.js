@@ -107,7 +107,7 @@ async function main() {
     await pruefe("Mengen (Gesamt) und anz gleich wie ohne die Anzeige; Karte ohne Gruppe (Bullen) unverändert (Feld = anz, alte Eingabe, keine Plakette)", async () => {
       assert.deepStrictEqual(await gesamt(), vorher.g);
       const b = await page.evaluate(sel => { const f = document.querySelector(sel + " input"); return { v: f.value, oninput: f.getAttribute("oninput"), cls: f.className, pill: !!f.parentNode.querySelector(".fm-prozent") }; }, body("bullen"));
-      assert.deepStrictEqual(b, { v: "7", oninput: "data.bullen.anz=num(this.value);save()", cls: "", pill: false });
+      assert.deepStrictEqual(b, { v: "7", oninput: "data.bullen.anz=zahlKg(this.value);save()", cls: "", pill: false });
     });
 
     await pruefe("Kälber: neue Gruppe an einer anderen Karte genauso – 20 Tiere, anz 22 → Feld 20 + „+10 %“", async () => {
@@ -228,7 +228,7 @@ async function main() {
           const t = document.querySelector("#calc .category:has(.cat-header.cat-trocken) .cat-body input");
           const aus2 = { kuehe: f.value, t: t.value, tin: t.getAttribute("oninput"), pills: document.querySelectorAll("#calc .fm-prozent").length, felder: document.querySelectorAll("#calc .fm-tiere-feld").length };
           fmCfg[aus] = true; buildCalc(); return aus2; }, aus);
-        assert.deepStrictEqual(r, { kuehe: "42", t: "11", tin: "data.trocken.anz=num(this.value);save()", pills: 0, felder: 0 }, aus);
+        assert.deepStrictEqual(r, { kuehe: "42", t: "11", tin: "data.trocken.anz=zahlKg(this.value);save()", pills: 0, felder: 0 }, aus);
       }
     });
 

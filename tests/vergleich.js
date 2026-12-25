@@ -95,7 +95,7 @@ async function laufeSzenario(browser, url, sz, modus) {
     await page.setInputFiles("#backupFile", {
       name: "backup.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(sz.backup))
     });
-    await page.waitForFunction(() => document.querySelector("#calc .category") !== null);
+    await page.waitForFunction(() => document.querySelector("html:not(.laedt) #calc .category") !== null);
     await page.waitForTimeout(300);
     await halte("nach-backup-laden");
   }
@@ -203,8 +203,23 @@ function vergleiche(a, b, pfad, fehler) {
   }
 }
 
+// Die Erwartung ist die jetzige richtige App (main); nur s3-leer enthält die am 29.11./25.12. freigegebene Meldung „Nichts zu speichern“ statt leerer Einträge.
+// Von Fritz freigegebene Korrekturen werden hier umgerechnet, die gespeicherte Erwartung bleibt:
+// R9: letzte Woche im Monat endet am Monatsende („29.11 - 35.11“ → „29.11 - 30.11“), R1: Zielgewicht im Eingabefeld auf 2 Stellen („202.95000000000002“ → „202.95“)
+function mitFreigaben(o) {
+  if (typeof o === "string") {
+    if (/^-?\d+\.\d{6,}$/.test(o)) return String(Math.round(parseFloat(o) * 100) / 100);
+    // D1 (Freigabe 29.11.2026): schon zu viel im Rest → keine Ladezeit („Ist Soll Zeit“)
+    o = o.replace(/(\d+\.\d) (\d+\.\d) \d+ min \d+ s/g, (g, ist, soll) => Number(soll) <= Number(ist) ? `${ist} ${soll} -` : g);
+    return o.replace(/(\d\d\.(\d\d) - )(\d\d)(?=\.\2)/g, (g, vorn, m, t) => vorn + String(Math.min(Number(t), m === "02" ? 28 : ["04", "06", "09", "11"].includes(m) ? 30 : 31)).padStart(2, "0"));
+  }
+  if (Array.isArray(o)) return o.map(mitFreigaben);
+  if (o && typeof o === "object") return Object.fromEntries(Object.entries(o).map(([k, v]) => [mitFreigaben(k), mitFreigaben(v)]));
+  return o;
+}
+
 async function main() {
-  const basis = process.argv.includes("--basis");
+  const basis =process.argv.includes("--basis");
   const festschreiben = process.argv.includes("--festschreiben");
   let wurzel = path.join(__dirname, "..");
   if (basis) {
@@ -232,7 +247,7 @@ async function main() {
         console.log(`✔ ${sz.name}: Basis gespeichert (${erg.schritte.length} Schritte)`);
         continue;
       }
-      const soll = JSON.parse(fs.readFileSync(datei, "utf8"));
+      const soll = mitFreigaben(JSON.parse(fs.readFileSync(datei, "utf8")));
       const fehler = [];
       soll.schritte.forEach((s, i) => vergleiche(s, erg.schritte[i] || {}, `${sz.name}/${s.schritt}`, fehler));
       vergleiche(ohneIds(soll.backupVorNeuladen), ohneIds(erg.backupVorNeuladen), `${sz.name}/backup-vor-neuladen`, fehler);

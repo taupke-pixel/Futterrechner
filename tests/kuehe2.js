@@ -114,7 +114,7 @@ async function main() {
       let lauf = 1490; const soll = [];
       KR.filter(i => i.kg > 0).forEach(i => {
         const z = G2.find(b => (i.type || b.type) ? i.type === b.type : i.name === b.name);
-        const ist = i.kg / total * 1490, s = z ? z.kg * 40 : 0; lauf += s - ist;
+        const ist = i.kg / total * 1490, s = z ? z.kg * 40 : 0; lauf += Math.max(0, s - ist);   // R7 (Freigabe Fritz 25.12.): zu viel im Wagen lässt sich nicht herausnehmen
         soll.push([ist.toFixed(1), s.toFixed(1), lauf.toFixed(1)]);
       });
       assert.deepStrictEqual((await tabelle()).map(z => [z[1], z[2], z[4]]), soll);

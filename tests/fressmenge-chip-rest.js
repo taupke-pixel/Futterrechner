@@ -138,7 +138,7 @@ async function main() {
       const g1 = await gruppe("g1"); assert.deepStrictEqual(g1, { z: 13.5, basis: 37, anz: 42 });
       await page.evaluate(() => { kiloMode.kuehe = false; buildCalc(); });
       const pro2 = await page.evaluate(() => { kuehe2ModusSetzen("aufwerten"); data.kuehe2.collapsed = false; save(); buildCalc(); return 0; }) + await page.evaluate(() => data.kuehe2.items.reduce((s, i) => s + (i.kg > 0 ? i.kg : 0), 0));
-      const ziel = page.locator('#calc input[oninput*="data.kuehe2.ziel=num(this.value)"]');
+      const ziel = page.locator('#calc input[oninput*="data.kuehe2.ziel=zahlKg(this.value)"]');
       if (pro2 > 0 && await ziel.count()) {
         await ziel.fill((pro2 * 58).toFixed(1)); await ziel.evaluate(e => e.blur()); await page.waitForTimeout(300);
         assert.deepStrictEqual(await gruppe("g2"), { z: 5.5, basis: 55, anz: 58 });

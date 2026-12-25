@@ -25,7 +25,7 @@ BACKUP.lieferungen = [
 function schnappschuss(page) {
   return page.evaluate(() => {
     // drittes Futter (wasser) nicht mitvergleichen – gibt es in der alten Fassung nicht
-    const sortiert = o => Array.isArray(o) ? o.filter(x => !(x && typeof x === "object" && x.type === "wasser")).map(sortiert) : (o && typeof o === "object") ? Object.fromEntries(Object.keys(o).filter(k => !["wasser", "kuehe2", "kuehe2Name", "kuehe2Modus"].includes(k)).sort().map(k => [k, sortiert(o[k])])) : o;
+    const sortiert = o => Array.isArray(o) ? o.filter(x => !(x && typeof x === "object" && x.type === "wasser")).map(sortiert) : (o && typeof o === "object") ? Object.fromEntries(Object.keys(o).filter(k => !["wasser", "kuehe2", "kuehe2Name", "kuehe2Modus"].includes(k)).sort().map(k => [k, sortiert(o[k])])) : typeof o === "number" ? Math.round(o * 1e6) / 1e6 /* 256.90000000000003 = 256.9 (R1, Freigabe Fritz 25.12.) */ : o;
     const norm = s => s.replace(/⚠ Termin ist vorbei – sofort bestellen!/g, "").replace(/\s+/g, " ").trim();
     // neue Auswahl „Mischung(en) für die Restmischung“ gibt es in der alten Fassung nicht – nicht mitvergleichen
     const wahl = document.getElementById("restquellen-wahl");

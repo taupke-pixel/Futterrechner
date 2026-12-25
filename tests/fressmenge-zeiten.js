@@ -299,6 +299,7 @@ async function main() {
         const heute = fmIso(new Date());
         fmTag(heute).wetter = { tmax: 9, rh: 85, regen: 8.5 }; fmTag(fmTagPlus(heute, -1)).wetter = { tmax: 9, rh: 85, regen: 0 }; fmCfg.regen = true; delete fmCfg.heuteAus; delete fmCfg.tagesZuschlag;
         data.kuehe.items = [{ name: "Grassilage", kg: 20 }, { name: "Maissilage", kg: 15 }, { name: "Heu", kg: 1 }, { type: "mlf", kg: 3 }]; data.kuehe.anz = 40;
+        fmCfg.regenZuschlag = { lernen: true };   // seit Paket 6 (25.12.) lernt die App nur noch, wenn „Von der App vorschlagen lassen“ an ist
         fmCfg.regenLernen = { proben: [{ d: "2026-11-01", p: 6, mm: 8.5 }, { d: "2026-11-02", p: 6, mm: 8.5 }] };
         const karte = () => [...document.querySelectorAll("#calc .category")].find(c => c.querySelector(".cat-kuehe") && c.offsetParent !== null);
         delete fmZu["regen:kuehe"]; buildCalc();

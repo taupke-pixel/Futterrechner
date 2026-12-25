@@ -1276,6 +1276,14 @@ localStorage.setItem("deviceID", deviceID);
   
 // 👇 DEIN ORIGINAL CODE
 function num(v){ return isNaN(parseFloat(v)) ? 0 : parseFloat(v); }
+// R1 (Freigabe Fritz 25.12.2026): Mengen in kg und Tierzahlen – „6.000“ heißt sechstausend, „1.200,5“ zwölfhundert Komma fünf.
+// Gilt nur für große Mengen (Lieferung, Rest, Gesamt, Waage, Tiere), nicht für kg je Tier in der Ration (dort ist 1.250 = 1,25).
+function zahlLesen(v){
+  let t=String(v===null || v===undefined ? "" : v).trim();
+  if(/^-?[1-9]\d{0,2}(\.\d{3})+(,\d+)?$/.test(t)) t=t.replace(/\./g,"");
+  return parseFloat(t.replace(",","."));
+}
+function zahlKg(v){ const z=zahlLesen(v); return isNaN(z) ? 0 : z; }
 function fmt(sec){ sec=Math.round(sec); return Math.floor(sec/60)+" min "+(sec%60)+" s"; }
 
   function getToday(){
@@ -1526,7 +1534,8 @@ function enableTotalEdit(cat){
   s.innerHTML=`<input class="inline-total-input" id="edit-${cat}" type="number" value="${v}" step="0.1"> kg`;
   let input=document.getElementById("edit-"+cat);
   input.focus();
-  input.onblur=()=>applyTotalKg(cat,num(input.value));
+  const gezeigt=input.value;   // R3 (25.12.): nichts geändert → nichts rechnen (sonst wurde auf ganze Tiere gerundet)
+  input.onblur=()=>{ if(input.value===gezeigt) buildCalc(); else applyTotalKg(cat,zahlKg(input.value)); };
   input.onkeydown=e=>{ if(e.key==="Enter") input.blur(); };
 }
 
@@ -1541,6 +1550,12 @@ function saveHistory(cat){
 
   if(alreadySavedToday(cat)){
     alert("Heute bereits gespeichert");
+    return;
+  }
+
+  // Erst prüfen, dann das Lager ändern (25.12.: mit Minus-Tierzahl änderte sich der Bestand, obwohl nichts gespeichert wurde)
+  if(!(data[cat].anz>0) || !data[cat].items.some(it=>it.kg>0)){
+    alert("Nichts zu speichern – es sind keine Tiere bzw. keine Futtermengen eingetragen.");
     return;
   }
 
@@ -1753,6 +1768,19 @@ function getFeiertage(year,bundesland){
 
     feiertage.push(addDays(easter,60)); // Fronleichnam
   }
+
+  // R2 (Freigabe Fritz 25.12.2026): Feiertage, die nur in einzelnen Bundesländern gelten
+  const nur=(tag, laender)=>{ if(laender.includes(bundesland)) feiertage.push(tag); };
+  nur("06.01", ["Baden-Württemberg","Bayern","Sachsen-Anhalt"]);                       // Heilige Drei Könige
+  nur("08.03", ["Berlin","Mecklenburg-Vorpommern"]);                                   // Frauentag
+  nur("15.08", ["Saarland"]);                                                          // Mariä Himmelfahrt
+  nur("20.09", ["Thüringen"]);                                                         // Weltkindertag
+  nur("31.10", ["Brandenburg","Bremen","Hamburg","Mecklenburg-Vorpommern","Niedersachsen","Sachsen","Sachsen-Anhalt","Schleswig-Holstein","Thüringen"]);   // Reformationstag
+  nur("01.11", ["Baden-Württemberg","Bayern","Nordrhein-Westfalen","Rheinland-Pfalz","Saarland"]);   // Allerheiligen
+  // Buß- und Bettag: Mittwoch vor dem 23. November
+  const bettag=new Date(year,10,22);
+  while(bettag.getDay()!==3) bettag.setDate(bettag.getDate()-1);
+  nur(formatHolidayDate(bettag), ["Sachsen"]);
 
   return feiertage;
 }
@@ -2139,6 +2167,7 @@ function restNegativHinweis(feld){
 // Antippen markiert den Inhalt, so dass Tippen gleich überschreibt. Leeres Feld rechnet wie 0. Nur Bedienung.
 function restFeld(v){
   const leer = num(v)===0;
+  if(typeof v==="number") v=Math.round(v*100)/100;
   return `value="${leer ? "" : v}" placeholder="0" data-leer-null="1" onfocus="this.select()"`;
 }
 function buildRestBullen(){
@@ -2237,13 +2266,13 @@ rows += `
     <div class="cat-body">
       ${quellen.length>1 ? `Restmischung ${globalCfg[quellen[0]+"Name"]} vorhanden (kg)` : "Restmischung vorhanden (kg)"}
       <input type="number" ${restFeld(rest)}
-      oninput="data.restbullen.rest=Math.max(0,num(this.value));"
+      oninput="data.restbullen.rest=Math.max(0,zahlKg(this.value));"
       onblur="restNegativHinweis(this);save();buildCalc()">
       ${quellen.length>1 ? `
       <br><br>
       Restmischung ${globalCfg[quellen[1]+"Name"]} vorhanden (kg)
       <input type="number" ${restFeld(data.restbullen.rest2)}
-      oninput="data.restbullen.rest2=Math.max(0,num(this.value));"
+      oninput="data.restbullen.rest2=Math.max(0,zahlKg(this.value));"
       onblur="restNegativHinweis(this);save();buildCalc()">` : ""}
 
       <br><br>
@@ -2252,7 +2281,7 @@ rows += `
       ${restZiel()==="bullen" ? "Zielgewicht Bullenration (kg)" : `Zielgewicht Ration ${globalCfg[restZiel()+"Name"]} (kg)`}
       <input type="number" ${restFeld(ziel)}
 oninput="
-data.restbullen.ziel=num(this.value);
+data.restbullen.ziel=zahlKg(this.value);
 
 let proBulle = 0;
 
@@ -2272,7 +2301,7 @@ proBulle > 0
 ${restZiel()==="bullen" ? "Bullen" : globalCfg[restZiel()+"Name"]} (Anzahl)
 <input type="number" ${restFeld(data.restbullen.anz)}
 onblur="
-data.restbullen.anz = num(this.value);
+data.restbullen.anz = zahlKg(this.value);
 
 let proBulle = 0;
 restRation().forEach(i=>{
@@ -2326,6 +2355,15 @@ function saveRestBullenHistory(){
   // F2: wie bei saveHistory() nur einmal pro Tag speichern
   if(alreadySavedToday("restbullen")){
     alert("Heute bereits gespeichert");
+    return;
+  }
+
+  // R8 (25.12.): kein Rest und keine Menge eingetragen → kein leerer Eintrag. (Mit Fressmenge-Auswertung wird „Rest 0“ trotzdem gemerkt.)
+  const restDa=(num(data.restbullen.rest)||0)+(restQuellen().length>1 ? (num(data.restbullen.rest2)||0) : 0);
+  if(!(restDa>0) && !(restRechenTiere()>0 && restRationSumme()>0)){
+    const merken=fmAn() && !fmNurAnsehen();
+    if(merken){ fmTag(fmIso(new Date())).rest=fmResteJetzt(); fmTageMerken(); }
+    alert(merken ? "Rest 0 kg ist gemerkt. Sonst gibt es nichts zu speichern." : "Nichts zu speichern – es ist kein Rest und keine Menge eingetragen.");
     return;
   }
 
@@ -2524,7 +2562,7 @@ function kuehe2AufwertenHtml(){
   let lauf=g.rest, rows="";
   kuehe2Zeilen().forEach(({it,ist,soll})=>{
     const diff=soll-ist;
-    lauf+=diff;
+    lauf+=Math.max(0,diff);   // R7 (25.12.): wie bei der Restmischung – zu viel im Wagen lässt sich nicht herausnehmen
     let zeit="-";
     // wie D1 (Freigabe Fritz 29.11.): wird nichts geladen (Differenz ≤ 0), keine Ladezeit
     if(diff>0 && it.type==="agf") zeit=`<span class="agf">${fmt(Math.abs(diff)/globalCfg.agfKg)}</span>`;
@@ -2552,15 +2590,15 @@ function kuehe2AufwertenHtml(){
       Restmischung vorhanden (kg)
       <input type="number"
       value="${g.rest}"
-      oninput="data.kuehe2.rest=num(this.value);"
+      oninput="data.kuehe2.rest=zahlKg(this.value);"
       onblur="save();buildCalc()">
 
       <br><br>
 
       Zielgewicht Ration (kg)
       <input type="number"
-      value="${g.ziel||0}"
-      oninput="data.kuehe2.ziel=num(this.value);let pro=0;data.kuehe2.items.forEach(i=>{if(i.kg>0)pro+=i.kg;});data.kuehe2.anz=pro>0?Math.round(data.kuehe2.ziel/pro):0;"
+      value="${Math.round((g.ziel||0)*100)/100}"
+      oninput="data.kuehe2.ziel=zahlKg(this.value);let pro=0;data.kuehe2.items.forEach(i=>{if(i.kg>0)pro+=i.kg;});data.kuehe2.anz=pro>0?Math.round(data.kuehe2.ziel/pro):0;"
       onblur="save();buildCalc()">
 
       <br><br>
@@ -2568,7 +2606,7 @@ function kuehe2AufwertenHtml(){
       Tiere (Anzahl)
       <input type="number"
       value="${g.anz}"
-      onblur="data.kuehe2.anz=num(this.value);let pro=0;data.kuehe2.items.forEach(i=>{if(i.kg>0)pro+=i.kg;});data.kuehe2.ziel=data.kuehe2.anz*pro;save();buildCalc();">
+      onblur="data.kuehe2.anz=zahlKg(this.value);let pro=0;data.kuehe2.items.forEach(i=>{if(i.kg>0)pro+=i.kg;});data.kuehe2.ziel=data.kuehe2.anz*pro;save();buildCalc();">
 
       <table>
       <tr>
@@ -2593,6 +2631,8 @@ ${gespeichert?"Gespeichert":"Speichern"}
 // Speichern bei „aufwerten“: nur was dazukommt (Soll − Ist > 0) – Kuh-Mischung ist schon bei Kühe gespeichert
 function kuehe2Speichern(){
   if(alreadySavedToday("kuehe2")){ alert("Heute bereits gespeichert"); return; }
+  // R8 (25.12.): keine Tiere bzw. nichts im Wagen und nichts dazu → kein leerer Eintrag
+  if(!(data.kuehe2.anz>0) || !(kuehe2Zeilen().some(z=>z.soll-z.ist>=0.05) || num(data.kuehe2.rest)>0)){ alert("Nichts zu speichern – es sind keine Tiere bzw. keine Futtermengen eingetragen."); return; }
   const e={ id: Date.now()+Math.random().toString(36).substr(2,5), datum:getToday(), kategorie:"kuehe2",
     tiere:data.kuehe2.anz, gesamt:0, agf:0, mlf:0, futter:[], aufwertung:true };
   kuehe2Zeilen().forEach(({it,ist,soll})=>{
@@ -2683,7 +2723,7 @@ function buildCalc(){
       <div class="cat-body">
         Tiere:
         <input type="number" value="${data[cat].anz}"
-        oninput="data.${cat}.anz=num(this.value);save()"
+        oninput="data.${cat}.anz=zahlKg(this.value);save()"
         onblur="buildCalc()">
         <table>
         <tr><th>Futter</th><th>kg</th><th>Summe</th><th>Zeit</th></tr>
@@ -2747,7 +2787,7 @@ ${alreadySavedToday(cat)?
       <div class="cat-body">
         Tiere:
         <input type="number" value="${data[cat].anz}"
-        oninput="data.${cat}.anz=num(this.value);save()"
+        oninput="data.${cat}.anz=zahlKg(this.value);save()"
         onblur="buildCalc()">
         <table>
         <tr><th>Futter</th><th>kg</th><th>Summe</th><th>Zeit</th></tr>
@@ -2811,7 +2851,7 @@ ${alreadySavedToday(cat)?
       <div class="cat-body">
         Tiere:
         <input type="number" value="${data[cat].anz}"
-        oninput="data.${cat}.anz=num(this.value);save()"
+        oninput="data.${cat}.anz=zahlKg(this.value);save()"
         onblur="buildCalc()">
         <table>
         <tr><th>Futter</th><th>kg</th><th>Summe</th><th>Zeit</th></tr>
@@ -3106,7 +3146,7 @@ function addLieferung(){
   document.getElementById("liefer-datum").value;
 
   let menge =
-  num(document.getElementById("liefer-menge").value);
+  zahlKg(document.getElementById("liefer-menge").value);
 
   if(menge<=0){
 
@@ -3286,8 +3326,9 @@ function getKategorieName(cat){
         let start =
         Math.floor((tag-1)/7)*7+1;
 
+        // R9 (25.12.): letzte Woche endet am Monatsletzten (nicht „35.12“)
         let ende =
-        start+6;
+        Math.min(start+6, new Date(+jahr, +monat, 0).getDate());
 
         return (
           String(start).padStart(2,"0")
@@ -3346,7 +3387,7 @@ function getKategorieName(cat){
 }
   
 // Mengen im History-Tab: ab 1000 kg in Tonnen (kürzere Zahlen), darunter in kg. Gespeichert wird weiter in kg.
-function mengeText(kg){ return Math.abs(kg)>=1000 ? (kg/1000).toFixed(2)+" t" : kg.toFixed(1)+" kg"; }
+function mengeText(kg){ return Math.abs(kg)>=999.95 ? (kg/1000).toFixed(2)+" t" : kg.toFixed(1)+" kg"; }
 
 // Alte Jahre löschen (Knopf im History-Tab): Einträge aus früheren Jahren weg – vorher Backup.
 // Die letzten 31 Tage bleiben immer (daraus rechnet das Lager „Ø Verbrauch“ / „Reicht noch“). Lager und Lieferungen bleiben.
@@ -4529,7 +4570,7 @@ function press(v){
       history.unshift(expr+" = "+r);
       history=history.slice(0,20);
       localStorage.setItem("calcHist",JSON.stringify(history));
-      expr=""+r;
+      expr=r.toLocaleString("en-US",{ useGrouping:false, maximumFractionDigits:20 });   // R9: nie als „1.25e-7“ (Weiterrechnen ergab 0)
     }catch{expr="";}
     update();renderHist();return;
   }
@@ -6100,19 +6141,23 @@ function zusammenPlanRechnen(){
   data.kuehe2.items.filter(i=>i.kg>0).forEach(i=>{ const x=k2.find(y=>gleich(y,i)); if(x) x.kg+=i.kg; else k2.push(i.type ? { type:i.type, kg:i.kg } : { name:i.name, kg:i.kg }); });
   // Regen-Zuschlag bzw. Hitze-Abzug heute bei Kühe übernommen: Gruppe 2 bekommt auf dieselben Futter denselben Faktor (Fritz 29.11.)
   const regen = typeof fmRegenFaktoren==="function" ? fmRegenFaktoren("kuehe") : null;
+  const vorRegen=k2.reduce((s,x)=>s+x.kg,0);
   if(regen) regen.forEach((fa,a)=>{ const x=a.kg>0 && k2.find(y=>gleich(y,a)); if(x) x.kg*=fa; });
+  // R5 (Freigabe Fritz 25.12.): Regenwasser in der Silage ersetzt auch bei Gruppe 2 Wasser aus der Ration (wie bei Kühe, höchstens bis 0)
+  let regenWasser=null;
+  if(regen && fmCfg.tagesZuschlag.art==="regen"){ const mehr=k2.reduce((s,x)=>s+x.kg,0)-vorRegen, w=k2.find(x=>x.type==="wasser"); if(w && mehr>0){ w.kg=Math.max(0, w.kg-mehr); regenWasser=w; } }
   // Hitze-Abzug heute bei Kühe übernommen: gilt für die ganze Ration – Futter, die nur Gruppe 2 hat, bekommen denselben Abzug (Fritz 29.11.)
   if(regen && fmCfg.tagesZuschlag.art==="hitze"){ const fa=1+(num(fmCfg.tagesZuschlag.prozent)||0)/100; k2.forEach(y=>{ if(![...regen.keys()].some(a=>gleich(a,y))) y.kg*=fa; }); }
   const s1=num(data.kuehe.anz)||0, s2=num(data.kuehe2.anz)||0;
   // Anteil Grundmischung je Tier der Gruppe 2: so viel, wie bei JEDEM Futter der Grundmischung in ihre Ration passt
   let f = k1.length ? Infinity : 0, engpass=null;
-  k1.forEach(a=>{ const b=k2.find(x=>gleich(a,x)), v=b ? b.kg/a.kg : 0; if(v<f){ f=v; engpass=a; } });
+  k1.forEach(a=>{ if(regenWasser && a.type==="wasser") return; const b=k2.find(x=>gleich(a,x)), v=b ? b.kg/a.kg : 0; if(v<f){ f=v; engpass=a; } });
   if(!isFinite(f)) f=0;
   const fehlt=k1.filter(a=>!k2.some(x=>gleich(a,x)));
   // „passt so“ (Wunsch Fritz 26.11.): kleine Unterschiede vernachlässigen → Gruppe 2 bekommt die volle Grundmischung,
   // dazugemischt wird nur, was sie mehr braucht; wo sie weniger bräuchte, bekommt sie etwas mehr (wird so gespeichert)
   const fGenau=f, voll = data.kuehe2.zusVoll===true && f>0 && f<1 && !fehlt.length;
-  if(voll) f=1;
+  if(voll) f=1;  if(regenWasser){ const a=k1.find(x=>x.type==="wasser"); if(a) regenWasser.kg=Math.max(regenWasser.kg, a.kg*f); }
   const grund=k1.map(a=>({ it:a, kg:a.kg*s1 + a.kg*f*s2 }));
   const G=grund.reduce((s,g)=>s+g.kg,0), proTier1=k1.reduce((s,a)=>s+a.kg,0);
   const geplant=proTier1*f*s2;
@@ -6178,7 +6223,7 @@ function zusammenRestEingeben(){
   const p=zusammenPlan();
   const a=prompt(`Was zeigt die Waage nach dem Abladen bei ${globalCfg.kueheName}? (kg)\nGeplant: ${p.geplant.toFixed(0)} kg – leer lassen = wie geplant`, p.echt!==null ? String(Math.round(p.echt)) : "");
   if(a===null) return;
-  const v=parseFloat(String(a).replace(",","."));
+  const v=zahlLesen(a);
   if(String(a).trim()===""){ data.kuehe2.zusRest=null; }
   else if(isNaN(v)){ alert("Bitte eine Zahl in kg eingeben."); return; }
   // Fehler D3 (Fritz 29.11.): unplausible Werte nicht still kürzen, sondern Hinweis und nicht übernehmen
@@ -6220,7 +6265,7 @@ function zusammen2Eingeben(){
   const p=zusammenPlan(), geplant=zusammenLauf2(p), echt=zusammenEcht2();
   const a=prompt(`Was zeigt die Waage vor dem Abladen bei ${globalCfg.kuehe2Name}? (kg)\nGeplant: ${geplant.toFixed(0)} kg – leer lassen = wie geplant`, echt!==null ? String(Math.round(echt)) : "");
   if(a===null) return;
-  const v=parseFloat(String(a).replace(",","."));
+  const v=zahlLesen(a);
   if(String(a).trim()===""){ data.kuehe2.zus2Echt=null; }
   else if(isNaN(v)){ alert("Bitte eine Zahl in kg eingeben."); return; }
   else if(v<=0){ alert("Die Waage muss mehr als 0 kg zeigen.\n\nDer Wert wurde nicht übernommen."); return; }
@@ -6279,6 +6324,7 @@ function zusammenSpeichern(nr){
     if(alreadySavedToday(cat)){ alert("Heute bereits gespeichert"); return; }
     const p=zusammenPlan(), zeit=new Date().toISOString();
     if(nr===2 && !alreadySavedToday("kuehe") && p.s1>0){ alert(`Erst Stall 1 speichern\n\n(Knopf „Speichern“ unter „${globalCfg.kueheName}“, nach dem Abladen)`); return; }
+    if(!((nr===1 ? p.s1 : p.s2)>0) || !(p.G>0 || p.zugabe.length)){ alert("Nichts zu speichern – es sind keine Tiere bzw. keine Futtermengen eingetragen."); return; }   // R8
     const {e1, e2}=zusammenEintraege(p, zeit, nr);
     const e = nr===1 ? e1 : e2;
     historyData.unshift(e);
@@ -6293,8 +6339,10 @@ function zusammenSpeichern(nr){
   }
   if(alreadySavedToday("kuehe") || alreadySavedToday("kuehe2")){ alert("Heute bereits gespeichert"); return; }
   const p=zusammenPlan(), zeit=new Date().toISOString();
+  if(!(p.s1>0 || p.s2>0) || !(p.G>0 || p.zugabe.length)){ alert("Nichts zu speichern – es sind keine Tiere bzw. keine Futtermengen eingetragen."); return; }   // R8
   const {e1, e2}=zusammenEintraege(p, zeit);
-  historyData.unshift(e2); historyData.unshift(e1);
+  if(e2.gesamt>0) historyData.unshift(e2);
+  if(e1.gesamt>0) historyData.unshift(e1);
   data.kuehe2.zusRest=null; data.kuehe2.zusRestTag=null; data.kuehe2.zusAnpassen=null; data.kuehe2.zus2Echt=null; data.kuehe2.zus2EchtTag=null;
   save();
   saveHistoryStorage();
@@ -6400,8 +6448,8 @@ function zusammenKarteHtml(){
       ${n1} + ${n2}<span>${data.kuehe.collapsed?'▼':'▲'}</span>
     </div>
     <div class="cat-body">
-      <div>${n1}: <input type="number" class="zusammen-anz1" value="${fest ? p.s1 : data.kuehe.anz}"${aus} style="width:70px" oninput="data.kuehe.anz=num(this.value);save()" onblur="buildCalc()"> Tiere${hm && !fest ? zusammenHmTiere(hm.g1,"kuehe") : ""}</div>
-      <div style="margin-top:4px">${n2}: <input type="number" class="zusammen-anz2" value="${fest ? p.s2 : data.kuehe2.anz}"${aus} style="width:70px" oninput="data.kuehe2.anz=num(this.value);save()" onblur="buildCalc()"> Tiere${hm && !fest ? zusammenHmTiere(hm.g2,"kuehe2") : ""}</div>
+      <div>${n1}: <input type="number" class="zusammen-anz1" value="${fest ? p.s1 : data.kuehe.anz}"${aus} style="width:70px" oninput="data.kuehe.anz=zahlKg(this.value);save()" onblur="buildCalc()"> Tiere${hm && !fest ? zusammenHmTiere(hm.g1,"kuehe") : ""}</div>
+      <div style="margin-top:4px">${n2}: <input type="number" class="zusammen-anz2" value="${fest ? p.s2 : data.kuehe2.anz}"${aus} style="width:70px" oninput="data.kuehe2.anz=zahlKg(this.value);save()" onblur="buildCalc()"> Tiere${hm && !fest ? zusammenHmTiere(hm.g2,"kuehe2") : ""}</div>
       ${hm && (!hm.g1 || !hm.g2) ? `<div class="zusammen-hm-hinweis" style="font-size:12px;color:#b36b00;margin-top:4px">Für die Tierzahlen aus dem Herdenmanager im Reiter „Fressmenge“ je eine Futtergruppe mit Mischung „${n1}“ und „${n2}“ anlegen.</div>` : ""}
       ${anteil}${warnung}
       <table><tr><th>Futter</th><th>kg</th><th>Summe</th><th>Zeit</th></tr>${zeilen||"<tr><td colspan=4>–</td></tr>"}</table>
@@ -6435,7 +6483,8 @@ function zusammenGruppeBearbeiten(nr){
   s.innerHTML=`<input class="inline-total-input" id="edit-${k}" type="number" value="${v}" step="0.1"> kg`;
   const input=document.getElementById("edit-"+k);
   input.focus();
-  input.onblur=()=>zusammenZielGruppe(nr, input.value);
+  const gezeigt=input.value;
+  input.onblur=()=>{ if(input.value===gezeigt) buildCalc(); else zusammenZielGruppe(nr, input.value); };
   input.onkeydown=e=>{ if(e.key==="Enter") input.blur(); };
 }
 function zusammenGruppenKg(p, nr){ return nr===1 ? p.plan1 : p.plan2Gewollt; }
@@ -6445,7 +6494,7 @@ function zusammenKgJeTier(nr){
   return kg;
 }
 function zusammenZielGruppe(nr, wert){
-  const k = nr===1 ? "kuehe" : "kuehe2", kg=num(wert), jeTier=zusammenKgJeTier(nr);
+  const k = nr===1 ? "kuehe" : "kuehe2", kg=zahlKg(wert), jeTier=zusammenKgJeTier(nr);
   if(String(wert).trim()==="" || !(kg>0) || !(jeTier>0)){ buildCalc(); return; }
   data[k].anz=Math.round(kg/jeTier*10)/10;
   save(); buildCalc();
@@ -6519,7 +6568,7 @@ const FM_WERTE=[
   ["erhaltungNxp","Erhaltungsbedarf nXP (bei 650 kg)",450,100,1000,"g/Tag"],
   ["nxpJeKgMilch","nXP je kg Milch",85,50,120,"g"],
   // Bullenmast (22.12.2026): nur im Bullen-Bereich sichtbar (bmWertAus); Standard = LfL Gruber Tabelle Rindermast 2024
-  ["bmZunahmeBulle","Zunahme ohne Wiegung – Bullen",1400,500,2000,"g/Tag"],
+  ["bmZunahmeBulle","Zunahme ohne Wiegung – Bullen (0 = nach Gewicht aus der LfL-Tabelle)",0,0,2000,"g/Tag"],
   ["bmZunahmeOchse","Zunahme ohne Wiegung – Ochsen",1000,400,1600,"g/Tag"],
   ["bmZunahmeFaerse","Zunahme ohne Wiegung – Färsen",900,400,1400,"g/Tag"],
   ["bmEnergie","Energiebedarf anpassen (z. B. andere Rasse)",0,-30,30,"%"],
@@ -7093,7 +7142,7 @@ function fmPlatz(id){
 let fmNeuStallOffen=false;
 function fmEigenerStallNeu(){
   const n=document.getElementById("fm-neu-name"), a=document.getElementById("fm-neu-anz");
-  const name=(n ? n.value : "").trim(), anz=parseFloat(String(a ? a.value : "").replace(",",".")), k=document.getElementById("fm-neu-art");
+  const name=(n ? n.value : "").trim(), anz=zahlLesen(a ? a.value : ""), k=document.getElementById("fm-neu-art");
   if(!name){ alert("Bitte einen Namen für den Stall eingeben."); return; }
   if(isNaN(anz) || anz<0 || anz>=1e6){ alert("Bitte die Tierzahl eingeben (z. B. 40)."); return; }
   if(fmPlaetze().some(p=>p.typ==="stall" && !p.stall && String(p.name).trim().toLowerCase()===name.toLowerCase())){ alert("Einen Stall „"+name+"“ gibt es schon."); return; }
@@ -7101,7 +7150,7 @@ function fmEigenerStallNeu(){
   fmNeuStallOffen=false; fmTiereMerken(); fmSpeichern(); fmRechnerNeu();
 }
 function fmEigeneAnzahl(id, feld){
-  const v=parseFloat(String(feld.value).replace(",","."));
+  const v=zahlLesen(feld.value);
   const e=(fmCfg.eigeneStaelle||[]).find(x=>x.id===id); if(!e) return;
   if(isNaN(v) || v<0 || v>=1e6){ alert("Bitte die Tierzahl eingeben (z. B. 40)."); feld.value=e.anzahl; return; }
   e.anzahl=Math.round(v); fmTiereMerken(); fmSpeichern(); fmRechnerNeu();
@@ -8270,7 +8319,7 @@ function fmTierzahlHand(k, vorher){
 }
 // Felder „Tiere“ einer Karte (Einzelkarte, Gruppe 2 „aufwerten“, zusammen-Karte, Restmischung) – erkannt an ihrer Eingabe
 function fmTiereFelder(k){
-  const re=new RegExp("data\\."+k+"\\.anz\\s*=\\s*num\\(this\\.value\\)");
+  const re=new RegExp("data\\."+k+"\\.anz\\s*=\\s*(?:num|zahlKg)\\(this\\.value\\)");
   return [...document.querySelectorAll("#calc input")].filter(f=>!f.classList.contains("fm-tiere-feld") && re.test((f.getAttribute("oninput")||"")+" "+(f.getAttribute("onblur")||"")));
 }
 function fmProzentText(p){ if(Math.abs(p)<0.05) return "0 %"; return (p>0?"+":"−")+fmZahl(Math.abs(Math.round(p*10)/10))+" %"; }
@@ -8308,7 +8357,7 @@ function fmTiereFeldUmbauen(k, f, L){
 // Tierzahl eingetippt = neue echte Tierzahl, % bleibt (Reste: Zuschlag unverändert)
 function fmTiereEingabe(k, wert, vorher){
   if(fmNurAnsehen() || String(wert).trim()===String(vorher).trim()) return;
-  const L=fmTierzahlLage(k), t=num(wert);
+  const L=fmTierzahlLage(k), t=zahlKg(wert);
   if(!L || String(wert).trim()===""){ buildCalc(); return; }
   if(!(t>0)){ fmAnzAnwenden(k, 0); buildCalc(); return; }
   fmHmBasisSetzen(L.g, t);
@@ -8737,7 +8786,8 @@ function fmRationInRechner(r){
     if(!it){ it={ type:z.typ, kg:0 }; k.items.push(it); }
     it.kg=Math.round((it.kg+z.kg)*100)/100;
   });
-  if(r.karte==="kuehe2") globalCfg.kuehe2Modus = r.aufwerten ? "aufwerten" : "normal";
+  // R9 (25.12.): wer Gruppe 2 „zusammen mit Kühe“ mischt oder aufwertet, bleibt dabei (nur wenn die Ration selbst „aufwerten“ sagt, wird umgestellt)
+  if(r.karte==="kuehe2" && r.aufwerten) globalCfg.kuehe2Modus="aufwerten";
   save(); saveGlobal(); buildCalc(); buildSettings();
 }
 // Ration einer Mischung = die Mengen je Tier aus den Einstellungen; Nährstoffe/TS aus den Futtermittel-Werten (PDF oder von Hand)
@@ -9188,6 +9238,13 @@ function fmWechselAnwenden(){
   if(fmNurAnsehen() || !fmAn()) return;
   Object.entries(fmCfg.wechsel||{}).forEach(([karte,w])=>{
     const heute=fmIso(new Date());
+    // R4 (Freigabe Fritz 25.12.): Die letzte Stufe steht schon im Rechner → nicht noch einmal schreiben (Handänderungen bleiben).
+    // Am Tag danach (oder mit „Abschließen“) ist der Wechsel von selbst zu Ende.
+    const [am, stufe, dauer]=String(w.angewendet||"").split("|");
+    if(!w.abgebrochen && !w.pause && stufe===String(w.tage) && dauer===String(w.tage)){
+      if(w.fertig || am!==heute) delete fmCfg.wechsel[karte];
+      return;
+    }
     const ziel = w.abgebrochen ? w.von : w.fertig ? w.nach : fmWechselRation(w).zeilen;
     const marke=heute+"|"+(w.abgebrochen?"ab":w.fertig?"fertig":fmWechselTag(w))+"|"+w.tage+"|"+(w.pause||"");
     if(w.angewendet===marke) return;
@@ -9351,7 +9408,7 @@ function fmStallKgSetzen(gid, pid, feld){
   const g=fmGruppen().find(x=>x.id===gid), p=fmPlatz(pid), text=String(feld.value).trim();
   if(!g || !p) return;
   if(text===""){ if(fmCfg.stallHand) delete fmCfg.stallHand[pid]; fmSpeichern(); buildCalc(); return; }
-  const kg=parseFloat(text.replace(",",".")), l=fmLern(g), m=fmGruppeMenge(g), n=p.anzahl||0;
+  const kg=zahlLesen(text), l=fmLern(g), m=fmGruppeMenge(g), n=p.anzahl||0;
   if(isNaN(kg) || kg<0 || kg>50000){ alert("Bitte die Menge in kg am Tag eingeben (oder das Feld leer lassen)."); fmBauen(); return; }
   if(!l || !m || !(l.faktor*m.tsFaktor>0)){ alert("Bitte zuerst die Menge der Gruppe schätzen (Frage oben im Reiter „Fressmenge“)."); fmBauen(); return; }
   if(!(n>0)){ alert("In diesem Stall steht gerade kein Tier – die Menge lässt sich erst mit Tieren festlegen."); fmBauen(); return; }
@@ -9360,7 +9417,7 @@ function fmStallKgSetzen(gid, pid, feld){
   fmSpeichern(); buildCalc();
 }
 function fmStartwertSetzen(gid, feld){
-  const g=fmGruppen().find(x=>x.id===gid), kg=parseFloat(String(feld.value).replace(",","."));
+  const g=fmGruppen().find(x=>x.id===gid), kg=zahlLesen(feld.value);
   const b=g ? fmGruppeBedarf(g) : null;
   if(!g || !(b && b.tm>0)) return;
   if(!Number.isFinite(kg) || kg<=0 || kg>50000){ alert("Bitte die ungefähre Menge in kg eingeben."); return; }
@@ -9381,7 +9438,7 @@ const FM_KG_GRENZE=100000;   // höchstens 100 t – größere Eingaben sind Tip
 function fmAbladenKorrigieren(gid, stallId, art){
   const g=fmGruppen().find(x=>x.id===gid), feld=document.getElementById("fm-anders-kg");
   if(!g || !feld) return;
-  const ist=parseFloat(String(feld.value).replace(",","."));
+  const ist=zahlLesen(feld.value);
   const soll=fmAbladenSoll(g, stallId);
   if(!Number.isFinite(ist) || ist<0 || ist>FM_KG_GRENZE || !(soll>0)){ alert("Bitte die tatsächlich abgeladene Menge in kg eingeben."); return; }
   // „Ab jetzt so“ ändert den Lernfaktor dauerhaft: dafür muss etwas abgeladen worden sein (0 würde den Faktor auf 0 setzen)
@@ -9802,7 +9859,7 @@ function fmResteAendern(id){
   for(const k of restQuellen()){
     const a=prompt(`Rest ${fmRestQuelleName(k)} am ${e.datum} (kg):`, typeof neu[k]==="number" ? fmZahl(neu[k]) : "");
     if(a===null) return;
-    const v=parseFloat(String(a).replace(",","."));
+    const v=zahlLesen(a);
     if(!Number.isFinite(v) || v<0 || v>FM_KG_GRENZE){ alert("Bitte die Restmenge in kg eingeben (z. B. 130)."); return; }
     neu[k]=v;
   }
@@ -9849,7 +9906,7 @@ buildHistory=function(){
 
 // Restmischung: „Waage zeigt insgesamt“ – zweiter Rest wird ausgerechnet (kein Kopfrechnen)
 function fmWaageGesamt(feld){
-  const v=parseFloat(String(feld.value).replace(",",".")), r1=num(data.restbullen.rest)||0;
+  const v=zahlLesen(feld.value), r1=num(data.restbullen.rest)||0;
   if(isNaN(v)) return;
   if(!Number.isFinite(v) || v>FM_KG_GRENZE){ alert("Bitte die Menge in kg eingeben."); return; }
   if(v<r1){ alert(`Die Waage zeigt weniger als der erste Rest (${r1} kg). Bitte prüfen.`); return; }
@@ -10330,7 +10387,7 @@ function fmGeplantKg(k, i){
 // leise (beim Tippen): speichert, sobald die Zahl passt – ohne Meldung. Beim Verlassen des Felds wie bisher mit Meldung.
 // (Wunsch Fritz 20.11.2026: das letzte Feld wurde nicht grün, weil das Wegklappen der Tastatur das Feld nicht verlässt)
 function fmRegenWaage(k, i, feld, leise){
-  const kg=parseFloat(String(feld.value).replace(/\./g,"").replace(",",".")), plan=fmGeplantKg(k, i), heute=fmIso(new Date());
+  const kg=zahlLesen(feld.value), plan=fmGeplantKg(k, i), heute=fmIso(new Date());
   if(feld.value.trim()==="" ) return;
   if(isNaN(kg) || !(plan>0) || kg<plan*0.5 || kg>plan*2){ if(leise){ feld.style.background=""; return; } alert("Bitte die Menge eintragen, die die Waage für dieses Futter gezeigt hat (in kg)."); return; }
   const l=(fmCfg.regenLernen=fmCfg.regenLernen||{ proben:[] }), heuteWerte=(l.heute && l.heute.d===heute) ? l.heute.werte : {};
@@ -11052,8 +11109,8 @@ function restTiereAnzeige(){
 // wurde die angezeigte Menge selbst als Ziel genommen, so dass jedes Antippen und Verlassen des Feldes die Menge erhöhte.
 // Feld unverändert verlassen, leer oder negativ = nichts ändern. Tierzahl = Ziel ÷ Ration je Tier (eine Nachkommastelle).
 function restGesamtSetzen(wert, gezeigt){
-  if(String(wert).trim()==="" || num(wert)<0 || (gezeigt!==undefined && num(wert).toFixed(1)===(parseFloat(gezeigt)||0).toFixed(1))){ buildCalc(); return; }
-  const r=data.restbullen, wunsch=num(wert), pro=restRationSumme();
+  if(String(wert).trim()==="" || zahlKg(wert)<0 || (gezeigt!==undefined && zahlKg(wert).toFixed(1)===(parseFloat(gezeigt)||0).toFixed(1))){ buildCalc(); return; }
+  const r=data.restbullen, wunsch=zahlKg(wert), pro=restRationSumme();
   const setzen=z=>{ r.ziel=Math.round(z*100)/100; r.anz = pro>0 ? Math.round(r.ziel/pro*10)/10 : 0; };
   const drauf = num(r.ziel)>0 ? restGesamtRechnen()-num(r.ziel) : 0;
   setzen(drauf>0 && wunsch-drauf>0 ? wunsch-drauf : wunsch);
@@ -11545,8 +11602,10 @@ function bmStartEinstellungen(){
 if(BEREICH==="bullen" && bereichRoh("gCfg~bullen")===null) Object.assign(globalCfg, bmStartEinstellungen());
 const _cloudUebernehmenVorBereich=cloudUebernehmen;
 cloudUebernehmen=function(art, wert){
-  if(BEREICH==="bullen" && art==="einstellungen" && !wert) wert=bmStartEinstellungen();
+  const neuerBereich = BEREICH==="bullen" && art==="einstellungen" && !wert;
+  if(neuerBereich) wert=bmStartEinstellungen();
   const r=_cloudUebernehmenVorBereich.call(this, art, wert);
+  if(neuerBereich) cloudBasisMerken("einstellungen", null);   // im Betrieb steht noch nichts: beim nächsten Speichern alles schicken (sonst fehlten die Namen Endmast …)
   if(BEREICH==="bullen" && art==="einstellungen") bmLagerArtPruefen();
   return r;
 };
@@ -11629,7 +11688,7 @@ function bmStartbestand(){
   if(!bereichLagerGetrennt()) return;
   ["agf","mlf","wasser"].forEach(p=>{
     const f=document.getElementById("bm-start-"+p); if(!f || !lagerData[p]) return;
-    const v=parseFloat(String(f.value).replace(",","."));
+    const v=zahlLesen(f.value);
     if(!isNaN(v) && v>=0) lagerData[p].bestand=v;
   });
   saveLagerStorage();
@@ -12039,6 +12098,8 @@ function bmXpBedarf(lm, zunahme){ return bmMisch(lm, ()=>bmTabelle(BM_TAB_FRESSE
 function bmTmErwartung(lm, zunahme){                                                                                   // kg TM je Tier und Tag
   return bmMisch(lm, ()=>bmTabelle(BM_TAB_FRESSER, lm, zunahme, 3), ()=>bmTabelle(BM_TAB_BULLEN, lm, zunahme, 1)/bmReihe(BM_TAB_DICHTE, lm, 1));
 }
+// R6 (Freigabe Fritz 25.12.): übliche Tageszunahme zum Gewicht = mittlere der drei LfL-Spalten (z. B. 90 kg: 530 g, 700 kg: 1160 g)
+function bmZunahmeMittel(lm){ const t=(tab)=>bmReihe(tab.map(z=>[z[0], z[1][1][0]]), lm, 1); return bmMisch(lm, ()=>t(BM_TAB_FRESSER), ()=>t(BM_TAB_BULLEN)); }
 function bmMineralBedarf(lm, tm){   // g Ca und g P je Tier und Tag
   return { ca:bmMisch(lm, ()=>8.7*tm, ()=>bmReihe(BM_TAB_MINERAL, lm, 1)), p:bmMisch(lm, ()=>4.0*tm, ()=>bmReihe(BM_TAB_MINERAL, lm, 2)) };
 }
@@ -12070,7 +12131,7 @@ function bmGruppeTiere(g){
 // Bedarf je Tier und Tag nach Tierart; Energie/Eiweiß mit dem Zu-/Abschlag aus „Erweitert“ (für andere Rassen), TM-Erwartung
 // und Ca/P bleiben bei den LfL-Werten. Ca/P = null, wo die LfL keinen Wert angibt (Ochsen, Färsen).
 function bmBedarf(t){
-  const typ=bmTyp(t), T=BM_TYPEN[typ], zunahme=t.zunahme!==null && t.zunahme!==undefined ? t.zunahme : fmWert(T.zunahme);
+  const typ=bmTyp(t), T=BM_TYPEN[typ], zunahme=t.zunahme!==null && t.zunahme!==undefined ? t.zunahme : fmWert(T.zunahme) || bmZunahmeMittel(t.lm);
   let me, xp, tm;
   if(typ==="ochse"){ me=bmTabelle(BM_TAB_OCHSE, t.lm, zunahme, 1); xp=bmTabelle(BM_TAB_OCHSE, t.lm, zunahme, 2); tm=me/bmReihe(BM_TAB_DICHTE_OCHSE, t.lm, 1); }
   else if(typ==="faerse"){ me=bmTabelle(BM_TAB_FAERSE, t.lm, zunahme, 1); xp=bmTabelle(BM_TAB_FAERSE, t.lm, zunahme, 2); tm=bmTabelle(BM_TAB_FAERSE, t.lm, zunahme, 3); }
