@@ -220,7 +220,7 @@ Gemessen beim wiederholten Öffnen mit einem Jahr History. Die Zahlen aus Schrit
   Geübt am 26.12. im Testaufbau mit einer Kopie der echten Tablet-Zahlen (Backup in der Testversion, laden in der richtigen App nach dem Update):
   312 History-Einträge, 17 Lieferungen, Lager, Rationen, Einstellungen und Fressmenge kommen vollständig an, auch nach einem Neustart.
 - R12 (gemerkte Tage nur im einzelnen Gerät) ist seit 26.12. behoben: Umzugsprobe mit zweitem Gerät, alle 105 Tage gleich (vorher 39 verschieden).
-- Nur Testversion: Das Backup enthält dort den Bullen-Bereich nicht.
+- Backup der Testversion: Bullen-Bereich fehlte, behoben am 26.12. (`tests/testversion-backup.js`).
 - Rechenzentrum des Herdenmanagers am 26.12. nachgesehen (europe-west3, Frankfurt) und in der Datenschutzerklärung eingetragen. AGB und Datenschutzerklärung kommen auf Wunsch von Fritz (26.12.) so in die neue Fassung; rechtlich geprüft sind sie nicht.
 - Bullenmast: noch nie mit echten Bullen-Rationen und Gewichten benutzt. Gedacht für einen bekannten Bullenmäster, nicht für Fritz selbst.
 - Rasse der Bullen (26.12.2026, Wunsch Fritz, seit 26.12. in der Testversion online): je Mischung Fleckvieh / Rotbunt (wie bisher), Schwarzbunt, Kreuzung.
@@ -228,6 +228,13 @@ Gemessen beim wiederholten Öffnen mit einem Jahr History. Die Zahlen aus Schrit
   (DLG 1997; Meyer u. a. 2003, 212 Holstein-Bullen), Werte nur bis 550 kg. Kreuzung: keine amtliche Tabelle gefunden → Mitte aus beiden.
 - Aktive Regeln der echten Datenbank am 26.12. nur lesend abgerufen: gleich mit `firestore.rules` auf `fressmenge-test`. Für den Umstieg ist keine Regeländerung nötig.
   In `main` fehlt in der Datei nur der Abschnitt `test/` (in der Datenbank ist er aktiv) – beim Zusammenführen kommt er dazu.
+
+## Nachgeprüft am 26.12.2026 (Auftrag „soll marktreif werden“)
+
+- `tests/nachrechnen.js`: eigene Formeln gegen die App, gewürfelte Rationen (doppeltes Futter, 0 kg, krumme Tierzahlen, Regen). Tabelle, Ladezeit, History, Lager.
+  Fund R14 (dasselbe Futter zweimal in einer Ration) behoben.
+- `tests/dauertest.js`: tippt wahllos durch beide Bereiche, mit unsinnigen Eingaben, Neuladen und Netzausfall; am Ende Vergleich mit einem zweiten Gerät.
+- Erster Start: leere Karte führt mit „+ Futter eintragen“ zur Ration, Einheit „kg/Tier“, Bullenmast öffnet mit dem Reiter Fressmenge (`tests/erster-start.js`).
 
 ## Nicht geprüft
 

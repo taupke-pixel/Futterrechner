@@ -212,11 +212,34 @@ Die gemerkten Tage (`fmTage`: echte Tierzahl, Rest, „anders abgeladen“) und 
 einem Tag nicht offen war oder neu dazukam, nahm die im Rechner eingestellte Tierzahl. Beispiel 22.12. Stall 1: Tablet 33 Kühe → 48,2 kg je Kuh, zweites Gerät 41 → 38,8 kg.
 Jetzt gleicht der Betrieb sie ab: `test/{betriebId}/fmTage/{JJJJ-MM}` und `…/ration`, Bullen unter `…/bereiche/bullen/fmTage` (keine Regeländerung). Die Formeln sind unverändert.
 Mit den echten Tablet-Zahlen: vorher 39 von 105 Tagen verschieden, jetzt 0. Nicht abgeglichen wird das Wetter (jedes Gerät holt 92 Tage selbst). Test: `tests/gemerkte-tage.js`.
-**Noch offen, nur Testversion:** Das Backup dort enthält den Bullen-Bereich nicht und sagt es nicht (`bmBereichLesen` liest aus dem Betrieb, die Testversion hat ihn nur im Gerät).
+Das Backup in der Testversion enthielt den Bullen-Bereich nicht; war Bullen offen, standen oben sogar die Milchvieh-Zahlen der normalen App. ✅ behoben 26.12. (`bmBereichLokal`), Test: `tests/testversion-backup.js`.
 
 **R13 (gefunden, freigegeben und behoben 26.12.2026):** ✅ nur Anzeige, nur Testversion
-Regen-Kasten der Karte „Kühe Stall 1 + Kühe Stall 2“ (zusammen mischen): Das Mehr an Futter zählt für beide Ställe, die Wasser-Kürzung nur für Stall 1. Jetzt kommt die Zahl aus der Wagen-Rechnung selbst (`fmWasserWegZusammen`). Test: `tests/regenzuschlag.js`.
+Regen-Kasten der Karte „Kühe Stall 1 + Kühe Stall 2“ (zusammen mischen): Das Mehr an Futter zählt für beide Ställe, die Wasser-Kürzung nur für Stall 1. Jetzt kommt die Zahl aus der Wagen-Rechnung selbst (`fmWagenZusammen`). Test: `tests/regenzuschlag.js`.
 Beispiel mit echten Zahlen, 3,7 mm: vorher „+125 kg … Wasser −46 kg“, jetzt „Wasser −125 kg“. Gerechnet und an der Waage angezeigt wurde immer richtig: Wasser 183 → 59 kg, Gesamtmengen gleich; History ebenfalls richtig.
+
+**R14 (gefunden, freigegeben und behoben 26.12.2026):** ✅ Dasselbe Futter steht **zweimal** in einer Ration (z. B. Mais 20 kg und Mais 8 kg).
+Beispiel „zusammen mischen“, 34 + 58 Kühe: vorher 3040 kg, jetzt 2576 kg (92 × 28); mit 10 % Regenzuschlag vorher 3798 kg, jetzt 2834 kg. Auch in „Rest + Zugabe“ und in der Restmischung wurde
+das doppelte Futter falsch verglichen (dort auch in der bisherigen App). Jetzt zählen gleiche Namen überall als ein Futter (`futterEinmal`). Ohne doppeltes Futter ändert sich nichts.
+Dazu: History am Regentag (Faktor je Futter aus der Summe) und Regen-Kasten beim Zusammenmischen (`fmWagenZusammen`: kg aus der Wagen-Rechnung). Test: `tests/nachrechnen.js` (unabhängiger Nachrechner, gewürfelte Rationen).
+**R15 (gefunden von der Gegenprüfung, behoben 26.12.2026, Fritz bekommt Beispiel und Zahlen gemeldet):** Regen beim Zusammenmischen, wenn Gruppe 2 weniger Wasser je Kuh bekommt als Stall 1.
+Beispiel Stall 1 Gras 20 / Mais 20 / Wasser 5, Stall 2 Gras 20 / Mais 20 / Wasser 2, Regenzuschlag 0,5 %: Stall 2 bekam 4,8 kg Wasser je Kuh statt 2,0 an einem trockenen Tag; jetzt 1,9. Ursache: Der Anteil
+Grundmischung sprang von 0,4 auf 1,0, weil Wasser bei Regen nicht mehr mitzählte. Jetzt nie mehr Grundmischung als an einem trockenen Tag. Fritz' eigene Ration (Wasser 2 / 2) ändert sich nicht.
+**Folgefunde zu R14 (Gegenprüfung, behoben):** Umstellen auf „zusammen mischen“ mit doppeltem Futter ließ eine Zeile weg (2336 statt 3496 kg); „rückgängig“ bzw. nächster Tag nach dem Umsortieren ließ
+den Zuschlag stehen (Mais 8,8 statt 8); zwei Wasser-Zeilen wurden doppelt gekürzt; zwei gleiche Zeilen mit gleicher Menge nach dem Speichern von Stall 1.
+**Dauertest 26.12.** (`tests/dauertest.js`, tippt wahllos durch die ganze App): Lager ohne drittes Futter wird sofort ergänzt (vorher erst beim nächsten Zeichnen), „Lager getrennt“ ohne Internet ist gesperrt wie das Umschalten.
+Altes Backup geladen (von vor dem dritten Futter): im Lager stand „undefined“ statt „Wasser“, in der Testversion bis zum nächsten Öffnen. ✅ Fehlende Namen werden beim Laden ergänzt (`tests/testversion-backup.js`).
+Zweites Gerät öffnet Bullenmast zum ersten Mal, Fressmenge ist dort ausgeschaltet: „Restmischung Bullen“ wurde für alle in „Restmischung“ umbenannt. ✅ Das Gerät wartet jetzt auf die Einstellungen des Betriebs.
+**Leerzeichen am Ende eines Futternamens** (hängen Handy-Tastaturen an): „Mais “ und „Mais“ galten als zwei verschiedene Futter. ✅ Zählen als eins (`futterGleich`), das Leerzeichen fällt beim Verlassen des Felds weg.
+**R16 (gefunden vom Dauertest, behoben 26.12.2026):** ✅ Bullenmast wird zum ersten Mal geöffnet, die Datenbank antwortet nicht (schlechtes Netz), und man ändert gleich etwas: Im Betrieb kam nur
+dieser Teil an. Danach fehlte auf allen Geräten die Tierzahl, im Rechner stand „NaN“, und die Karten hießen „Kühe“ statt „Endmast“. Jetzt ergänzt jedes Gerät fehlende Teile einer Karte (`karteGanz`) und schickt sie
+bei der nächsten Änderung mit. Test: `tests/schlechtes-netz.js` (auf dem Stand davor rot).
+Hauptschalter bei schlechtem Netz eingeschaltet und sofort zu Bullen gewechselt: Die anderen Geräte erfuhren nichts davon und kamen nicht in den Bereich. ✅ Wird aus dem Bullen-Bereich nachgereicht. Gleicher Test.
+Fressmenge eingeschaltet, bevor der Server geantwortet hat: Der Name „Restmischung Bullen“ blieb bis zum nächsten Öffnen stehen. ✅ Gleicher Test.
+Handy-Breite: Mit großer Schrift ragte ein Diagramm heraus, solange es noch lud (ohne Internet blieb es so); sehr lange Wörter in Geräte-, Futter- und Kartennamen schoben Knöpfe („Entfernen“, „Ausblenden“) aus dem Bild. ✅ Test
+`tests/breite.js` (320–412 px, normale/große Schrift, alles aufgeklappt, beide Bereiche). Zahlen in den Diagrammen lagen auf dem Handy übereinander ✅ (was keinen Platz hat, fällt weg).
+Restmischung speichern verglich Futternamen noch streng (Leerzeichen am Ende): Tabelle und History hätten verschiedene Mengen gehabt. ✅ überall `futterGleich`.
+Kein Fehler der App: „Start hängt“ in den ersten Läufen kam vom Prüfprogramm (Neuladen ohne Netz, im Test gibt es dafür keine Ablage auf dem Gerät); „ohne Internet starten“ prüft `tests/offline.js`.
 
 **Alte und neue App gleichzeitig:** Tippt ein altes Gerät im selben Augenblick (oder ohne Netz) in derselben Karte, kann seine Eingabe verloren
 gehen – seltener als heute mit zwei alten Geräten, vorbei, sobald alle neu geladen haben. Löschen alt und neu denselben Eintrag, bucht das Lager doppelt zurück.

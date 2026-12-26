@@ -280,6 +280,10 @@ font-size:16px;
 }
 #settings input.name-fest{background:#eee;color:#555;}
 html.klassisch #ansicht-knoepfe,html.klassisch #bereich-kopf{display:none!important}
+/* Rationen: Einheit hinter der Menge (26.12.2026) */
+html:not(.klassisch) .sort-row>div:last-child>input[type=number]{width:120px;box-sizing:border-box}
+html:not(.klassisch) .sort-row>div:last-child::after{content:"kg/Tier";font-size:14px;color:#6b757e;margin-left:8px}
+html.dunkel:not(.klassisch) .sort-row>div:last-child::after{color:#99a4ad}
 </style>
 <style>
 /* 📱 Handy-Ansicht: nichts darf breiter als der Bildschirm sein, sonst zoomt das Handy heraus (sieht aus wie PC-Seite).
@@ -784,6 +788,12 @@ header>div{font-size:13px!important;opacity:.95!important}
 .history-header{min-height:30px;display:flex;align-items:center}
 .warning-banner.bed-warn{padding:8px 12px;font-size:16px;flex-wrap:nowrap;gap:10px}
 .warning-banner.bed-warn button{flex:none}
+.fm-diagramm{position:relative;height:var(--hoch)}
+html.gross .fm-diagramm{zoom:.8197;height:calc(var(--hoch)*1.22)}
+/* sehr lange Wörter (Futter-, Stall- und Gerätenamen) brechen um, statt aus dem Bildschirm zu ragen */
+.panel,.warning-banner,header{overflow-wrap:break-word}
+.warning-banner>span,.warning-banner>div,.fm-gruppe>span,#settings .history-header{min-width:0;overflow-wrap:anywhere}
+.panel select,.fm-diagramm canvas{max-width:100%}
 html.gross .warning-banner.bed-warn{flex-wrap:wrap}   /* sonst ragt „Ausblenden“ auf schmalen Handys heraus */
 @media (orientation:landscape) and (max-height:520px){
   header{flex-wrap:nowrap!important;padding-top:6px!important;padding-bottom:6px!important}
@@ -1457,23 +1467,32 @@ let globalCfg = {
 
 let saved=textSauber(JSON.parse(localStorage.getItem("futter")||"{}"));
 function buildCat(def){ return {anz:def,items:defItems(),collapsed:false}; }
+// Karte, von der im Betrieb nur ein Teil steht (erste Eingabe bei schlechtem Netz, bevor die Datenbank geantwortet hat): Tierzahl bzw. Futterliste
+// mit den Startwerten ergänzen – sonst stand im Rechner „NaN“ (26.12.2026). Vollständige Karten bleiben, wie sie sind.
+const START_TIERE={ kuehe:100, kuehe2:0, faersen:30, bullen:10, trocken:5, kaelber:20 };
+function karteGanz(k, name){
+  if(!k) return buildCat(START_TIERE[name]);
+  if(typeof k==="object"){ if(k.anz===undefined) k.anz=START_TIERE[name]; if(k.items===undefined) k.items=defItems(); }
+  return k;
+}
+function rationenGanz(d){ if(d) Object.keys(START_TIERE).forEach(n=>{ if(d[n] || n!=="kuehe2") d[n]=karteGanz(d[n], n); }); return d; }
 // Leistungsgruppe 2 (neu): wie eine normale Gruppe, dazu „rest“ = vorhandene Kuh-Mischung im Wagen (nur bei „aufwerten“)
 function kuehe2Laden(g){ const k = g || buildCat(0); if(typeof k.rest!=="number") k.rest=0; if(typeof k.ziel!=="number") k.ziel=0; return k; }
 
 let data={
-  kuehe: saved.kuehe||buildCat(100),
+  kuehe: karteGanz(saved.kuehe,"kuehe"),
 
-  kuehe2: kuehe2Laden(saved.kuehe2),
+  kuehe2: kuehe2Laden(karteGanz(saved.kuehe2,"kuehe2")),
 
-  faersen: saved.faersen||buildCat(30),
+  faersen: karteGanz(saved.faersen,"faersen"),
 
   restbullen:{rest:0,ziel:0,anz:0,collapsed:!!(saved.restbullen && saved.restbullen.collapsed)},   // auf-/zugeklappt gehört zum Gerät
   // Eigene Ration der Restmischung (Fritz 02.12.) – fehlt sie, wird beim ersten Zeichnen einmalig kopiert (restRationSicher)
   ...(saved.restRation ? { restRation: saved.restRation } : {}),
 
-  bullen: saved.bullen||buildCat(10),
-  trocken: saved.trocken||buildCat(5),
-  kaelber: saved.kaelber||buildCat(20)
+  bullen: karteGanz(saved.bullen,"bullen"),
+  trocken: karteGanz(saved.trocken,"trocken"),
+  kaelber: karteGanz(saved.kaelber,"kaelber")
 };
   
 let sortMode=false;
@@ -1493,6 +1512,13 @@ textSauber(JSON.parse(localStorage.getItem("lager") || "null")) || JSON.parse(JS
   },
 
   mlf:{
+    bestand:0,
+    orange:5,
+    rot:2,
+    lieferzeit:2
+  },
+
+  wasser:{
     bestand:0,
     orange:5,
     rot:2,
@@ -2110,7 +2136,7 @@ function restNameAendern(el){
 // Einmalig (Merker restNameGeprueft) – ein später bewusst vergebener Name bleibt.
 function restNameUmstellen(){
   // Testversion als Spiegel: zeigt den Namen genau wie die echte App (umgestellt wird nur dort bzw. in der eigenen Kopie)
-  if(globalCfg.restNameGeprueft || typeof fmAn!=="function" || !fmAn() || fmNurAnsehen() || (cloud.aktiv && !cloud.vomServer.einstellungen)) return;
+  if(globalCfg.restNameGeprueft || typeof fmAn!=="function" || !fmAn() || fmNurAnsehen() || (cloud.aktiv && (!cloud.vomServer.einstellungen || (fmSync.erst && !fmSync.hatteLokal)))) return;   // neues Gerät: erst wissen, ob der Betrieb die Fressmenge überhaupt an hat
   // „auto“ = von selbst umgestellt; beim Ausschalten von Fressmenge heißt sie wieder wie vorher (siehe fmHauptschalter)
   const auto = globalCfg.restbullenName==="Restmischung Bullen";
   if(auto) globalCfg.restbullenName="Restmischung";
@@ -2161,13 +2187,40 @@ function restQuelleUmschalten(cat, feld){
   buildCalc();
 }
 
+// R14 (Freigabe Fritz 26.12.): Steht dasselbe Futter mehrmals in einer Ration (z. B. Mais in zwei Ladeschritten), zählt in den gemischten
+// Rechnungen (Restmischung, Rest + Zugabe, zusammen mischen) die Summe – vorher nur der erste Eintrag. Ohne Doppelte kommt dieselbe Liste
+// mit denselben Objekten zurück, dann ändert sich nichts. „teile“ (unsichtbar) = die einzelnen Einträge, für den Regen-Faktor.
+// Leerzeichen am Ende zählen nicht („Mais “ = „Mais“): Handy-Tastaturen hängen sie beim Wortvorschlag von selbst an (26.12.2026)
+function futterGleich(a,b){ return (a.type||b.type) ? a.type===b.type : a.name===b.name || String(a.name||"").trim()===String(b.name||"").trim(); }
+function futterEinmal(items){
+  if(!items.some((a,i)=>a && a.kg>0 && items.some((b,j)=>j!==i && b && futterGleich(a,b)))) return items;
+  const l=[];
+  items.forEach(i=>{
+    if(!i || !(i.kg>0)) return;
+    const x=l.find(y=>futterGleich(y,i));
+    if(x){ x.kg+=i.kg; x.teile.push(i); return; }
+    const neu=i.type ? { type:i.type, kg:i.kg } : { name:i.name, kg:i.kg };
+    Object.defineProperty(neu, "teile", { value:[i], enumerable:false });
+    l.push(neu);
+  });
+  return l;
+}
+// Regen-/Hitze-Faktor einer (evtl. zusammengezählten) Zeile
+function futterFaktor(regen, b){
+  if(!regen || !b) return undefined;
+  if(!b.teile) return regen.get(b);
+  if(!b.teile.some(x=>regen.get(x))) return undefined;
+  const normal=b.teile.reduce((s,x)=>s+x.kg/(regen.get(x)||1),0);
+  return normal>0 ? b.kg/normal : undefined;
+}
+
 // Zeilen der Restmischung: je Futter, wie viel davon schon in der/den vorhandenen Mischung(en) ist (Ist kg).
 // Bei EINER Mischung genau wie bisher (je Futter der Ration: Anteil × Restmenge).
 // Bei ZWEI Mischungen wird gleiches Futter (gleicher Name bzw. AGF/MLF) aus beiden Resten zusammengezählt.
 function restMischungZeilen(){
   let zeilen=[];
   restQuellen().forEach((cat,qi)=>{
-    let items=restZusammensetzung(cat);
+    let items=futterEinmal(restZusammensetzung(cat));
     let total=0;
     items.forEach(i=>total+=i.kg);
     let rest=restMenge(qi);
@@ -2176,15 +2229,15 @@ function restMischungZeilen(){
       let anteil = it.kg / total;
       let ist = anteil * rest;
       if(qi>0){
-        let z = zeilen.find(z=>(it.type||z.it.type) ? it.type===z.it.type : z.it.name===it.name);
+        let z = zeilen.find(z=>futterGleich(z.it,it));
         if(z){ z.ist += ist; return; }
       }
       zeilen.push({ it, ist });
     });
   });
   // Futter, die nur die Ration der Restmischung hat (nicht im Rest): Ist 0 → wird voll dazugeladen und gespeichert (Fritz 27.11.)
-  const gleich=(x,y)=>(x.type||y.type) ? x.type===y.type : x.name===y.name;
-  restRation().forEach(b=>{
+  const gleich=futterGleich;
+  futterEinmal(restRation()).forEach(b=>{
     if(b.kg>0 && !zeilen.some(z=>gleich(z.it,b))) zeilen.push({ it:b, ist:0, nurZiel:true });
   });
   // Wasser wie bei allen Rationen ganz zum Schluss (Fritz 27.11.)
@@ -2228,8 +2281,8 @@ function restZielTiere(){
 // denselben Faktor auf ihr Soll, so dass die Waage am Ende Zielgewicht + Wasser aus dem Rest zeigt – am dichtesten an der Ration.
 // Seit 02.12. auch ohne Rest (Fritz): Rest-Felder leer → die ganze Mischung aus der Ration genau bis zum Zielgewicht.
 // (Ist das Zielgewicht = Tiere × Ration, ändert sich nichts.) Ergebnis: Map Futter der Ration → angepasstes Soll, oder null.
-function restAuffuellen(){
-  const r=data.restbullen, bull=restRation(), ziel=num(r.ziel)||0;
+function restAuffuellen(bull=futterEinmal(restRation())){
+  const r=data.restbullen, ziel=num(r.ziel)||0;
   const rest=(num(r.rest)||0) + (restQuellen().length>1 ? (num(r.rest2)||0) : 0);
   if(!(ziel>0)) return null;
   // Regen-Zuschlag heute übernommen: aufs Zielgewicht mit der normalen Ration rechnen, der Zuschlag kommt danach
@@ -2239,9 +2292,9 @@ function restAuffuellen(){
   restMischungZeilen().forEach(({it, ist})=>{
     if(it.type && !bull.some(b=>b.type===it.type && b.kg>0)){ if(it.type==="wasser") wasser+=ist; return; }
     // Wasser der Ration steckt schon im Zielgewicht (Ziel = Tiere × Ration); nur Wasser aus dem Rest kommt obendrauf
-    const b=bull.find(b=>(it.type && b.type) ? it.type===b.type : b.name===it.name);
+    const b=bull.find(b=>futterGleich(b,it));
     const soll=b ? b.kg*restRechenTiere() : 0;
-    if(b && !b.type && b.kg>=1){ const f=(regen && regen.get(b)) || 1; grund.push({ b, ist, soll:soll/f, f }); } else { const ff=(b && regen && regen.get(b)) || 1; fest+=Math.max(0, (ff<1 ? soll/ff : soll)-ist); }   // Hitze-Abzug: Ziel mit normaler Ration rechnen (Fritz 29.11.)
+    if(b && !b.type && b.kg>=1){ const f=futterFaktor(regen, b) || 1; grund.push({ b, ist, soll:soll/f, f }); } else { const ff=futterFaktor(regen, b) || 1; fest+=Math.max(0, (ff<1 ? soll/ff : soll)-ist); }   // Hitze-Abzug: Ziel mit normaler Ration rechnen (Fritz 29.11.)
   });
   if(!grund.length) return null;
   const summe=k=>rest+fest+grund.reduce((s,g)=>s+Math.max(0, k*g.soll-g.ist),0), zielWaage=ziel+wasser;
@@ -2278,7 +2331,7 @@ function rest2Stellen(v){ return typeof v==="number" ? Math.round(v*100)/100 : v
 function restMischungZeilenKlassisch(){
   let zeilen=[];
   restQuellen().forEach((cat,qi)=>{
-    let items=data[cat].items;
+    let items=futterEinmal(data[cat].items);
     let total=0;
     items.forEach(i=>total+=i.kg);
     let rest=restMenge(qi);
@@ -2287,7 +2340,7 @@ function restMischungZeilenKlassisch(){
       let anteil = it.kg / total;
       let ist = anteil * rest;
       if(qi>0){
-        let z = zeilen.find(z=>(it.type||z.it.type) ? it.type===z.it.type : z.it.name===it.name);
+        let z = zeilen.find(z=>futterGleich(z.it,it));
         if(z){ z.ist += ist; return; }
       }
       zeilen.push({ it, ist });
@@ -2306,7 +2359,7 @@ function buildRestBullenKlassisch(){
 let lauf = rest + (quellen.length>1 ? (data.restbullen.rest2||0) : 0);
   
 
-let bull = data[restZiel()].items;
+let bull = futterEinmal(data[restZiel()].items);
 
 restMischungZeilenKlassisch().forEach(({it, ist})=>{
 
@@ -2316,10 +2369,7 @@ restMischungZeilenKlassisch().forEach(({it, ist})=>{
     if(!exists) return;
   }
 
-let bullItem = bull.find(b=>{
-  if(it.type && b.type) return it.type===b.type;
-  return b.name===it.name;
-});
+let bullItem = bull.find(b=>futterGleich(b,it));
 
 let soll = bullItem
   ? bullItem.kg * restTiereKlassisch()
@@ -2493,7 +2543,7 @@ function saveRestBullenHistoryKlassisch(){
 
     futter:[]
   };
-let bull = data[restZiel()].items;
+let bull = futterEinmal(data[restZiel()].items);
 
 let ziel = data.restbullen.ziel;
 
@@ -2504,10 +2554,7 @@ restMischungZeilenKlassisch().forEach(({it, ist})=>{
     if(!exists) return;
   }
 
-  let bullItem = bull.find(b=>{
-    if(it.type && b.type) return it.type===b.type;
-    return b.name===it.name;
-  });
+  let bullItem = bull.find(b=>futterGleich(b,it));
 
   let soll = bullItem
     ? bullItem.kg * restTiereKlassisch()
@@ -2570,8 +2617,8 @@ function buildRestBullen(){
 let lauf = rest + (quellen.length>1 ? (data.restbullen.rest2||0) : 0);
   
 
-let bull = restRation();
-const auff = restAuffuellen();   // Auffüllen bis Zielgewicht (Fritz 28.11.)
+let bull = futterEinmal(restRation());
+const auff = restAuffuellen(bull);   // Auffüllen bis Zielgewicht (Fritz 28.11.)
 
 restMischungZeilen().forEach(({it, ist, nurZiel})=>{
 
@@ -2590,10 +2637,7 @@ restMischungZeilen().forEach(({it, ist, nurZiel})=>{
     if(!exists) return;
   }
 
-let bullItem = bull.find(b=>{
-  if(it.type && b.type) return it.type===b.type;
-  return b.name===it.name;
-});
+let bullItem = bull.find(b=>futterGleich(b,it));
 
 let soll = bullItem
   ? bullItem.kg * restRechenTiere()   // Tiere für die Rechnung (Zielgewicht hat Vorrang, Fritz 02.12.)
@@ -2775,10 +2819,10 @@ function saveRestBullenHistory(){
 
     futter:[]
   };
-let bull = restRation();
+let bull = futterEinmal(restRation());
 
 let ziel = data.restbullen.ziel;
-const auff = restAuffuellen();   // wie in der Tabelle: Auffüllen bis Zielgewicht (Fritz 28.11.)
+const auff = restAuffuellen(bull);   // wie in der Tabelle: Auffüllen bis Zielgewicht (Fritz 28.11.)
 
 restMischungZeilen().forEach(({it, ist})=>{
 
@@ -2787,10 +2831,7 @@ restMischungZeilen().forEach(({it, ist})=>{
     if(!exists) return;
   }
 
-  let bullItem = bull.find(b=>{
-    if(it.type && b.type) return it.type===b.type;
-    return b.name===it.name;
-  });
+  let bullItem = bull.find(b=>futterGleich(b,it));
 
   let soll = bullItem
     ? bullItem.kg * restRechenTiere()   // wie in der Tabelle
@@ -2910,7 +2951,7 @@ function kuehe2ModusSetzen(m){
   // Das Merkmal steht in data.kuehe2 und wird mit allen Geräten des Betriebs abgeglichen.
   if(m==="zusammen" || vorher==="zusammen"){
     // „schon eine Ration“ = Gruppe 2 hat schon eines der Futter der Kühe-Grundmischung mit Menge (eine reine Zugabe wie MLF zählt nicht)
-    const gleich=(x,y)=>(x.type||y.type) ? x.type===y.type : x.name===y.name;
+    const gleich=futterGleich;
     const hatRation=data.kuehe.items.some(a=>a && a.kg>0 && data.kuehe2.items.some(b=>b && b.kg>0 && gleich(a,b)));
     if(m==="zusammen" && vorher!=="zusammen" && !data.kuehe2.zusAbgeglichen && !hatRation) zusammenAbgleich();
     if(!data.kuehe2.zusAbgeglichen) data.kuehe2.zusAbgeglichen = true;
@@ -2933,9 +2974,9 @@ function futterName(it){
 }
 // Zeilen: je Futter, was schon in der vorhandenen Kuh-Mischung ist (Ist) und was die Ration der Gruppe 2 braucht (Soll)
 function kuehe2Zeilen(){
-  const g=data.kuehe2, basis=data.kuehe.items, ziel=g.items;
+  const g=data.kuehe2, basis=futterEinmal(data.kuehe.items), ziel=futterEinmal(g.items);
   const total=basis.reduce((s,i)=>s+i.kg,0);
-  const gleich=(a,b)=>(a.type||b.type) ? a.type===b.type : a.name===b.name;
+  const gleich=futterGleich;
   const zeilen=[];
   basis.forEach(it=>{
     if(it.kg<=0) return;
@@ -4858,9 +4899,12 @@ function exportBackup(){
    if(!istKarte(backup.data.restbullen)) backup.data.restbullen=kopie(data.restbullen);
    data =
 backup.data || data;
+rationenGanz(data);
 
 globalCfg =
 backup.globalCfg || globalCfg;
+// Backup von früher: Namen und Einstellungen, die es damals noch nicht gab (z. B. das dritte Futter), gleich ergänzen – sonst stand dort „undefined“ (26.12.2026)
+Object.keys(defaultGlobal).forEach(k=>{ if(globalCfg[k]===undefined) globalCfg[k]=defaultGlobal[k]; });
 
 historyData =
 backup.historyData || [];
@@ -5729,7 +5773,7 @@ function baueGeraeteListe(){
       const ich=g.uid===geraeteUid;
       const seit=g.seit && g.seit.toDate ? g.seit.toDate().toLocaleDateString("de-DE") : "";
       return `<div class="history-item" style="display:flex;justify-content:space-between;align-items:center;gap:8px">
-        <div><b>${esc(g.name)}</b>${ich?" <span style='color:#27ae60'>(dieses Gerät)</span>":""}<br>
+        <div style="min-width:0;overflow-wrap:anywhere"><b>${esc(g.name)}</b>${ich?" <span style='color:#27ae60'>(dieses Gerät)</span>":""}<br>
           <span style="font-size:12px;color:#666">seit ${esc(seit)}</span></div>
         <div style="white-space:nowrap">
           <button class="sort-btn" onclick="geraetUmbenennen('${esc(g.uid)}')">✎</button>
@@ -6022,6 +6066,8 @@ function cloudSpeichern(art){
   zeigeSyncStatus();
 }
 function istNamensfeld(el){ return !!(el && el.getAttribute && /\.items\[\d+\]\.name=/.test(el.getAttribute("oninput")||"")); }
+// Futtername: Leerzeichen am Anfang/Ende und doppelte beim Verlassen des Felds wegnehmen
+document.addEventListener("focusout", e=>{ const f=e.target; if(!istNamensfeld(f)) return; const s=String(f.value).split(" ").filter(Boolean).join(" "); if(s && s!==f.value){ f.value=s; f.dispatchEvent(new Event("input",{ bubbles:true })); } });
 document.addEventListener("focusout", e=>{ if(cloud.offen.futter && istNamensfeld(e.target)){ clearTimeout(cloud.timer); cloud.timer=setTimeout(cloudSchreiben, 400); } });
 
 // F12: Bestandsänderung sofort in die eigene Summe dieses Geräts buchen und im Gerät merken
@@ -6099,6 +6145,8 @@ function cloudStartwert(art, a, w, alt){
   const ohneKlappen=o=>gleicherStand([{ ...o, collapsed:false }]);
   return ohneKlappen(w)===ohneKlappen(start[a]);
 }
+// Ergänzte Startwerte (Tierzahl, leere Liste) sind keine Eingabe: ohne Vermerk schicken, damit sie nie eine echte Eingabe verdrängen
+function kartenStart(a, b, w){ if(!(a in START_TIERE)) return false; if(b==="anz") return w===START_TIERE[a]; if(b!=="items") return false; const s={ [a]:buildCat(0) }; wasserZeilen(s); return gleicherStand(w)===gleicherStand(s[a].items); }
 function cloudAenderungen(art, neu){
   const alt=cloud.basis[art]||{}, inhalt={}, felder=[], roh=[], start=[], ziel={ gesetzt:{}, weg:[] }, bekannt=cloud.gesetzt[art], F=firebase.firestore, weg=()=>F.FieldValue.delete();
   const anders=(a,b)=>gleicherStand([a===undefined ? null : a])!==gleicherStand([b===undefined ? null : b]);
@@ -6118,7 +6166,7 @@ function cloudAenderungen(art, neu){
     new Set([...Object.keys(neu[a]), ...Object.keys(alt[a])]).forEach(b=>{
       if(!b) return;
       if(!(b in neu[a])) dazu([a,b], weg());
-      else if(!(b in alt[a]) || anders(neu[a][b], alt[a][b]) || (cloud.berichtigt[art]||[]).includes(a+FELD_TRENNER+b)){ dazu([a,b], neu[a][b]===undefined ? null : neu[a][b]); gesetztVergleich(art, a, b, alt[a][b], neu[a][b], bekannt, ziel); }
+      else if(!(b in alt[a]) || anders(neu[a][b], alt[a][b]) || (cloud.berichtigt[art]||[]).includes(a+FELD_TRENNER+b)){ dazu([a,b], neu[a][b]===undefined ? null : neu[a][b]); if(!(art==="futter" && !(b in alt[a]) && kartenStart(a, b, neu[a][b]))) gesetztVergleich(art, a, b, alt[a][b], neu[a][b], bekannt, ziel); }
     });
   });
   return { inhalt, felder, roh, start, ...ziel };
@@ -6128,6 +6176,7 @@ function cloudBasisMerken(art, wert){
   const jetzt=kopie(art==="futter" ? data : globalCfg)||{};
   if(wert===null || wert===undefined){ cloud.basis[art] = cloud.unklar[art] ? jetzt : {}; return; }   // im Betrieb gibt es noch nichts → alles schicken
   if(art==="futter") Object.keys(jetzt).forEach(a=>{ if(!(a in wert)) delete jetzt[a]; });   // fehlt im Betrieb → bei der ersten Änderung geht die ganze Karte mit (nie nur ein Teil davon)
+  if(art==="futter") Object.keys(jetzt).forEach(a=>{ if(istKarte(wert[a]) && a!=="restbullen") ["anz","items"].forEach(b=>{ if(!(b in wert[a])) delete jetzt[a][b]; }); });   // auch, was an einer Karte fehlt
   cloud.basis[art]=jetzt;
 }
 // GLEICHZEITIGE ÄNDERUNGEN (25.12.2026): Im Dokument steht neben den Daten eine Liste „gesetzt“: Feld → { w: Wert, den ein Gerät dort zuletzt
@@ -6663,9 +6712,9 @@ function cloudFehler(e){
 function futterAusCloud(saved){
   saved = saved || {};
   return {
-    kuehe: saved.kuehe||buildCat(100),
-    kuehe2: kuehe2Laden(saved.kuehe2),
-    faersen: saved.faersen||buildCat(30),
+    kuehe: karteGanz(saved.kuehe,"kuehe"),
+    kuehe2: kuehe2Laden(karteGanz(saved.kuehe2,"kuehe2")),
+    faersen: karteGanz(saved.faersen,"faersen"),
     // Restmischung: nur beim Öffnen aus dem Betrieb laden (Werte vom letzten Mal); danach bleibt die eigene Eingabe
     restbullen: (cloud.restbullenBeimStart && saved.restbullen)
       ? { rest:0, ziel:0, anz:0, collapsed:false, ...saved.restbullen }
@@ -6673,10 +6722,10 @@ function futterAusCloud(saved){
     // Eigene Ration der Restmischung (Fritz 02.12.): wie die anderen Rationen aus dem Betrieb. Fehlt sie dort (noch nie gespeichert
     // oder eine ältere Fassung auf einem anderen Gerät hat ohne sie gespeichert): die zuletzt in diesem Gerät gespeicherte behalten;
     // nur eine eben erst vor dem Laden gemachte Kopie (evtl. aus alten Gerätedaten) wird beim Öffnen neu aus dem Betrieb kopiert
-    ...(r=>r ? { restRation:r } : {})(saved.restRation || ((cloud.restbullenBeimStart && restRationFrisch) ? null : data.restRation)),
-    bullen: saved.bullen||buildCat(10),
-    trocken: saved.trocken||buildCat(5),
-    kaelber: saved.kaelber||buildCat(20)
+    ...(r=>r ? { restRation:r } : {})((saved.restRation && saved.restRation.items!==undefined ? saved.restRation : null) || ((cloud.restbullenBeimStart && restRationFrisch) ? null : data.restRation)),
+    bullen: karteGanz(saved.bullen,"bullen"),
+    trocken: karteGanz(saved.trocken,"trocken"),
+    kaelber: karteGanz(saved.kaelber,"kaelber")
   };
 }
 
@@ -6720,6 +6769,7 @@ function cloudUebernehmen(art, wert){
     });
     lagerData=neu;
     cloud.stand.lager = (wert || cloud.unklar.lager) ? kopie(lagerData) : null;
+    if(!lagerData.wasser) lagerData.wasser=lagerStandard().wasser;   // Lager von früher ohne das dritte Futter: sofort ergänzen, nicht erst beim Zeichnen (26.12.2026)
     cloud.lagerGebucht={};
     geraetSpeichern("lager",JSON.stringify(lagerData));
   }
@@ -6834,13 +6884,14 @@ function cloudAbonnieren(){
       if(cloud.offen[art]){ cloud.verpasst[art]=()=>empfangen(art, wert, meta, leer, gesetzt); return; }
       delete cloud.verpasst[art];
       if((art==="history" || art==="lieferungen") && cloudStandVeraltet(art, wert)) return;
-      const ersteAntwort = !meta.fromCache && !cloud.vomServer[art] && art==="futter";
+      const ersteAntwort = !meta.fromCache && !cloud.vomServer[art] && art==="futter", erstEinst = !meta.fromCache && !cloud.vomServer[art] && art==="einstellungen";
       const warVomServer=!!cloud.vomServer[art];   // App lief schon mit dem Stand des Servers (sonst: gerade erst geöffnet)
       if(!meta.fromCache){ cloud.vomServer[art]=true; delete cloud.unklar[art]; }
       else if(cloud.unklar[art]) return;   // weiter leerer Zwischenspeicher – nichts übernehmen
       const vorher=gleicherStand([data,globalCfg,lagerData,historyData,lieferungen]);
       if((art==="futter" || art==="einstellungen") && !leer) standUebernehmen(art, wert, gesetzt, kopie(art==="futter" ? data : globalCfg), !meta.fromCache, warVomServer);
       else cloudUebernehmen(art, wert);
+      if(erstEinst) fmSicher(restNameUmstellen);   // Fressmenge eingeschaltet, bevor der Server geantwortet hat: Name jetzt umstellen
       // Eigene Ration der Restmischung fehlt im Betrieb wirklich (Server hat geantwortet): jetzt schicken
       if(art==="futter" && cloud.aktiv && cloud.vomServer.futter && data.restRation && !(wert||{}).restRation) cloudSpeichern("futter");
       if(ersteAntwort || gleicherStand([data,globalCfg,lagerData,historyData,lieferungen])!==vorher) neuZeichnen();
@@ -6961,36 +7012,43 @@ function zusammenPlanFest(){
   if(!z || !z.p || z.tag!==getToday() || !historyData.some(e=>e.id===z.id1 && e.kategorie==="kuehe" && e.datum===getToday())) return null;
   const p=JSON.parse(JSON.stringify(z.p));
   // Futter der Grundmischung wieder mit den Feldern der Kühe-Karte verbinden (für die Regen-Waage-Zeilen)
-  const gleich=(a,b)=>(a.type||b.type) ? a.type===b.type : a.name===b.name;
-  p.grund.forEach(g=>{ const x=data.kuehe.items.find(i=>i.kg>0 && gleich(i,g.it)); if(x) g.it=x; });
+  const gleich=futterGleich;
+  const vergeben=[];
+  p.grund.forEach(g=>{ const l=data.kuehe.items.filter(i=>i.kg>0 && gleich(i,g.it)), frei=l.filter(i=>!vergeben.includes(i)), x=frei.find(i=>i.kg===g.it.kg)||frei[0]||l[0]; if(x){ g.it=x; vergeben.push(x); } });
   p.fest=true; p.festZeit=z.zeit;
   return p;
 }
 function zusammenPlan(){ return zusammenPlanFest() || zusammenPlanRechnen(); }
 function zusammenPlanRechnen(){
-  const gleich=(a,b)=>(a.type||b.type) ? a.type===b.type : a.name===b.name;
+  const gleich=futterGleich;
   // Gruppe 2 hat ihre komplette Ration je Kuh (Wunsch Fritz 26.11.): dasselbe Futter zweimal → Mengen zusammenzählen
   const k1=data.kuehe.items.filter(i=>i.kg>0), k2=[];
   data.kuehe2.items.filter(i=>i.kg>0).forEach(i=>{ const x=k2.find(y=>gleich(y,i)); if(x) x.kg+=i.kg; else k2.push(i.type ? { type:i.type, kg:i.kg } : { name:i.name, kg:i.kg }); });
+  const summe1=it=>k1.filter(x=>gleich(x,it)).reduce((s,x)=>s+x.kg,0);   // R14: kg je Tier in der Grundmischung, auch wenn das Futter mehrmals drinsteht
   // Regen-Zuschlag bzw. Hitze-Abzug heute bei Kühe übernommen: Gruppe 2 bekommt auf dieselben Futter denselben Faktor (Fritz 29.11.)
   const regen = typeof fmRegenFaktoren==="function" ? fmRegenFaktoren("kuehe") : null;
   const vorRegen=k2.reduce((s,x)=>s+x.kg,0);
-  if(regen) regen.forEach((fa,a)=>{ const x=a.kg>0 && k2.find(y=>gleich(y,a)); if(x) x.kg*=fa; });
+  const schon=[];   // R14: dasselbe Futter zweimal in der Grundmischung → Zuschlag nur einmal
+  if(regen) regen.forEach((fa,a)=>{ const x=a.kg>0 && k2.find(y=>gleich(y,a)); if(!x || schon.includes(x)) return; schon.push(x); const l=k1.filter(y=>gleich(y,a)); x.kg*= l.length>1 ? summe1(a)/l.reduce((s,y)=>s+y.kg/(regen.get(y)||1),0) : fa; });
   // R5 (Freigabe Fritz 25.12.): Regenwasser in der Silage ersetzt auch bei Gruppe 2 Wasser aus der Ration (wie bei Kühe, höchstens bis 0)
-  let regenWasser=null;
-  if(regen && fmCfg.tagesZuschlag.art==="regen"){ const mehr=k2.reduce((s,x)=>s+x.kg,0)-vorRegen, w=k2.find(x=>x.type==="wasser"); if(w && mehr>0){ w.kg=Math.max(0, w.kg-mehr); regenWasser=w; } }
+  // R15 (26.12.2026): Der Anteil Grundmischung wird dadurch nie größer als an einem trockenen Tag (wasserAnteil) – sonst bekam Gruppe 2 bei Regen mehr Wasser statt weniger
+  let regenWasser=null, wasserAnteil=null;
+  if(regen && fmCfg.tagesZuschlag.art==="regen"){ const mehr=k2.reduce((s,x)=>s+x.kg,0)-vorRegen, w=k2.find(x=>x.type==="wasser"); if(w && mehr>0){
+    const w1=data.kuehe.items.filter(i=>i.type==="wasser").reduce((s,i)=>s+(num(rzNormal("kuehe",i))||0),0); if(w1>0) wasserAnteil=w.kg/w1;
+    w.kg=Math.max(0, w.kg-mehr); regenWasser=w; } }
   // Hitze-Abzug heute bei Kühe übernommen: gilt für die ganze Ration – Futter, die nur Gruppe 2 hat, bekommen denselben Abzug (Fritz 29.11.)
   if(regen && fmCfg.tagesZuschlag.art==="hitze"){ const fa=1+(num(fmCfg.tagesZuschlag.prozent)||0)/100; k2.forEach(y=>{ if(![...regen.keys()].some(a=>gleich(a,y))) y.kg*=fa; }); }
   const s1=num(data.kuehe.anz)||0, s2=num(data.kuehe2.anz)||0;
   // Anteil Grundmischung je Tier der Gruppe 2: so viel, wie bei JEDEM Futter der Grundmischung in ihre Ration passt
   let f = k1.length ? Infinity : 0, engpass=null;
-  k1.forEach(a=>{ if(regenWasser && a.type==="wasser") return; const b=k2.find(x=>gleich(a,x)), v=b ? b.kg/a.kg : 0; if(v<f){ f=v; engpass=a; } });
+  k1.forEach(a=>{ if(regenWasser && a.type==="wasser") return; const b=k2.find(x=>gleich(a,x)), v=b ? b.kg/summe1(a) : 0; if(v<f){ f=v; engpass=a; } });
   if(!isFinite(f)) f=0;
-  const fehlt=k1.filter(a=>!k2.some(x=>gleich(a,x)));
+  if(wasserAnteil!==null && wasserAnteil<f){ f=wasserAnteil; engpass=regenWasser; }
+  const fehlt=k1.filter((a,i)=>!k2.some(x=>gleich(a,x)) && k1.findIndex(x=>gleich(a,x))===i);
   // „passt so“ (Wunsch Fritz 26.11.): kleine Unterschiede vernachlässigen → Gruppe 2 bekommt die volle Grundmischung,
   // dazugemischt wird nur, was sie mehr braucht; wo sie weniger bräuchte, bekommt sie etwas mehr (wird so gespeichert)
   const fGenau=f, voll = data.kuehe2.zusVoll===true && f>0 && f<1 && !fehlt.length;
-  if(voll) f=1;  if(regenWasser){ const a=k1.find(x=>x.type==="wasser"); if(a) regenWasser.kg=Math.max(regenWasser.kg, a.kg*f); }
+  if(voll) f=1;  if(regenWasser) regenWasser.kg=Math.max(regenWasser.kg, summe1({ type:"wasser" })*f);
   const grund=k1.map(a=>({ it:a, kg:a.kg*s1 + a.kg*f*s2 }));
   const G=grund.reduce((s,g)=>s+g.kg,0), proTier1=k1.reduce((s,a)=>s+a.kg,0);
   const geplant=proTier1*f*s2;
@@ -7005,11 +7063,11 @@ function zusammenPlanRechnen(){
   // Für Gruppe 2 je Futter: im Wagen (Rest × Anteil in der Grundmischung) gegen Soll (Ration × Tiere) – wie bei der Restmischung.
   // Nur Rechenreste unter 0,000001 kg zählen nicht. Positiv = dazu bzw. nachladen, negativ = schon zu viel im Wagen.
   // Reihenfolge beim Dazumischen = Sortierung von Gruppe 2 (Wunsch Fritz 27.11.), danach Futter, die nur Stall 1 hat
-  const alle0=[...k2, ...k1.filter(a=>!k2.some(b=>gleich(a,b)))];
+  const alle0=[...k2, ...fehlt];
   const alle=[...alle0.filter(i=>i.type!=="wasser"), ...alle0.filter(i=>i.type==="wasser")];   // Wasser immer zuletzt (Fritz 28.11.)
   const zeilen2=alle.map(it=>{
-    const a=k1.find(x=>gleich(x,it)), b=k2.find(x=>gleich(x,it));
-    const ist = a && proTier1>0 ? R*a.kg/proTier1 : 0, soll = b ? b.kg*s2*faktor2 : 0;
+    const a=summe1(it), b=k2.find(x=>gleich(x,it));
+    const ist = a>0 && proTier1>0 ? R*a/proTier1 : 0, soll = b ? b.kg*s2*faktor2 : 0;
     // Nur winzige Rechenreste (Fließkomma) zählen nicht – jede echte Zugabe bleibt, auch Salz (Auftrag Fritz 29.11.)
     let diff=soll-ist; if(Math.abs(diff) < 0.000001) diff=0;
     return { it, ist, soll, diff };
@@ -7017,8 +7075,8 @@ function zusammenPlanRechnen(){
   const zugabe=zeilen2.filter(z=>z.diff>0).map(z=>({ it:z.it, kg:z.diff }));
   const zuViel=zeilen2.filter(z=>z.diff<0).map(z=>({ it:z.it, kg:z.diff }));
   // Gewollte Menge Gruppe 2, wenn wie geplant abgeladen: bei „Volle Grundmischung“ inkl. der gewollten Mehrmenge (Fritz 29.11.)
-  const plan2Gewollt=alle.reduce((s,it)=>{ const a=k1.find(x=>gleich(x,it)), b=k2.find(x=>gleich(x,it));
-    return s+Math.max(a && proTier1>0 ? geplant*a.kg/proTier1 : 0, b ? b.kg*s2 : 0); },0);
+  const plan2Gewollt=alle.reduce((s,it)=>{ const a=summe1(it), b=k2.find(x=>gleich(x,it));
+    return s+Math.max(a>0 && proTier1>0 ? geplant*a/proTier1 : 0, b ? b.kg*s2 : 0); },0);
   return { s1, s2, f, fGenau, voll, engpass, fehlt, proTier1, grund, G, zugabe, zuViel, zeilen2, rest2:R, geplant, echt, menge1:G-R, faktor2, plan1, plan2:k2.reduce((x,b)=>x+b.kg,0)*s2, plan2Gewollt };
 }
 // Umbenennen merken (nur bei „zusammen mischen“): der Rest von Gruppe 2 steht in der History noch unter dem alten Namen.
@@ -7115,15 +7173,15 @@ function zusammen2Eingeben(){
 function zusammenAbgleich(){
   if(!kuehe2Zusammen()) return;
   const a=data.kuehe.items, b=data.kuehe2.items;
-  const gleich=(x,y)=>(x.type||y.type) ? x.type===y.type : x.name===y.name;
+  const gleich=futterGleich, fertig=new Set();   // R14: dasselbe Futter zweimal bei Kühe → zwei Zeilen
   a.forEach((it,i)=>{
     if(!(it.kg>0)) return;                  // leeres Kühe-Feld → Zugabe-Feld von Gruppe 2 bleibt, wie es ist
     // Steht dasselbe Futter in Gruppe 2 an anderer Stelle: Felder tauschen statt ein zweites anlegen (sonst z. B. zwei MLF-Felder, 27.11.)
-    const j=b.findIndex((x,k)=>k!==i && x && gleich(x,it));
+    const j=b.findIndex((x,k)=>k!==i && !fertig.has(k) && x && gleich(x,it));
     if(j>=0){ const t=b[j]; b[j]=b[i] || { kg:0, name:"Futter "+(j+1) }; b[i]=t; }
     const z=b[i] || (b[i]={ kg:0 });
     if(it.type){ z.type=it.type; delete z.name; } else { delete z.type; z.name=it.name; }
-    z.kg=it.kg;
+    z.kg=it.kg; fertig.add(i);
   });
 }
 // Gruppe 2: ein zweites, leeres AGF-/MLF-/Wasser-Feld (entstand früher beim Umstellen) wird wieder ein normales leeres Feld.
@@ -7430,9 +7488,10 @@ const FM_WERTE=[
 const FM_RW_PAARE=[["rwTsMin","rwTsMax","TS"],["rwRnbMin","rwRnbMax","RNB"],["rwCaMin","rwCaMax","Calcium"],["rwPMin","rwPMax","Phosphor"],["rwXpMin","rwXpMax","Rohprotein"],["bmTsMin","bmTsMax","TS Bullen"]];
 // „Regen/Hitze“: es wird nur ein Vorschlag gezeigt, geändert wird erst nach „übernehmen“ (Namen seit 04.12., Schlüssel unverändert)
 const FM_SCHALTER=[["tierzahlHM","Tierzahl aus den Ställen"],["regen","Regen-Vorschlag zeigen"],["hitze","Hitze-Vorschlag zeigen"],["rationsvergleich","Rationsvergleich"]];
-// Neue Betriebe starten mit AUS; die Testversion (nur Fritz' Betrieb) einmalig AN
+// Neue Betriebe starten mit AUS; die Testversion (nur Fritz' Betrieb) einmalig AN. Der Bereich Bullenmast startet mit AN (26.12.2026): Es gibt
+// ihn nur, wenn der Schalter bei Milchvieh an ist – und seine Einführung erklärt den Reiter Fressmenge, der sonst fehlte.
 let fmCfg=(()=>{ let c=null; try{ c=JSON.parse(localStorage.getItem("fressmenge")||"null"); }catch(e){}
-  return (c && typeof c==="object") ? c : { an:istTestversion, tierzahlHM:true, regen:true, hitze:true, rationsvergleich:true, werte:{} }; })();
+  return (c && typeof c==="object") ? c : { an:istTestversion || BEREICH==="bullen", tierzahlHM:true, regen:true, hitze:true, rationsvergleich:true, werte:{} }; })();
 
 /* === ☁️ FRESSMENGE-EINSTELLUNGEN FÜR ALLE GERÄTE DES BETRIEBS (Wunsch Fritz 03.12.2026) ===
    fmCfg (Einrichtung, Erweitert, Futterwerte, Futtergruppen, Gelerntes, Antworten …) liegt zusätzlich im Betrieb unter
@@ -7700,7 +7759,9 @@ function fmCloudStarten(){
     const d=s.exists ? s.data() : {};
     fmSync.stand=fmStandPruefen(d);
     fmSync.vomServer=!s.metadata.fromCache;
+    const erst=fmSync.erst;
     fmAbgleichen();
+    if(erst && !globalCfg.restNameGeprueft){ fmSicher(restNameUmstellen); if(globalCfg.restNameGeprueft) fmCfgNeuZeichnen(); }
     if(fmSync.vomServer && fmTageSync.ref && Object.keys(fmTageSync.offen).length) fmTageSenden();
   }, e=>console.log("Fressmenge-Einstellungen nicht lesbar:", e && (e.code||e.message))));
 }
@@ -7754,7 +7815,9 @@ function fmHauptschalter(an){
   // Aus = gleich wieder die normale Ration: heute übernommenen Regen-Zuschlag/Hitze-Abzug und nasse Reste zurücknehmen
   if(!an && fmAn() && !fmNurAnsehen()){ Object.keys((fmCfg.tagesZuschlag && fmCfg.tagesZuschlag.karten)||{}).forEach(k=>fmSicher(()=>fmWetterZurueck(k))); fmSicher(fmRestNassZurueck); }
   if(!an && globalCfg.restNameGeprueft==="auto" && !fmNurAnsehen()){ if(globalCfg.restbullenName==="Restmischung") globalCfg.restbullenName="Restmischung Bullen"; globalCfg.restNameGeprueft=false; saveGlobal(); }
-  fmCfg.an=!!an; fmSpeichern(); if(an){ fmStallzahlenHolen(true); fmWetterHolen(true); fmRestAbonnieren(); } }
+  fmCfg.an=!!an; if(fmSync.erst){ fmSync.zeiten.an=Math.max(Date.now(), (fmSync.zeiten.an||0)+1); fmSync.offen.add("an"); }
+  if(an) fmSicher(restNameUmstellen);
+  fmSpeichern(); if(an){ fmStallzahlenHolen(true); fmWetterHolen(true); fmRestAbonnieren(); } }
 function fmSchalter(k, an){ fmCfg[k]=!!an; fmSpeichern(); if(k==="tierzahlHM" && an) fmStallzahlenHolen(true); }
 // Ungültige Eingaben abfangen und erklären
 function fmWertSetzen(k, feld){
@@ -7806,7 +7869,7 @@ function fmErweitertGruppenHtml(){
       <span>${klappPfeil(fmErwOffen!==name)}${fmEsc(bmGruppenName(name))}</span><span style="font-weight:normal;font-size:13px;color:${farbig?"#b36b00":"#888"};white-space:nowrap">${rechts}</span></div>`;
   const zeile=k=>{ if(bmWertAus(k)) return ""; const [,t,std,,,e]=FM_WERTE.find(w=>w[0]===k), a=anders(k);
     return `<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 0;border-bottom:1px solid #eee">
-        <div style="flex:1">${fmEsc(bmWertName(k, t).replace("– Gruppe 1", "– "+String(globalCfg.kuehe1Name||globalCfg.kueheName||"Gruppe 1").trim()).replace("– Gruppe 2", "– "+String(globalCfg.kuehe2Name||"Gruppe 2").trim()))}${a ? `<div style="font-size:12px;color:#b36b00">Standard ${fmZahl(std)} ${e}</div>` : ""}</div>
+        <div style="flex:1;min-width:0;overflow-wrap:anywhere">${fmEsc(bmWertName(k, t).replace("– Gruppe 1", "– "+String(globalCfg.kuehe1Name||globalCfg.kueheName||"Gruppe 1").trim()).replace("– Gruppe 2", "– "+String(globalCfg.kuehe2Name||"Gruppe 2").trim()))}${a ? `<div style="font-size:12px;color:#b36b00">Standard ${fmZahl(std)} ${e}</div>` : ""}</div>
         <div style="white-space:nowrap"><input type="text" inputmode="decimal" id="fm-${k}" value="${fmZahl(fmWert(k))}" style="width:60px" onchange="fmWertSetzen(${fmJs(k)},this)"> <span style="font-size:13px">${e.length>8?"":e}</span></div></div>`; };
   const teil=(name, inhalt)=>`<div class="fm-erw-inhalt" style="display:${fmErwOffen===name?"block":"none"};padding:0 0 6px 14px">${inhalt}</div>`;
   const inhalt=(name, ks)=>{
@@ -8657,12 +8720,12 @@ function fmVerlaufHtml(g, reihe){
   return kopf+`
     ${fmDreiZahlenHtml(g, reihe)}
     <div style="font-weight:bold;margin-top:4px">Reste, Temperatur, Regen</div>
-    <div style="position:relative;height:240px"><canvas id="fm-chart-reste"></canvas></div>
+    <div class="fm-diagramm" style="--hoch:240px"><canvas id="fm-chart-reste"></canvas></div>
     <div style="font-weight:bold;margin-top:12px">Gefressen je Tier und Tag</div>
     ${fmZuletztHtml(g, r)}
-    <div style="position:relative;height:200px"><canvas id="fm-chart-gefressen"></canvas></div>
+    <div class="fm-diagramm" style="--hoch:200px"><canvas id="fm-chart-gefressen"></canvas></div>
     ${tm ? `<div style="font-size:13px;color:#666;margin-top:6px">Trockenmasse (kg TM)</div>
-    <div style="position:relative;height:160px"><canvas id="fm-chart-gefressen-tm"></canvas></div>` : ""}
+    <div class="fm-diagramm" style="--hoch:160px"><canvas id="fm-chart-gefressen-tm"></canvas></div>` : ""}
     ${fmLetzte7Html(g, reihe)}`;
 }
 // Nur Anzeige (Wunsch Fritz 02.12.): Wochentag kurz, eine Nachkommastelle mit Komma
@@ -8808,7 +8871,7 @@ function fmChartsZeichnen(g, reihe){
     fmCharts.push(fmLinie(c2, r, fmFeld(g)));
     const c3=document.getElementById("fm-chart-gefressen-tm");
     if(c3) fmCharts.push(fmLinie(c3, r, { k:"jeTierTm", e:"kg TM" }));
-  }).catch(()=>{ const e=document.getElementById("fm-chart-reste"); if(e) e.parentNode.innerHTML="<div style='color:#666'>Diagramm braucht einmal Internet.</div>"; });
+  }).catch(()=>{ const e=document.getElementById("fm-chart-reste"); if(e) [...document.querySelectorAll(".fm-diagramm")].slice(1).forEach(x=>{ x.style.display="none"; }); if(e) e.parentNode.innerHTML="<div style='color:#666'>Diagramm braucht einmal Internet.</div>"; });
 }
 // Linie „gefressen je Tier“ (Kuhgruppen und – seit 03.12. – Gruppen ohne Reste): enge y-Achse, Zahlen an den letzten 7 Punkten,
 // neuester Punkt größer, Achse Wochentag + Datum, leere Tage vorne weg. f = { k: Feld in r, e: Einheit }.
@@ -8831,10 +8894,11 @@ function fmLinie(c2, r, f, breite){
         const m=ch.getDatasetMeta(0), ctx=ch.ctx; ctx.save(); ctx.textAlign="center"; ctx.textBaseline="bottom"; ctx.fillStyle=farbe;
         // Zahl über dem Punkt; an einer Senke (tiefer als beide Nachbarn) darunter – so stoßen enge Zahlen nicht zusammen
         const nb=i=>{ const a=idx.indexOf(i); return [werte[idx[a-1]], werte[idx[a+1]]]; };
-        m.data.forEach((p,i)=>{ if(!mitZahl.has(i)) return; ctx.font=(i===n?"bold 12px":"bold 11px")+" Arial";
+        const platz=fmZahlenPlatz(), g=fmDiagrammGross();   // neuester Tag zuerst
+        m.data.map((p,i)=>[p,i]).reverse().forEach(([p,i])=>{ if(!mitZahl.has(i)) return; ctx.font="bold "+(i===n?12:11)*g+"px Arial";
           const [v0,v1]=nb(i), unten = i!==n && v0!=null && v1!=null && werte[i]<v0 && werte[i]<v1;
           ctx.textBaseline = unten ? "top" : "bottom";
-          ctx.fillText(fmZ1(werte[i]), Math.min(Math.max(p.x, ch.chartArea.left+12), ch.chartArea.right-12), unten ? p.y+6 : p.y-(i===n?8:6)); });
+          platz(ctx, fmZ1(werte[i]), Math.min(Math.max(p.x, ch.chartArea.left+12), ch.chartArea.right-12), unten ? p.y+6 : p.y-(i===n?8:6), 12*g, unten); });
         ctx.restore(); } }],
       data:{ labels:tLabels, datasets:[
         { label:"gefressen ("+f.e+")", data:werte, borderColor:farbe, pointBorderColor:farbe, borderWidth:2, tension:0, spanGaps:true,
@@ -8866,7 +8930,7 @@ function fmAuswertungHtml(){
     return `
     <div class="history-box fm-auswertung" data-gruppe="${fmEsc(g.id)}" style="margin-top:8px">
       <div onclick="fmGruppeOeffnen(${fmJs(g.id)})" style="cursor:pointer;display:flex;justify-content:space-between;align-items:center;gap:8px">
-        <div><b>${fmEsc(g.name)}</b><br><span class="fm-text" style="color:${farbe}">${b.art==="ok"?"✓ ":""}${b.text}${ziel}</span></div>
+        <div style="min-width:0;overflow-wrap:anywhere"><b>${fmEsc(g.name)}</b><br><span class="fm-text" style="color:${farbe}">${b.art==="ok"?"✓ ":""}${b.text}${ziel}</span></div>
         <span>${fmOffen===g.id?"▲":"▼"}</span>
       </div>
       ${aendern ? `<button class="save-btn" style="margin-top:6px" ${fmNurAnsehen()?"disabled title='In der Testversion nur zum Ansehen'":""} onclick="fmUebernehmen(${fmJs(g.id)},${fmJs(b.art)})">Übernehmen</button>${fmNurAnsehen()?`<span style="font-size:12px;color:#666;margin-left:6px">Testversion: nur ansehen</span>`:""}` : ""}
@@ -9269,7 +9333,7 @@ function fmAbladenHtml(g, gesamt){
 function fmProOhneWetter(k){
   const items=(data[k]||{}).items||[], t=fmCfg.tagesZuschlag, l=t && t.datum===fmIso(new Date()) && t.karten ? t.karten[k] : null;
   const kg=items.map(i=>i.kg>0?i.kg:0);
-  (l||[]).forEach(x=>{ const it=fmZuschlagZeile(items, x), i=items.indexOf(it); if(i>=0 && x.vorher>=0) kg[i]=x.vorher; });
+  (l||[]).forEach(x=>{ const it=fmZuschlagZeile(items, x, l), i=items.indexOf(it); if(i>=0 && x.vorher>=0) kg[i]=x.vorher; });
   return kg.reduce((s,v)=>s+v,0);
 }
 function fmMengeUebernehmen(k, kg){
@@ -9675,7 +9739,7 @@ function fmRationMengen(k){
   const zl = t && t.datum===fmIso(new Date()) ? (t.karten||{})[k] : null;
   return items.map(i=>{
     let kg=num(i.kg)||0;
-    const x=zl && zl.find(x=>fmZuschlagZeile(items,x)===i);
+    const x=zl && zl.find(x=>fmZuschlagZeile(items,x,zl)===i);
     if(x && Math.abs(kg-x.nachher)<1e-9) kg=x.vorher;
     return { typ:i.type||"futter", name:i.type ? null : i.name, kg };
   }).filter(z=>z.kg>0);
@@ -10484,12 +10548,12 @@ function fmOhneVerlaufHtml(g){
     <div style="display:flex;gap:6px;flex-wrap:wrap;margin:8px 0"><span style="flex:1"></span>${[7,30,90].map(n=>knopf(fmZeitraum===n,n+" Tage",`fmZeitraumSetzen(${n})`)).join("")}</div>
     <div style="font-weight:bold;font-size:15px">Gefressen je Tier und Tag</div>
     ${fmZuletztHtml(g, r, { k:"jeTier24", leer:"Noch kein Tag mit Futterzeit – gefressen je Tier kommt, sobald zweimal mit Uhrzeit gespeichert ist." })}
-    <div style="position:relative;height:200px"><canvas id="fm-chart-ohne"></canvas></div>
+    <div class="fm-diagramm" style="--hoch:200px"><canvas id="fm-chart-ohne"></canvas></div>
     ${tm ? `<div style="color:#666;margin-top:6px">Trockenmasse (kg TM)</div>
-    <div style="position:relative;height:160px"><canvas id="fm-chart-ohne-tm"></canvas></div>` : ""}
+    <div class="fm-diagramm" style="--hoch:160px"><canvas id="fm-chart-ohne-tm"></canvas></div>` : ""}
     ${fmOhneTsHinweis(g)}
     <div style="font-size:12px;color:#666;margin-top:8px">Futter gereicht (Stunden)</div>
-    <div style="position:relative;height:100px"><canvas id="fm-chart-stunden"></canvas></div>
+    <div class="fm-diagramm" style="--hoch:100px"><canvas id="fm-chart-stunden"></canvas></div>
     ${fmOhneLetzte7Html(g, reihe, tm)}
     <button onclick="fmMengeNeuFestlegen(${fmJs(g.id)})" style="margin-top:8px;font-size:13px">Menge neu festlegen</button>
   </div>`;
@@ -10964,13 +11028,21 @@ function fmOhneTs(g, x, tsVon){
   return teile.reduce((s,[kg,k])=>s+kg*ts(k),0)/summe;
 }
 let fmOhneChart=null, fmOhneTmChart=null, fmStundenChart=null;
+// Zahlen im Diagramm nie übereinander (schmales Handy, 30 Tage): wer zuerst kommt, hat Platz; was ihn überdecken würde, fällt weg
+function fmZahlenPlatz(){
+  const da=[];
+  return (ctx, text, x, y, hoch, unten)=>{ const w=ctx.measureText(text).width/2+1, k={ l:x-w, r:x+w, o:unten ? y : y-hoch, u:unten ? y+hoch : y };
+    if(da.some(d=>k.l<d.r && k.r>d.l && k.o<d.u && k.u>d.o)) return false; da.push(k); ctx.fillText(text, x, y); return true; };
+}
+const fmDiagrammGross=()=>typeof ansichtAn==="function" && ansichtAn("gross") ? 1.22 : 1;
 // Regenmenge als Zahl an die blauen Balken schreiben (kleines eigenes Chart.js-Plugin, keine Zusatz-Bibliothek)
 function fmRegenWerte(label){
   return { id:"regenWerte", afterDatasetsDraw(chart){
     const i=chart.data.datasets.findIndex(d=>d.label===label); if(i<0) return;
     const meta=chart.getDatasetMeta(i), ctx=chart.ctx;
-    ctx.save(); ctx.fillStyle="#1f6fb5"; ctx.font="11px sans-serif"; ctx.textAlign="center"; ctx.textBaseline="top";
-    meta.data.forEach((bar,j)=>{ const v=chart.data.datasets[i].data[j]; if(v>=0.5) ctx.fillText(fmZahl(v>=10?Math.round(v):v.toFixed(1)), bar.x, bar.y+2); });
+    ctx.save(); ctx.fillStyle="#1f6fb5"; ctx.font=11*fmDiagrammGross()+"px sans-serif"; ctx.textAlign="center"; ctx.textBaseline="top";
+    const platz=fmZahlenPlatz(), werte=chart.data.datasets[i].data;   // größte Regenmenge zuerst
+    meta.data.map((bar,j)=>({ bar, v:werte[j] })).filter(x=>x.v>=0.5).sort((a,b)=>b.v-a.v).forEach(({ bar, v })=>platz(ctx, fmZahl(v>=10?Math.round(v):v.toFixed(1)), bar.x, bar.y+2, 11*fmDiagrammGross(), true));
     ctx.restore();
   } };
 }
@@ -11002,7 +11074,7 @@ function fmOhneDiagramm(g){
       options:{ responsive:true, maintainAspectRatio:false, animation:false, layout:{ padding:{ right:10 } },   // rechts wie die Linie darüber
         plugins:{ legend:{ display:false }, tooltip:{ callbacks:{ label:it=>{ const h=st[it.dataIndex]; return typeof h==="number" ? "Futter reichte "+fmZahl(h.toFixed(1))+" Std." : ""; } } } },
         scales:{ x:{ display:false }, y:{ min:-6, max:6, afterFit:breit, ticks:{ color:schrift, stepSize:6, callback:v=>v===0 ? "24 h" : "" }, grid:{ color:c=>c.tick.value===0 ? schrift : "rgba(0,0,0,0)" } } } } });
-  }).catch(()=>{ const e=document.getElementById("fm-chart-ohne"); if(e) e.parentNode.innerHTML="<div style='color:#666'>Diagramm braucht einmal Internet.</div>"; });
+  }).catch(()=>{ const e=document.getElementById("fm-chart-ohne"); if(e) [...document.querySelectorAll(".fm-diagramm")].slice(1).forEach(x=>{ x.style.display="none"; }); if(e) e.parentNode.innerHTML="<div style='color:#666'>Diagramm braucht einmal Internet.</div>"; });
 }
 function fmZeitenUebernehmen(gid){
   const g=fmGruppen().find(x=>x.id===gid), l=g && fmLern(g), f=g && fmFutterzeiten(g);
@@ -11220,7 +11292,7 @@ function fmZuschlagPruefen(){
   const t=fmCfg.tagesZuschlag; if(!t || !t.karten || fmNurAnsehen()) return;
   let anders=false, mengen=false;
   Object.entries(t.karten).forEach(([k,l])=>{
-    const items=data[k] && data[k].items, zeilen=(Array.isArray(l) ? l : []).map(x=>({ x, it:items ? fmZuschlagZeile(items, x) : null })), steht=z=>!!z.it && Math.abs(z.it.kg-z.x.nachher)<1e-9;
+    const items=data[k] && data[k].items, zeilen=(Array.isArray(l) ? l : []).map(x=>({ x, it:items ? fmZuschlagZeile(items, x, l) : null })), steht=z=>!!z.it && Math.abs(z.it.kg-z.x.nachher)<1e-9;
     if(zeilen.length && zeilen.every(steht)) return;
     zeilen.filter(steht).forEach(z=>{ z.it.kg=z.x.vorher; mengen=true; });
     delete t.karten[k]; anders=true;
@@ -11439,6 +11511,8 @@ function fmRegenEchteMengen(vorher){
     const k = (kuehe2Zusammen() && e.kategorie==="kuehe2") ? "kuehe" : e.kategorie==="restbullen" ? "restRation" : e.kategorie, l=t.karten[k];
     if(!l || !l.length || !data[k]) continue;
     const faktor={}; l.forEach(x=>{ if(x.vorher>0 && !x.w) faktor[futterName(fmZuschlagZeile(data[k].items,x)||{})]=x.nachher/x.vorher; });
+    // R14: dasselbe Futter mehrmals in der Ration → ein gemeinsamer Faktor (Summe heute ÷ Summe normal), sonst zählte nur die letzte Zeile
+    Object.keys(faktor).forEach(n=>{ const z=data[k].items.filter(it=>it.kg>0 && futterName(it)===n); if(z.length<2) return; const jetzt=z.reduce((s,it)=>s+it.kg,0), mehr=l.reduce((s,x)=>s+(!x.w && futterName(x.typ ? { type:x.typ } : { name:x.name })===n ? x.nachher-x.vorher : 0),0); if(jetzt-mehr>0) faktor[n]=jetzt/(jetzt-mehr); });
     (e.futter||[]).forEach(f=>{ if(faktor[f.name]>0){ f.kg=f.kg/faktor[f.name]; geaendert=true; } });
     e.gesamt=(e.futter||[]).reduce((s,f)=>s+(f.kg||0),0);
   }
@@ -11460,11 +11534,11 @@ function rzSchnell(){ const l=rzCfg().schnell; return Array.isArray(l) && l.leng
 function rzMenge(kg, p){ return Math.round(kg*(1+p/100)*100)/100; }   // wie „übernehmen“: auf 0,01 kg je Tier
 function rzText(p){ return fmZahl(Math.round(p*10)/10); }
 // Normale Menge einer Zeile (ohne den heute schon übernommenen Zuschlag)
-function rzNormal(k, it){ const t=fmCfg.tagesZuschlag, l=t && t.datum===fmIso(new Date()) && t.karten ? t.karten[k] : null, x=(l||[]).find(e=>fmZuschlagZeile(data[k].items, e)===it); return x && Math.abs(it.kg-x.nachher)<1e-9 ? x.vorher : it.kg; }
+function rzNormal(k, it){ const t=fmCfg.tagesZuschlag, l=t && t.datum===fmIso(new Date()) && t.karten ? t.karten[k] : null, x=(l||[]).find(e=>fmZuschlagZeile(data[k].items, e, l)===it); return x && Math.abs(it.kg-x.nachher)<1e-9 ? x.vorher : it.kg; }
 // Wie viel kg kommen in Karte k bei diesem Futter dazu (alle Tiere der Karte; „zusammen mischen“: auch Gruppe 2, die denselben Zuschlag bekommt)
 function rzKg(k, it, p){
   const n=rzNormal(k, it), tiere=num(k==="restRation" ? restRechenTiere() : data[k].anz)||0; let kg=(rzMenge(n, p)-n)*tiere;
-  if(k==="kuehe" && kuehe2Zusammen() && n>0) kg+=data.kuehe2.items.filter(x=>x.kg>0 && (it.type||x.type ? it.type===x.type : it.name===x.name)).reduce((s,x)=>s+x.kg,0)*(rzMenge(n, p)/n-1)*(num(data.kuehe2.anz)||0);
+  if(k==="kuehe" && kuehe2Zusammen() && n>0 && data.kuehe.items.find(x=>x.kg>0 && futterGleich(x,it))===it) kg+=data.kuehe2.items.filter(x=>x.kg>0 && futterGleich(x,it)).reduce((s,x)=>s+x.kg,0)*(rzMenge(n, p)/n-1)*(num(data.kuehe2.anz)||0);
   return kg;
 }
 function rzStellen(){ return fmWetterAlleKarten().map(kk=>kk==="restbullen" ? "restRation" : kk).flatMap(k=>data[k].items.filter(fmDraussen).map(it=>({ k, it, name:fmSilageName(it) }))); }
@@ -11569,8 +11643,21 @@ function fmWetterVorschlag(){
 }
 // Gestern übernommene Regen-/Hitze-Mengen zurück auf die normale Ration (nur wenn sie seitdem niemand geändert hat)
 // Feld eines Zuschlags wiederfinden – auch wenn die Zeilen inzwischen umsortiert wurden (27.11.)
-function fmZuschlagZeile(items, x){
+// Steht das Futter mehrmals in der Ration (R14), entscheidet die Menge, die der Zuschlag gesetzt hat. alle = alle Einträge der Karte: dann bekommt bei
+// gleichen Mengen jeder Eintrag seine eigene Zeile (nötig, wo beim Suchen nichts zurückgesetzt wird).
+function fmZuschlagZeile(items, x, alle){
   const passt=it=>it && (x.typ ? it.type===x.typ : (x.name===undefined || (!it.type && it.name===x.name)));
+  if(x.typ || x.name){
+    const l=items.filter(passt);
+    if(l.length>1){
+      const steht=l.filter(it=>Math.abs(it.kg-x.nachher)<1e-9), hier=items[x.i];
+      if(!alle){ if(steht.length) return steht.includes(hier) ? hier : steht[0]; }
+      else {
+        const n=alle.filter(e=>e.typ===x.typ && e.name===x.name && Math.abs(e.nachher-x.nachher)<1e-9).indexOf(x);
+        const z=steht[n] || (passt(hier) && !steht.includes(hier) ? hier : l.find(it=>!steht.includes(it))) || steht[0]; if(z) return z;
+      }
+    }
+  }
   if(passt(items[x.i])) return items[x.i];
   return (x.typ || x.name) ? items.find(passt) : null;
 }
@@ -11640,8 +11727,8 @@ function fmWetterKarteUebernehmen(k, v){
   // Regenwasser in der Silage ersetzt Wasser aus der Ration (Wunsch Fritz 09.12.): Wasser je Tier um das Mehr an Silage
   // kürzen (höchstens bis 0). Zurück/morgen wie die Silage über vorher/nachher; w:1 = in der History nicht zurückrechnen.
   if(v.art==="regen"){
-    const mehr=l.reduce((s,x)=>s+(x.nachher-x.vorher),0);
-    data[k].items.forEach((it,i)=>{ if(it.type==="wasser" && it.kg>0 && mehr>0){ const vorher=it.kg; it.kg=Math.max(0, Math.round((vorher-mehr)*100)/100); if(it.kg!==vorher) l.push({ i, typ:"wasser", name:null, vorher, nachher:it.kg, p:0, w:1 }); } });
+    let mehr=l.reduce((s,x)=>s+(x.nachher-x.vorher),0);
+    data[k].items.forEach((it,i)=>{ if(it.type==="wasser" && it.kg>0 && mehr>0){ const vorher=it.kg; it.kg=Math.max(0, Math.round((vorher-mehr)*100)/100); mehr-=vorher; if(it.kg!==vorher) l.push({ i, typ:"wasser", name:null, vorher, nachher:it.kg, p:0, w:1 }); } });
   }
   fmCfg.tagesZuschlag.karten[k]=l;
   return true;
@@ -11658,12 +11745,12 @@ function fmWetterZurueck(k){
 function fmWetterNormalSetzen(k, i, wert){
   const t=fmCfg.tagesZuschlag, l=t && t.datum===fmIso(new Date()) && t.karten ? t.karten[k] : null, items=(data[k]||{}).items;
   if(!items || !items[i]) return;
-  const x=l ? l.find(e=>fmZuschlagZeile(items, e)===items[i]) : null, v=num(wert);
+  const x=l ? l.find(e=>fmZuschlagZeile(items, e, l)===items[i]) : null, v=num(wert);
   if(!x){ items[i].kg=v; save(); buildCalc(); return; }
   x.vorher=v;
   if(!x.w){ items[i].kg=Math.round(v*(1+(num(x.p)||0)/100)*100)/100; x.nachher=items[i].kg; }
-  const mehr=l.filter(e=>!e.w).reduce((s,e)=>s+(e.nachher-e.vorher),0);
-  l.filter(e=>e.w).forEach(e=>{ const it=fmZuschlagZeile(items, e); if(!it) return; it.kg=Math.max(0, Math.round((e.vorher-Math.max(0,mehr))*100)/100); e.nachher=it.kg; });
+  let mehr=l.filter(e=>!e.w).reduce((s,e)=>s+(e.nachher-e.vorher),0);
+  l.filter(e=>e.w).map(e=>[e, fmZuschlagZeile(items, e, l)]).forEach(([e,it])=>{ if(!it) return; it.kg=Math.max(0, Math.round((e.vorher-Math.max(0,mehr))*100)/100); mehr-=e.vorher; e.nachher=it.kg; });
   fmSpeichern(); save(); buildCalc();
 }
 function fmWetterEinstellungen(){
@@ -11673,7 +11760,7 @@ function fmWetterEinstellungen(){
   Object.entries(t.karten).forEach(([k,l])=>{
     const items=(data[k]||{}).items; if(!items || !l || !l.length) return;
     l.forEach(x=>{
-      const it=fmZuschlagZeile(items, x), i=items.indexOf(it); if(i<0) return;
+      const it=fmZuschlagZeile(items, x, l), i=items.indexOf(it); if(i<0) return;
       const muster = k==="restRation" ? "data.restRation.items["+i+"].kg=" : "data['"+k+"'].items["+i+"].kg=";
       [...box.querySelectorAll('input[type="number"]')].filter(f=>(f.getAttribute("oninput")||"").includes(muster)).forEach(f=>{
         f.value=x.vorher; f.setAttribute("value", x.vorher);
@@ -11685,14 +11772,19 @@ function fmWetterEinstellungen(){
 }
 const _buildSettingsVorWetter=buildSettings;
 buildSettings=function(){ _buildSettingsVorWetter.apply(this, arguments); fmWetterEinstellungen(); };
-// R13: „zusammen mischen“ – wie viel Wasser (kg im Wagen, beide Gruppen) durch „übernehmen“ wegfällt. Rechnet den Plan einmal ohne
-// und einmal mit dem Vorschlag v und stellt danach alles zurück; gespeichert wird nichts.
-function fmWasserWegZusammen(v){
-  const wasser=()=>{ const p=zusammenPlanRechnen(); return [...p.grund,...p.zugabe].filter(x=>x.it.type==="wasser").reduce((s,x)=>s+x.kg,0); };
-  const items=data.kuehe.items, kg=items.map(it=>it.kg), da="tagesZuschlag" in fmCfg, t=fmCfg.tagesZuschlag;
-  try{ const vorher=wasser(); fmCfg.tagesZuschlag=null; fmWetterKarteUebernehmen("kuehe", v); return vorher-wasser(); }
-  finally{ items.forEach((it,i)=>{ it.kg=kg[i]; }); if(da) fmCfg.tagesZuschlag=t; else delete fmCfg.tagesZuschlag; }
+// R13/R14: „zusammen mischen“ – was durch den Zuschlag im Wagen wirklich mehr bzw. weniger ist (kg, beide Gruppen, je Futter). Rechnet den
+// Plan einmal ohne und einmal mit Zuschlag und stellt danach alles zurück; gespeichert wird nichts. v = Vorschlag, null = heute schon übernommen.
+function fmWagenZusammen(v){
+  const schluessel=it=>it.type ? "#"+it.type : String(it.name);
+  const mengen=()=>{ const m=new Map(), p=zusammenPlanRechnen(); [...p.grund,...p.zugabe].forEach(x=>{ const n=schluessel(x.it); m.set(n, (m.get(n)||0)+x.kg); }); return m; };
+  const items=data.kuehe.items, kg=items.map(it=>it.kg), da="tagesZuschlag" in fmCfg, t=fmCfg.tagesZuschlag; let ohne, mit;
+  try{
+    if(v){ ohne=mengen(); fmCfg.tagesZuschlag=null; fmWetterKarteUebernehmen("kuehe", v); mit=mengen(); }
+    else { mit=mengen(); (((t||{}).karten||{}).kuehe||[]).forEach(x=>{ const it=fmZuschlagZeile(items, x); if(it && Math.abs(it.kg-x.nachher)<1e-9) it.kg=x.vorher; }); fmCfg.tagesZuschlag=null; ohne=mengen(); }
+  } finally{ items.forEach((it,i)=>{ it.kg=kg[i]; }); if(da) fmCfg.tagesZuschlag=t; else delete fmCfg.tagesZuschlag; }
+  return it=>(mit.get(schluessel(it))||0)-(ohne.get(schluessel(it))||0);
 }
+const futterErste=(it,i,l)=>l.findIndex(x=>futterGleich(x,it))===i;   // jedes Futter nur einmal nennen
 function fmWetterKaesten(){
   if(!fmAn() || fmNurAnsehen()) return;
   const v=fmWetterVorschlag(), t=fmCfg.tagesZuschlag, heute=fmIso(new Date());
@@ -11702,20 +11794,22 @@ function fmWetterKaesten(){
     if(!body || body.querySelector(".fm-wetter-vorschlag")) return;
     let html="";
     if(t && t.datum===heute && t.karten[k]){
-      const viele=Object.keys(t.karten).length>1, plus=t.karten[k].filter(x=>!x.w).reduce((s,x)=>{ const it=fmZuschlagZeile(data[k].items, x); return s+(it && t.art==="regen" && x.vorher>0 ? rzKg(k, it, (x.nachher/x.vorher-1)*100) : 0); },0);
+      const wagenDa=k==="kuehe" && t.art==="regen" && kuehe2Zusammen() ? fmWagenZusammen(null) : null;
+      const viele=Object.keys(t.karten).length>1, plus=wagenDa ? data[k].items.filter(it=>it.kg>0 && t.karten[k].some(x=>!x.w && fmZuschlagZeile([it], { ...x, i:0 }))).filter(futterErste).reduce((s,it)=>s+wagenDa(it),0) : t.karten[k].filter(x=>!x.w).reduce((s,x)=>{ const it=fmZuschlagZeile(data[k].items, x); return s+(it && t.art==="regen" && x.vorher>0 ? rzKg(k, it, (x.nachher/x.vorher-1)*100) : 0); },0);
       html=`<div class="rz-kopf"><span>${t.art==="regen"?"💧 Regen":"🔥 Hitze"}-Anpassung heute</span>${plus>0 ? `<b>+${rzKgText(plus)} kg</b>` : ""}</div><div class="rz-knoepfe"><button onclick="if(Date.now()-fmWetterZuletzt2>700)fmWetterZurueck(${fmJs(k)})">rückgängig</button>${viele ? `<button onclick="fmWetterZurueckAlle()">alle rückgängig</button>` : ""}${t.art==="regen" ? `<button onclick="rzOeffnen()">Prozent ändern</button>` : ""}</div>`;
     } else if(v){
-      const anz=num(karteK==="restbullen" ? restRechenTiere() : data[k].anz)||0, teile=data[k].items.filter(v.passt).map(it=>{ const pr=v.prozentFuer ? v.prozentFuer(it) : v.prozent; return `${fmEsc(futterName(it))} ${pr>0?"+":"−"}${rzText(Math.abs(pr))} % (${pr>0?"+":"−"}${v.art==="regen" ? rzKgText(rzKg(k, it, pr)) : Math.round(Math.abs(it.kg*anz*pr/100))} kg)`; });
+      const wagen=k==="kuehe" && v.art==="regen" && kuehe2Zusammen() ? fmWagenZusammen(v) : null;
+      const anz=num(karteK==="restbullen" ? restRechenTiere() : data[k].anz)||0, zeilen=wagen ? data[k].items.filter(v.passt).filter(futterErste) : data[k].items.filter(v.passt), teile=zeilen.map(it=>{ const pr=v.prozentFuer ? v.prozentFuer(it) : v.prozent; return `${fmEsc(futterName(it))} ${pr>0?"+":"−"}${rzText(Math.abs(pr))} % (${pr>0?"+":"−"}${v.art==="regen" ? rzKgText(wagen ? wagen(it) : rzKg(k, it, pr)) : Math.round(Math.abs(it.kg*anz*pr/100))} kg)`; });
       if(!teile.length) return;
       if(v.art==="regen"){   // Wasser wird beim Übernehmen um das Regenwasser in der Silage gekürzt (Fritz 09.12.)
         const mehr=data[k].items.filter(v.passt).reduce((s,it)=>s+rzMenge(it.kg, v.prozentFuer ? v.prozentFuer(it) : v.prozent)-it.kg,0), w=data[k].items.find(it=>it.type==="wasser" && it.kg>0);
         let weg=w && mehr>0 ? (w.kg-Math.max(0, Math.round((w.kg-mehr)*100)/100))*anz : 0, wasser=w;
         // R13 (Freigabe Fritz 26.12.): „zusammen mischen“ – Wasser beider Gruppen anzeigen, so wie es im Wagen wirklich wegfällt
-        if(k==="kuehe" && kuehe2Zusammen()){ weg=fmWasserWegZusammen(v); wasser=w||data.kuehe2.items.find(it=>it.type==="wasser" && it.kg>0); }
+        if(wagen){ weg=-wagen({ type:"wasser" }); wasser=w||data.kuehe2.items.find(it=>it.type==="wasser" && it.kg>0); }
         if(wasser && weg>0) teile.push(`${fmEsc(futterName(wasser))} −${rzKgText(weg)} kg`);
       }
       if(!fmWetterKarteHatVorschlag(karteK, v)) return;   // Fehler D4: keine Tiere bzw. 0 kg betroffen → kein Vorschlag
-      const plus=v.art==="regen" ? data[k].items.filter(v.passt).reduce((s,it)=>s+rzKg(k, it, v.prozentFuer ? v.prozentFuer(it) : v.prozent),0) : 0, viele=fmWetterAlleKarten().filter(kk=>fmWetterKarteHatVorschlag(kk, v)).length>1;
+      const plus=wagen ? zeilen.reduce((s,it)=>s+wagen(it),0) : v.art==="regen" ? data[k].items.filter(v.passt).reduce((s,it)=>s+rzKg(k, it, v.prozentFuer ? v.prozentFuer(it) : v.prozent),0) : 0, viele=fmWetterAlleKarten().filter(kk=>fmWetterKarteHatVorschlag(kk, v)).length>1;
       html=`<div class="rz-kopf"><span>${v.text}</span>${v.art==="regen" ? `<b>+${rzKgText(plus)} kg</b>` : ""}</div><div class="rz-klein">${v.art==="hitze" ? "Mischung "+(v.prozent>0?"+":"−")+fmZahl(Math.abs(v.prozent).toFixed(0))+" %" : teile.join(", ")}</div><button class="rz-gross" onclick="fmWetterUebernehmen(${fmJs(k)})">übernehmen${viele ? " (alle Karten)" : ""}</button>${v.art==="regen" ? `<button class="rz-link" onclick="rzOeffnen()">Prozent ändern</button>` : ""}`;
     }
     if(!html) return;
@@ -11788,7 +11882,7 @@ function fmRegenFaktoren(k){
   const t=fmCfg.tagesZuschlag, l=t && (t.art==="regen" || t.art==="hitze") && t.datum===fmIso(new Date()) ? (t.karten||{})[k] : null;
   if(!l || !l.length || !data[k]) return null;
   const m=new Map();
-  l.forEach(x=>{ const it=fmZuschlagZeile(data[k].items,x); if(it && x.vorher>0 && (t.art==="hitze" ? x.nachher<x.vorher : x.nachher>x.vorher)) m.set(it, x.nachher/x.vorher); });
+  l.forEach(x=>{ const it=fmZuschlagZeile(data[k].items,x,l); if(it && x.vorher>0 && (t.art==="hitze" ? x.nachher<x.vorher : x.nachher>x.vorher)) m.set(it, x.nachher/x.vorher); });
   return m.size ? m : null;
 }
 function fmRestNassWaage(){
@@ -12311,12 +12405,12 @@ function restGesamtBearbeiten(){
 // Was „Gesamt“ zeigt (= was die Waage am Ende zeigt), gerechnet wie die Tabelle der Karte (buildRestBullen) – ohne zu zeichnen.
 // Das ist mehr als das Zielgewicht, wenn im Rest der Kühe etwas steckt, das die Ration der Restmischung nicht hat (z. B. Wasser).
 function restGesamtRechnen(){
-  const r=data.restbullen, bull=restRation(), auff=restAuffuellen(), n=restRechenTiere(), ziel=num(r.ziel)||0;
+  const r=data.restbullen, bull=futterEinmal(restRation()), auff=restAuffuellen(bull), n=restRechenTiere(), ziel=num(r.ziel)||0;
   const rest=(num(r.rest)||0)+(restQuellen().length>1 ? (num(r.rest2)||0) : 0);
   let lauf=rest;
   restMischungZeilen().forEach(({it, ist})=>{
     if(it.type && !bull.some(b=>b.type===it.type && b.kg>0)) return;
-    const b=bull.find(b=>(it.type && b.type) ? it.type===b.type : b.name===it.name);
+    const b=bull.find(b=>futterGleich(b,it));
     const soll = b ? (auff && auff.has(b) ? auff.get(b) : b.kg*n) : 0;
     lauf+=Math.max(0, soll-ist);
   });
@@ -12346,7 +12440,25 @@ function restGesamtSetzen(wert, gezeigt){
   save(); buildCalc();
 }
 const _buildCalcVorDesign=buildCalc;
-buildCalc=function(){ _buildCalcVorDesign(); if(neuAn()) fmSicher(designRestKarte); fmSicher(gesamtWieGespeichert); fmSicher(fmTierzahlFelder); };   // zuletzt: echte Tierzahl + „± %“ (Fritz 10.12.)
+buildCalc=function(){ _buildCalcVorDesign(); if(neuAn()){ fmSicher(designRestKarte); fmSicher(leereKarten); } fmSicher(gesamtWieGespeichert); fmSicher(fmTierzahlFelder); };   // zuletzt: echte Tierzahl + „± %“ (Fritz 10.12.)
+// Karte ohne Futter: statt „–“ ein Knopf, der direkt zu dieser Ration führt (26.12.2026, nur neues Aussehen)
+function leereKarten(){
+  if(fmNurAnsehen()) return;
+  ALLE_KATEGORIEN.forEach(k=>{
+    if(k==="restbullen" || !data[k] || !Array.isArray(data[k].items) || data[k].items.some(it=>it.kg>0)) return;
+    const kopf=document.querySelector("#calc .cat-header.cat-"+k), tab=kopf && kopf.closest(".category").querySelector("table"); if(!tab) return;
+    const zellen=tab.querySelectorAll("td"); if(zellen.length!==1 || zellen[0].textContent.trim()!=="–") return;
+    tab.outerHTML=`<button type="button" class="futter-plus karte-leer" onclick="rationOeffnen('${k}')" style="display:block;width:100%;margin:10px 0;padding:14px">+ Futter eintragen</button>`;
+  });
+}
+function rationOeffnen(k){
+  showTab("settings");
+  if(einstGruppeZu("rationen")) einstGruppeUmklappen("rationen");
+  const h=document.querySelector("#settings h3#edit-"+k);
+  if(!h) return;
+  for(let e=h.nextElementSibling; e && !(e.tagName==="H3" && e.classList.contains("editable")); e=e.nextElementSibling) if(e.classList.contains("futter-plus")){ e.click(); break; }   // gleich eine leere Zeile zeigen
+  h.style.scrollMarginTop="12px"; h.scrollIntoView({ block:"start" });
+}
 // Einzelkarten (nur mit Fressmenge, Fritz 04.12.): nach dem Speichern zeigt „Gesamt“ die gespeicherte Menge (History des Tages),
 // z. B. wenn danach die Tierzahl geändert wurde. Restmischung: gespeichert + mitverfütterte Kuh-Reste (wie die Endsumme der Tabelle).
 // Nur Anzeige; an Regen-Tagen mit übernommenem Zuschlag bleibt die Rechner-Menge (History hat dann das trockene Futter).
@@ -12517,7 +12629,7 @@ function ansichtSetzen(klasse, schluessel, an){
   ansichtZeigen();
   return an;
 }
-function ansichtGrossSetzen(an){ ansichtSetzen("gross", "ansichtGross", an); ansichtAbladenZahlen(); }
+function ansichtGrossSetzen(an){ ansichtSetzen("gross", "ansichtGross", an); ansichtAbladenZahlen(); ansichtDiagrammFarben(true); }
 function ansichtDunkelSetzen(an){ ansichtSetzen("dunkel", "ansichtDunkel", an); ansichtDiagrammFarben(true); }
 // Knöpfe oben, Schalter in Einstellungen › Sonstiges und Farbe der Statusleiste auf den aktuellen Stand bringen
 function ansichtZeigen(){
@@ -12549,7 +12661,7 @@ new MutationObserver(()=>{ if(ansichtAn("gross") && neuAn()) ansichtAbladenZahle
 function ansichtDiagrammFarben(neuZeichnen){
   if(!window.Chart || !Chart.defaults) return;
   const d=ansichtAn("dunkel");
-  Chart.defaults.color = d ? "#c3ccd4" : "#666";
+  Chart.defaults.color = d ? "#c3ccd4" : "#666"; if(Chart.defaults.font) Chart.defaults.font.size = ansichtAn("gross") ? 14.6 : 12;
   Chart.defaults.borderColor = d ? "#343c44" : "rgba(0,0,0,0.1)";
   const fp=document.getElementById("fressmenge");
   if(neuZeichnen && fp && !fp.classList.contains("hidden")) fmBauen();
@@ -12840,8 +12952,11 @@ if(BEREICH==="bullen" && bereichRoh("gCfg~bullen")===null) Object.assign(globalC
 const _cloudUebernehmenVorBereich=cloudUebernehmen;
 cloudUebernehmen=function(art, wert){
   const neuerBereich = BEREICH==="bullen" && art==="einstellungen" && !wert;
-  if(neuerBereich) wert=bmStartEinstellungen();
+  // Nur ein Teil da (erste Eingabe bei schlechtem Netz)? „kategorienAus“ steht sonst immer drin
+  const teilBereich = BEREICH==="bullen" && art==="einstellungen" && istKarte(wert) && !("kategorienAus" in wert) ? kopie(wert) : null;
+  if(neuerBereich) wert=bmStartEinstellungen(); else if(teilBereich) wert={ ...bmStartEinstellungen(), ...wert };
   const r=_cloudUebernehmenVorBereich.call(this, art, wert);
+  if(teilBereich) cloud.basis.einstellungen=teilBereich;
   if(neuerBereich) cloudBasisMerken("einstellungen", null);   // im Betrieb steht noch nichts: beim nächsten Speichern alles schicken (sonst fehlten die Namen Endmast …)
   if(BEREICH==="bullen" && art==="einstellungen") bmLagerArtPruefen();
   return r;
@@ -12860,11 +12975,12 @@ function bmBereichSchliessen(){
   try{ const c=JSON.parse(bereichRoh("fressmenge")||"{}")||{}; c.an=false; bereichRohSetzen("fressmenge", JSON.stringify(c)); }catch(e){}
   bereichWechseln("milch");
 }
+function bmNeuladenGehtNicht(){ return navigator.onLine===false && UPDATE_AN && !window.FutterrechnerApp && !(navigator.serviceWorker && navigator.serviceWorker.controller); }
 async function bereichWechseln(ziel){
   ziel = ziel==="bullen" ? "bullen" : "milch";
   if(ziel===BEREICH || bmWechseltGerade) return;
   // Browser ohne Internet und ohne Ablage auf dem Gerät: das Neuladen würde die App verschwinden lassen
-  if(navigator.onLine===false && UPDATE_AN && !window.FutterrechnerApp && !(navigator.serviceWorker && navigator.serviceWorker.controller)){ alert("Ohne Internet geht das Umschalten gerade nicht."); return; }
+  if(bmNeuladenGehtNicht()){ alert("Ohne Internet geht das Umschalten gerade nicht."); return; }
   bmWechseltGerade=true;
   await bmAllesSchicken();
   if(ziel==="bullen") localStorage.setItem("bereich","bullen"); else localStorage.removeItem("bereich");
@@ -12898,6 +13014,7 @@ function bmNurLesen(){ return istTestversion && !testEigeneDaten() || (typeof te
 async function bmLagerUmstellen(getrennt){
   if(!fmBullenmast() || getrennt===bereichLagerGetrennt() || bmWechseltGerade) return;
   if(bmNurLesen()){ alert("Hier nur ansehen – umstellen in der normalen App."); bmBereichBauen(); return; }
+  if(bmNeuladenGehtNicht()){ alert("Ohne Internet geht das Umstellen gerade nicht."); bmBereichBauen(); return; }
   if(getrennt){
     if(!confirm("Lager und Lieferungen für Bullenmast getrennt führen?\n\nDer Bullen-Bereich startet mit Bestand 0 – trag danach einmal den Startbestand ein.\nDas Lager von Milchvieh bleibt, wie es ist.")){ bmBereichBauen(); return; }
     globalCfg.lagerGetrennt=Date.now().toString(36);
@@ -13027,14 +13144,27 @@ async function bmListeLesen(col){
   return alle.sort((a,b)=>(b.s-a.s) || (a.id<b.id?-1:a.id>b.id?1:0)).map(o=>o.e);
 }
 // Stand eines Bereichs aus Firestore (offline aus dem Zwischenspeicher) im Backup-Aufbau; null = Bereich gibt es nicht
+// Testversion mit eigenen Daten: der andere Bereich liegt im Gerätespeicher (in der Datenbank stünde der Stand der normalen App)
+function bmBereichLokal(ziel){
+  const e=ziel==="bullen" ? "~bullen" : "", lies=n=>{ try{ return JSON.parse(bereichRoh(n)||"null"); }catch(x){ return null; } };
+  const futter=lies("futter"+e), cfg=lies("gCfg"+e), hist=lies("history"+e);
+  if(!futter && !cfg && !(Array.isArray(hist) && hist.length)) return null;
+  const teil={ bereich:ziel, data:futter||futterAusCloud(null), globalCfg:{ ...defaultGlobal, ...(cfg||(ziel==="bullen" ? bmStartEinstellungen() : {})) }, historyData:Array.isArray(hist) ? hist : [] };
+  const id=ziel==="bullen" && typeof teil.globalCfg.lagerGetrennt==="string" ? teil.globalCfg.lagerGetrennt : "";
+  if(id){ teil.lagerData=lies("lager~bullen~"+id)||lagerStandard(); teil.lieferungen=lies("lieferungen~bullen~"+id)||[]; }
+  const fmc=lies("fressmenge"+e), tage=lies("fmTage"+e);
+  teil.zusatz={ ...(fmc ? { fressmenge:fmc } : {}), ...(tage ? { fmTage:tage } : {}) };
+  return teil;
+}
 async function bmBereichLesen(ziel){
+  if(istTestversion && testEigeneDaten()) return bmBereichLokal(ziel);
   const basis = ziel==="bullen" ? db.collection("test").doc(betriebId).collection("bereiche").doc("bullen") : db.collection("betriebe").doc(betriebId);
   const fmRef = (ziel==="bullen" ? basis : db.collection("test").doc(betriebId)).collection("daten").doc(istTestversion ? "fressmengeTestversion" : "fressmenge");
   const [fu, ei, fm] = await Promise.all([basis.collection("daten").doc("futter").get(), basis.collection("daten").doc("einstellungen").get(), fmRef.get()]);
   const historyD = await bmListeLesen(basis.collection("history"));
   if(!fu.exists && !ei.exists && !historyD.length) return null;
-  const cfg = ei.exists ? (ei.data().inhalt||{}) : (ziel==="bullen" ? bmStartEinstellungen() : {});
-  const teil={ bereich:ziel, data:fu.exists ? fu.data().inhalt : null, globalCfg:{ ...defaultGlobal, ...cfg }, historyData:historyD };
+  const cfg = { ...(ziel==="bullen" && !(ei.exists && "kategorienAus" in (ei.data().inhalt||{})) ? bmStartEinstellungen() : {}), ...(ei.exists ? ei.data().inhalt||{} : {}) };
+  const teil={ bereich:ziel, data:fu.exists ? rationenGanz(fu.data().inhalt) : null, globalCfg:{ ...defaultGlobal, ...cfg }, historyData:historyD };
   const id = ziel==="bullen" && typeof cfg.lagerGetrennt==="string" ? cfg.lagerGetrennt : "";
   if(ziel==="bullen" && id){
     const l=await basis.collection("daten").doc("lager-"+id).get();
@@ -13075,6 +13205,7 @@ exportBackup=async function(){
   const milch=anderer || { data:futterAusCloud(null), globalCfg:{ ...defaultGlobal, ...bmMilchEinstellungen() }, historyData:[], zusatz:{} };
   const gemeinsamesLager = bereichLagerGetrennt() ? null : { lagerData, lieferungen };
   let milchLager=gemeinsamesLager;
+  if(!milchLager && istTestversion && testEigeneDaten()){ const lies=n=>{ try{ return JSON.parse(bereichRoh(n)||"null"); }catch(x){ return null; } }; milchLager={ lagerData:lies("lager")||lagerStandard(), lieferungen:lies("lieferungen")||[] }; }
   if(!milchLager){ try{ const l=await db.collection("betriebe").doc(betriebId).collection("daten").doc("lager").get(); milchLager={ lagerData:bmLagerSumme(l.exists ? l.data() : null)||lagerStandard(), lieferungen:await bmListeLesen(db.collection("betriebe").doc(betriebId).collection("lieferungen")) }; }catch(e){ milchLager={ lagerData:lagerStandard(), lieferungen:[] }; } }
   return bmBackupHerunterladen({ data:milch.data, globalCfg:milch.globalCfg, historyData:milch.historyData, lagerData:milchLager.lagerData, lieferungen:milchLager.lieferungen,
     hiddenWarnings, historyCollapsed, zusatz:milch.zusatz||{}, bereichBullen:bmTeilJetzt() });
@@ -13247,10 +13378,18 @@ function bmAndereAbo(){
   const ref = BEREICH==="bullen" ? db.collection("test").doc(betriebId).collection("daten").doc(name)
     : db.collection("test").doc(betriebId).collection("bereiche").doc("bullen").collection("daten").doc(name);
   bmAndereStand=[...bmAndereStaelle()].sort().join("|");
-  cloud.abos.push(ref.onSnapshot(s=>{
+  let nachgereicht=false;
+  cloud.abos.push(ref.onSnapshot({ includeMetadataChanges:true }, s=>{
     let g=[]; try{ const t=s.exists ? (s.data().teile||{}) : {}; if(t.gruppen!==undefined){ const v=JSON.parse(t.gruppen); if(Array.isArray(v) && fmTeilOk("gruppen", v)) g=v; } }catch(e){}
     if(!s.exists && s.metadata.fromCache) return;   // offline und nie geladen: Gerätespeicher gilt weiter
-    if(BEREICH==="bullen" && s.exists && !s.metadata.fromCache && (s.data().teile||{}).an==="false") bmBereichSchliessen();
+    // Hauptschalter (gilt für den Betrieb, steht bei Milchvieh): Hier später eingeschaltet, als der Betrieb weiß (gleich danach zu Bullen gewechselt,
+    // schlechtes Netz)? Nachreichen – sonst kämen die anderen Geräte nicht in den Bullen-Bereich. Sonst gilt der Betrieb: aus = zurück zu Milchvieh.
+    if(BEREICH==="bullen" && !s.metadata.fromCache && !s.metadata.hasPendingWrites){
+      const d=fmStandPruefen(s.exists ? s.data() : {}), im=d.zeiten.an!==undefined ? d.zeiten.an : d.teile.an!==undefined ? 0 : -1; let hier=-1;
+      try{ if((JSON.parse(bereichRoh("fressmenge")||"{}")||{}).an===true){ const z=(JSON.parse(bereichRoh("fressmengeZeiten")||"{}")||{}).an; hier=fmEndlich(z) ? z : 0; } }catch(e){}
+      if(hier>im){ if(!nachgereicht && d.teile.an!=="true"){ nachgereicht=true; ref.set({ teile:{ an:"true" }, zeiten:{ an:hier||Date.now() }, geaendert:firebase.firestore.FieldValue.serverTimestamp(), von:geraeteUid||null }, { mergeFields:["teile.an","zeiten.an","geaendert","von"] }).catch(e=>console.log("Schalter nachreichen:", e && (e.code||e.message))); } }
+      else if(d.teile.an==="false") bmBereichSchliessen();
+    }
     bmAndereCloud=bmZugeordneteIds(g);
     const neu=[...bmAndereCloud].sort().join("|");
     if(neu===bmAndereStand) return;

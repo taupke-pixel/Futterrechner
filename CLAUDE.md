@@ -108,6 +108,8 @@ App als APK-Link (`download.html`).
   - Neu 25.12.: `klassisch.js` (Fressmenge aus = main), `rechenfehler.js` (R1–R9), `daten-sicher.js`, `gleichzeitig.js` (Gegenprüfung: zwei Geräte zugleich, Lager, Uhr, Backup), `alt-und-neu.js` (main und neue Fassung
     gleichzeitig), `offline.js`, `regenzuschlag.js`, `bedienung.js`, `sicherung.js`. Tests der neuen Rechnung ohne eingeschaltete Fressmenge
     rufen vor `page.goto` `zugang.neueRechnung(context)` auf.
+  - Neu 26.12.: `nachrechnen.js` (unabhängige Formeln gegen gewürfelte Rationen), `dauertest.js` (tippt wahllos durch die App; `node tests/dauertest.js Tipper Startzahl Runden`),
+    `erster-start.js`, `testversion-backup.js`, `fm-bullen-regen.js`, `schlechtes-netz.js`, `breite.js` (nichts ragt aus dem Handy-Schirm).
   - Achtung Ports: 5060 ist in Chrome gesperrt (ERR_UNSAFE_PORT).
   - `regeln.test.js` (Rules), `sync.js` (2 Geräte, offline, entfernen), `freigabe.js` (Phase 2), `geraete.js` (Phase 3),
     `bilder.js` (Screenshots nach `tests/.tmp/bilder`).

@@ -190,7 +190,7 @@ async function main() {
           data.kuehe.anz = 34; data.kuehe2.anz = 58;
           data.kuehe.items = [g("Grassilage", 12), g("Maissilage", 28), { type: "wasser", kg: w1 }]; data.kuehe2.items = [g("Grassilage", 13), g("Maissilage", 26), g("Stroh", 0.5), { type: "wasser", kg: w2 }]; buildCalc();
           const wasser = () => { const p = zusammenPlan(); return [...p.grund, ...p.zugabe].filter(x => x.it.type === "wasser").reduce((s, x) => s + x.kg, 0); }, vorher = wasser();
-          const text = document.querySelector("#calc .cat-header.cat-kuehe").closest(".category").querySelector(".fm-wetter-vorschlag .rz-klein").textContent, m = text.match(/−([0-9]+(,[0-9]+)?) kg/), stand = JSON.stringify([data.kuehe, data.kuehe2, fmCfg]); fmWasserWegZusammen(fmWetterVorschlag()); const unveraendert = stand === JSON.stringify([data.kuehe, data.kuehe2, fmCfg]);
+          const text = document.querySelector("#calc .cat-header.cat-kuehe").closest(".category").querySelector(".fm-wetter-vorschlag .rz-klein").textContent, m = text.match(/−([0-9]+(,[0-9]+)?) kg/), stand = JSON.stringify([data.kuehe, data.kuehe2, fmCfg]); fmWagenZusammen(fmWetterVorschlag()); fmWagenZusammen(null); const unveraendert = stand === JSON.stringify([data.kuehe, data.kuehe2, fmCfg]);
           fmWetterZuletzt2 = 0; fmWetterUebernehmen("kuehe"); const weg = vorher - wasser(); fmWetterZuletzt2 = 0; fmWetterZurueckAlle();
           aus.push({ w1, w2, unveraendert, zeigt: m ? parseFloat(m[1].replace(",", ".")) : 0, weg: Math.round(weg * 100) / 100 });
         }

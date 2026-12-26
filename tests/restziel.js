@@ -92,7 +92,7 @@ async function main() {
   await page.setInputFiles("#backupFile", { name: "b.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(S1.backup)) });
   await page.waitForFunction(() => historyData.length > 10);
   // die neuen Einstellungs-Bereiche sind zugeklappt (Standard) – für diesen Test aufklappen (bleibt auf dem Gerät gemerkt)
-  await page.evaluate(() => { einstellungenZu = { kategorien: false, restmischung: false }; localStorage.setItem("einstellungenZu", JSON.stringify(einstellungenZu)); });
+  await page.evaluate(() => { einstellungenZu = { kategorien: false, restmischung: false }; localStorage.setItem("einstellungenZu", JSON.stringify(einstellungenZu)); buildSettings(); });
   const feld = i => page.locator(".cat-restbullen + .cat-body input").nth(i);
   const restText = () => page.textContent(".cat-restbullen + .cat-body");
   // alles auf dem Start außer der Restmischung (muss von der Einstellung völlig unberührt bleiben)

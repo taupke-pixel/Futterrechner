@@ -110,7 +110,7 @@ async function main() {
       assert.strictEqual(await page.evaluate(() => document.querySelector("header").firstChild.nodeValue.includes("🐂") && getComputedStyle(document.querySelector(".tab[onclick*=fressmenge]"), "::before").content), "\"🐂\""); const st = await page.evaluate(() => { const s = document.getElementById("sync-status"); return [s.scrollWidth, s.parentElement.clientWidth, s.innerText]; }); assert(st[0] <= st[1], "Speicherstatus abgeschnitten " + JSON.stringify(st));
       const k = await page.evaluate(() => [...document.querySelectorAll("#calc .category .cat-header")].map(h => h.innerText.split("\n")[0].trim()).filter(Boolean));
       assert(k.length === 3 && ["Endmast", "Mittelmast", "Anfangsmast"].every(n => k.some(x => x.includes(n))), k.join(" | "));
-      assert.deepStrictEqual(await page.evaluate(() => [historyData.length, fmAn(), (fmCfg.eigeneStaelle || []).length]), [0, false, 0]);
+      assert.deepStrictEqual(await page.evaluate(() => [historyData.length, fmAn(), (fmCfg.eigeneStaelle || []).length]), [0, true, 0]);   // 26.12.2026: Reiter Fressmenge gleich da
       assert.strictEqual(await page.evaluate(() => globalCfg.bundesland), "Bayern");
       await page.evaluate(() => showTab("settings"));
       assert(await page.evaluate(() => [...document.querySelectorAll("#settings select")].some(s => s.disabled && /bundesland/.test(s.getAttribute("onchange")))), "Bundesland nicht gesperrt");

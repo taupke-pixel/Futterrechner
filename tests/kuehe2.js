@@ -33,7 +33,7 @@ async function main() {
   await page.waitForFunction(() => historyData.length > 10);
   await page.evaluate(() => cloudSyncFertig());
   // neue Einstellungs-Kästen aufklappen (Standard zu)
-  await page.evaluate(() => { einstellungenZu = { kategorien: false, restmischung: false }; localStorage.setItem("einstellungenZu", JSON.stringify(einstellungenZu)); });
+  await page.evaluate(() => { einstellungenZu = { kategorien: false, restmischung: false }; localStorage.setItem("einstellungenZu", JSON.stringify(einstellungenZu)); buildSettings(); });
 
   const kasten = () => page.locator("#calc .category.gruppe2");
   const tabelle = () => page.evaluate(() => [...document.querySelectorAll("#calc .category.gruppe2 table tr")].slice(1)
