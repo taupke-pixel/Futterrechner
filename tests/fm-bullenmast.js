@@ -244,6 +244,30 @@ async function main() {
       assert.deepStrictEqual(await page.evaluate(() => Object.keys(fmCfg.werte || {}).filter(k => /^bm/.test(k))), []);
     });
 
+    await pruefe("Rasse der Bullen: Fleckvieh/Rotbunt genau wie bisher, Schwarzbunt nach GfE-Tabelle mit 5 % Abschlag ab 400 kg, Kreuzung = Mitte, keine Sprünge, Auswahl im Kasten", async () => {
+      const f = await page.evaluate(() => { const r = (x, d = 0) => Math.round(x * 10 ** d) / 10 ** d, b = (lm, zunahme, rasse, typ) => bmBedarf({ lm, zunahme, rasse, typ }), k = (lm, z, x) => { const e = b(lm, z, x); return [r(e.me, 1), r(e.xp), r(e.tm, 2), r(e.ca), r(e.p)]; };
+        const gleich = [], sprung = [], e = {};
+        for (let lm = 80; lm <= 800; lm += 7) for (const z of [null, 900, 1200, 1500]) { const alt = b(lm, z), fl = b(lm, z, "fleck"), oc = [b(Math.max(150, lm), z, undefined, "ochse"), b(Math.max(150, lm), z, "sbt", "ochse")]; if (JSON.stringify(alt) !== JSON.stringify(fl) || JSON.stringify(oc[0]) !== JSON.stringify(oc[1])) gleich.push(lm + "/" + z); }
+        for (const x of ["sbt", "kreuz"]) for (let lm = 80; lm < (x === "sbt" ? 550 : 800); lm++) for (const z of [null, 1000, 1300]) { const u = b(lm, z, x), v = b(lm + 1, z, x); if (Math.abs(u.me - v.me) > 0.8 || Math.abs(u.xp - v.xp) > 9 || Math.abs(u.tm - v.tm) > 0.08) sprung.push([x, lm, z, r(u.me, 1), r(v.me, 1), r(u.xp), r(v.xp)]); }
+        e.sbt = [k(275, 1200, "sbt"), k(325, 1400, "sbt"), k(425, 1000, "sbt"), k(475, 1200, "sbt"), k(525, 1000, "sbt")];
+        e.ohne = [225, 325, 425, 500].map(lm => r(b(lm, null, "sbt").zunahme));
+        e.mitte = [300, 400, 480].map(lm => ["me", "xp", "tm", "ca", "p"].every(w => Math.abs(b(lm, 1200, "kreuz")[w] - (b(lm, 1200)[w] + b(lm, 1200, "sbt")[w]) / 2) < 1e-9));
+        e.schwer = JSON.stringify(b(650, 1200, "kreuz")) === JSON.stringify(b(650, 1200));
+        e.passt = [bmPasst({ lm: 551, rasse: "sbt" }), bmPasst({ lm: 550, rasse: "sbt" }), bmPasst({ lm: 700, rasse: "kreuz" }), bmPasst({ lm: 700 }), bmPasst({ lm: 700, rasse: "sbt", typ: "ochse" }), bmPasst({ lm: 79, rasse: "sbt" })];
+        e.ok = ["sbt", "kreuz", "limousin", 5].map(x => fmTeilOk("gruppen", [{ id: "g1", bmRasse: x }])); return { ...e, gleich, sprung: sprung.slice(0, 5) }; });
+      assert.deepStrictEqual(f.gleich, []); assert.deepStrictEqual(f.sprung, []);
+      assert.deepStrictEqual(f.sbt, [[65.2, 800, 5.95, 42, 20], [83.1, 980, 6.65, 47, 23], [78.9, 920, 8.5, 41, 21], [100.8, 1130, 9.5, 45, 23], [97.4, 1040, 10.25, 43, 22]]);
+      assert.deepStrictEqual(f.ohne, [1125, 1188, 1113, 1000]); assert.deepStrictEqual([f.mitte, f.schwer], [[true, true, true], true]);
+      assert.deepStrictEqual(f.passt, [false, true, true, true, true, false]); assert.deepStrictEqual(f.ok, [true, true, false, false]);
+      await page.evaluate(() => { fmEinrichtungZu = false; showTab("fressmenge"); fmBauen(); });
+      const kasten = '#bm-bullen .bm-gruppe[data-gruppe="g_bullen"] ', rasse = page.locator(kasten + "select.bm-rasse"), wert = () => page.evaluate(() => fmGruppen().find(x => x.id === "g_bullen").bmRasse || null);
+      assert.strictEqual(await rasse.inputValue(), "fleck"); const vorher = await page.locator("#bm-bullen").innerText();
+      await rasse.selectOption("sbt"); assert.strictEqual(await wert(), "sbt"); const sbt = await page.locator("#bm-bullen").innerText();
+      assert(sbt !== vorher && /Schwarzbunt nach GfE/.test(sbt), sbt); await page.locator(kasten + "select.bm-typ").selectOption("ochse"); assert.strictEqual(await rasse.count(), 0); await page.locator(kasten + "select.bm-typ").selectOption("bulle");
+      await rasse.selectOption("kreuz"); assert.strictEqual(await wert(), "kreuz"); assert(/Mitte aus beiden/.test(await page.locator("#bm-bullen").innerText())); const w = await breite(); assert.deepStrictEqual(w.breit, []);
+      await rasse.selectOption("fleck"); assert.strictEqual(await wert(), null); assert.strictEqual(await page.locator("#bm-bullen").innerText(), vorher);
+    });
+
     await pruefe("Bullen-Bereich: Ställe-Tabelle mit Ø kg nicht breiter als der Bildschirm", async () => {
       const r = await breite();
       assert(r.scroll <= 400 && !r.breit.length, `Seite ${r.scroll} ${r.breit.join(" ")}`);

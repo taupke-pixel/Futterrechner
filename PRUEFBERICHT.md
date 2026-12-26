@@ -216,9 +216,12 @@ Gemessen beim wiederholten Öffnen mit einem Jahr History. Die Zahlen aus Schrit
 - Mariä Himmelfahrt (Bayern) zählt beim Bestelltag nicht mit.
 - F14 (WLAN ohne Internet) braucht die Android-App 1.4, einmal über die alte installiert.
 - Vor „Freigabe live“: Das Tablet arbeitet seit 15.11.2026 mit einer eigenen Kopie in der Testversion. Diese Zahlen kommen nicht von selbst in die
-  richtige App. Klären, welcher Stand gilt, und die Übernahme vorher mit einer Kopie üben.
+  richtige App. Fritz trägt seit November nur dort ein (26.12.) → der Tablet-Stand muss mit umziehen, vorher mit einer Kopie üben.
 - Vor „Freigabe live“: In der Datenschutzerklärung fehlt noch das Rechenzentrum des Herdenmanagers („[bitte prüfen]“).
-- Bullenmast: noch nie mit echten Bullen-Rationen und Gewichten benutzt.
+- Bullenmast: noch nie mit echten Bullen-Rationen und Gewichten benutzt. Gedacht für einen bekannten Bullenmäster, nicht für Fritz selbst.
+- Rasse der Bullen (26.12.2026, Wunsch Fritz, noch nicht hochgeladen): je Mischung Fleckvieh / Rotbunt (wie bisher), Schwarzbunt, Kreuzung.
+  Schwarzbunt: GfE-Tabelle aus der Futterwerttabelle des Landesbetriebs Landwirtschaft Hessen (Ausgabe I/2022), Energie ab 400 kg 5 % niedriger
+  (DLG 1997; Meyer u. a. 2003, 212 Holstein-Bullen), Werte nur bis 550 kg. Kreuzung: keine amtliche Tabelle gefunden → Mitte aus beiden.
 - Vor „Freigabe live“: Regeln der Datenbank ergänzen und in der Firebase-Seite nachsehen, was dort wirklich aktiv ist.
 
 ## Nicht geprüft
