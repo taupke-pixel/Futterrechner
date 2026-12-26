@@ -221,7 +221,7 @@ Gemessen beim wiederholten Öffnen mit einem Jahr History. Die Zahlen aus Schrit
   312 History-Einträge, 17 Lieferungen, Lager, Rationen, Einstellungen und Fressmenge kommen vollständig an, auch nach einem Neustart.
 - R12 (gemerkte Tage nur im einzelnen Gerät) ist seit 26.12. behoben: Umzugsprobe mit zweitem Gerät, alle 105 Tage gleich (vorher 39 verschieden).
 - Nur Testversion: Das Backup enthält dort den Bullen-Bereich nicht.
-- Rechenzentrum des Herdenmanagers am 26.12. nachgesehen (europe-west3, Frankfurt) und in der Datenschutzerklärung eingetragen. Die rechtliche Prüfung steht noch aus.
+- Rechenzentrum des Herdenmanagers am 26.12. nachgesehen (europe-west3, Frankfurt) und in der Datenschutzerklärung eingetragen. AGB und Datenschutzerklärung kommen auf Wunsch von Fritz (26.12.) so in die neue Fassung; rechtlich geprüft sind sie nicht.
 - Bullenmast: noch nie mit echten Bullen-Rationen und Gewichten benutzt. Gedacht für einen bekannten Bullenmäster, nicht für Fritz selbst.
 - Rasse der Bullen (26.12.2026, Wunsch Fritz, seit 26.12. in der Testversion online): je Mischung Fleckvieh / Rotbunt (wie bisher), Schwarzbunt, Kreuzung.
   Schwarzbunt: GfE-Tabelle aus der Futterwerttabelle des Landesbetriebs Landwirtschaft Hessen (Ausgabe I/2022), Energie ab 400 kg 5 % niedriger

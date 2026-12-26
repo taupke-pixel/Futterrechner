@@ -214,6 +214,10 @@ Jetzt gleicht der Betrieb sie ab: `test/{betriebId}/fmTage/{JJJJ-MM}` und `…/r
 Mit den echten Tablet-Zahlen: vorher 39 von 105 Tagen verschieden, jetzt 0. Nicht abgeglichen wird das Wetter (jedes Gerät holt 92 Tage selbst). Test: `tests/gemerkte-tage.js`.
 **Noch offen, nur Testversion:** Das Backup dort enthält den Bullen-Bereich nicht und sagt es nicht (`bmBereichLesen` liest aus dem Betrieb, die Testversion hat ihn nur im Gerät).
 
+**R13 (gefunden 26.12.2026 beim Nachprüfen des Regen-Wassers, wartet auf Fritz):** ⏳ nur Anzeige, nur Testversion
+Regen-Kasten der Karte „Kühe Stall 1 + Kühe Stall 2“ (zusammen mischen): Das Mehr an Futter zählt für beide Ställe, die Wasser-Kürzung nur für Stall 1 (`fmWetterKaesten`, `anz` ohne Gruppe 2).
+Beispiel mit echten Zahlen, 3,7 mm: angezeigt „+125 kg … Wasser −46 kg“, richtig wäre „Wasser −125 kg“. Gerechnet und an der Waage angezeigt wird richtig: Wasser 183 → 59 kg, Gesamtmengen gleich; History ebenfalls richtig.
+
 **Alte und neue App gleichzeitig:** Tippt ein altes Gerät im selben Augenblick (oder ohne Netz) in derselben Karte, kann seine Eingabe verloren
 gehen – seltener als heute mit zwei alten Geräten, vorbei, sobald alle neu geladen haben. Löschen alt und neu denselben Eintrag, bucht das Lager doppelt zurück.
 Derselbe **History-Eintrag** wird auf zwei Geräten gleichzeitig berichtigt → es gilt eine Fassung, ohne Hinweis. Geht die Uhr eines Geräts
