@@ -62,6 +62,32 @@ async function main() {
       assert.strictEqual(await page.evaluate(() => { data.restbullen.rest = 0; return /value="947\.63"/.test(restFeld(947.625)); }), true);
     });
 
+    await pruefe("R11: Restmischung mit kleinem Zielgewicht (8 kg, Ration 20 kg je Tier): 4,8 + 2,8 + 0,4 = 8 kg, Fressmenge aus und an; mit Tierzahl wie bisher; „Speichern“ genauso", async () => {
+      const vorher = await page.evaluate(() => JSON.stringify([data, historyData, lagerData, globalCfg.restZiel]));
+      for (const k of ["kuehe", "bullen"]) await ration(k, 10, [["Mais", 12], ["Gras", 7], ["Stroh", 1]]);
+      const lauf = (neu, ziel, anz, rest) => page.evaluate(([neu, ziel, anz, rest]) => {
+        const alt = neuAn; neuAn = () => neu; data.restRation = null; if (neu) restRation();
+        data.restbullen.ziel = ziel; data.restbullen.anz = anz; data.restbullen.rest = rest; data.restbullen.rest2 = 0; historyData = historyData.filter(e => e.kategorie !== "restbullen"); buildCalc();
+        const karte = document.querySelector("#calc .cat-restbullen").closest(".category"), soll = Object.fromEntries([...karte.querySelectorAll("tr")].map(z => [...z.children].map(x => x.textContent.trim())).filter(z => ["Mais", "Gras", "Stroh"].includes(z[0])).map(z => [z[0], +z[2]]));
+        saveRestBullenHistory(); const e = historyData.find(e => e.kategorie === "restbullen"); neuAn = alt;
+        return { soll, gespeichert: e ? Object.fromEntries(e.futter.map(f => [f.name, Math.round(f.kg * 10) / 10])) : null, gesamt: e ? Math.round(e.gesamt * 10) / 10 : null };
+      }, [neu, ziel, anz, rest]);
+      const klein = { Mais: 4.8, Gras: 2.8, Stroh: 0.4 };
+      for (const neu of [false, true]) assert.deepStrictEqual(await lauf(neu, 8, 0, 0), { soll: klein, gespeichert: klein, gesamt: 8 }, neu ? "Fressmenge an" : "Fressmenge aus");
+      assert.deepStrictEqual((await lauf(false, 200, 10, 0)).soll, { Mais: 120, Gras: 70, Stroh: 10 }); assert.deepStrictEqual((await lauf(false, 0, 0, 0)).soll, { Mais: 0, Gras: 0, Stroh: 0 });
+      await page.evaluate(v => { const [d, h, l, z] = JSON.parse(v); data = d; historyData = h; lagerData = l; globalCfg.restZiel = z; save(); saveGlobal(); saveHistoryStorage(); saveLagerStorage(); buildCalc(); }, vorher);
+    });
+
+    await pruefe("R10: Vorschlag kurz nach Mitternacht übernommen (0:30 Uhr): zählt als heute geändert, die Mischung von gestern rechnet mit dem alten Zuschlag – Winter und Sommer", async () => {
+      const r = await page.evaluate(() => { const alt = fmCfg.protokoll, g = { id: "r10", name: "R10", zuschlag: 1 }, e = {};
+        for (const [wann, heute, gestern] of [["Winter", "2026-12-26", "2026-12-25"], ["Sommer", "2026-07-15", "2026-07-14"]]) {
+          const um = h => { const d = new Date(heute + "T00:30:00"); d.setHours(h); return [{ zeit: d.toISOString(), gid: "r10", gruppe: "R10", art: "weniger", vorher: 4 }]; };
+          fmCfg.protokoll = um(0); e[wann + " 0:30"] = [fmZuschlagBei(g, { datum: gestern }), fmZuschlagBei(g, { datum: heute })]; fmCfg.protokoll = um(9); e[wann + " 9:30"] = [fmZuschlagBei(g, { datum: gestern }), fmZuschlagBei(g, { datum: heute })];
+        }
+        fmCfg.protokoll = alt; return e; });
+      assert.deepStrictEqual(r, { "Winter 0:30": [4, 1], "Winter 9:30": [4, 1], "Sommer 0:30": [4, 1], "Sommer 9:30": [4, 1] });
+    });
+
     await pruefe("R2: Bayern, Vorrat bis 07.01.2027, 2 Arbeitstage → bestellen bis 04.01. (06.01. ist Feiertag); alle Länder 2026–2030", async () => {
       const d = await page.evaluate(() => { const alt = getLeerDatum, land = globalCfg.bundesland, lz = lagerData.agf.lieferzeit; getLeerDatum = () => new Date(2027, 0, 7); lagerData.agf.lieferzeit = 2; const r = {};
         ["Bayern", "Niedersachsen"].forEach(b => { globalCfg.bundesland = b; r[b] = formatHolidayDate(getBestellDatum("agf")); }); getLeerDatum = alt; globalCfg.bundesland = land; lagerData.agf.lieferzeit = lz; return r; });

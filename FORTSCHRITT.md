@@ -131,11 +131,11 @@ Kurz und einfach: Was ist fertig, was kommt als Nächstes, was du testen kannst.
 - [ ] In der App „Backup erstellen“ → Speicherort wählen → Datei ist da.
 - [ ] Im Handy-Browser den Verlauf löschen → App öffnen → immer noch freigeschaltet.
 
-## 🔧 Großer Umbau vom 25./26.12.2026 (fertig gebaut, noch nicht hochgeladen)
+## 🔧 Großer Umbau vom 25./26.12.2026 (in der Testversion seit 26.12.2026, richtige App unverändert)
 - Fressmenge ist ein Schalter für den ganzen Betrieb. Aus = wie die jetzige App.
 - Öffnet in 0,7 statt 3 bis 4 Sekunden (gebremst gemessen), startet auch ohne Internet, holt neue Fassungen von selbst.
 - Zwei Geräte überschreiben sich nicht mehr. Ändern beide denselben Wert, kommt ein Hinweis mit beiden Werten.
-- Regenzuschlag je Silage einstellbar, wöchentliches Backup von selbst, Bestelltag in den Kalender, R1–R9 behoben.
+- Regenzuschlag je Silage einstellbar, wöchentliches Backup von selbst, Bestelltag in den Kalender, R1–R11 behoben.
 - Was geprüft ist und was offen ist: `PRUEFBERICHT.md` ganz unten.
 
 ## 🐄 Paket Fressmengen (Testversion)

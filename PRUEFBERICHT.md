@@ -53,7 +53,7 @@ Nur geprüft. An Rechnungen und Bedienung ist noch **nichts** geändert. Geände
 
 Karten klappen auch auf dem anderen Gerät zu · Zurück-Taste schließt die Einführung nicht · leere Restmischung lässt sich speichern ·
 History zeigt in seltenen Fällen eine falsche Tierzahl · Regen wird bei allen Karten übernommen, aber nur einzeln zurückgenommen ·
-Betreiber-PIN hat keine Sperre nach falschen Versuchen (nimm mindestens 12 zufällige Ziffern, kein Datum).
+Betreiber-PIN: nimm mindestens 12 zufällige Ziffern, kein Datum.
 
 ---
 
@@ -176,7 +176,7 @@ Deine Entscheidungen vom 25.12.: Plan ja · R1–R9 alle beheben · Restmischung
 | Paket | Ergebnis |
 |---|---|
 | 1 Daten sicher | Zwei Geräte überschreiben sich nicht mehr. Geschickt wird nur, was geändert wurde |
-| 2 Rechenfehler | R1–R9 behoben |
+| 2 Rechenfehler | R1–R9 behoben, am 26.12. auch R10 und R11 (FEHLER.md) |
 | 3 Schalter Fressmenge | Nach dem Update aus, gilt für den ganzen Betrieb. Aus = Aussehen und Rechnung wie die jetzige App |
 | 4 Schneller | siehe Tempo |
 | 5 Ohne Internet, Updates | Startet ohne Netz. Neue Fassung kommt von selbst, nie mitten in einer Eingabe |
@@ -196,7 +196,7 @@ Gemessen beim wiederholten Öffnen mit einem Jahr History. Die Zahlen aus Schrit
 
 ## Geprüft
 
-- Alle 67 automatischen Tests auf dem endgültigen Stand grün. Drei davon waren im großen Durchlauf rot; die Ursache lag jeweils im Test, nicht in der App.
+- Alle 67 automatischen Tests grün (Stand vor R10/R11). Nach R10/R11 noch einmal 24 Tests, die diese Rechenwege, das Update und die Testversion prüfen, dazu `rechenfehler`. Drei davon waren im großen Durchlauf rot; die Ursache lag jeweils im Test, nicht in der App.
   Die Tests sind berichtigt und einzeln wiederholt.
 - Rund 15.000 nachgespielte Abläufe mit ein bis drei Geräten: Nichts ging still verloren, wenn alle Geräte die neue App haben.
 - Alte und neue App mit denselben Eingaben verglichen (Fressmenge aus): gleich, außer bei den freigegebenen Rechenfehlern.
@@ -207,7 +207,6 @@ Gemessen beim wiederholten Öffnen mit einem Jahr History. Die Zahlen aus Schrit
 
 ## Offen
 
-- R10 und R11 in FEHLER.md: noch zu entscheiden.
 - Solange ein Gerät noch die alte App benutzt: Im selben Augenblick getippte Eingaben können verloren gehen (seltener als heute), und löschen beide denselben
   Eintrag, wird das Lager doppelt zurückgebucht. Vorbei, sobald alle neu geladen haben.
 - Dieselbe Lieferung auf zwei Geräten eingetragen steht zweimal da.

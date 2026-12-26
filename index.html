@@ -2267,6 +2267,13 @@ function restFeld(v){
 }
 // RESTMISCHUNG WIE BISHER (Fressmenge aus): unveränderte Rechenwege der bisherigen App – Ration = die Gruppe aus „Restmischung ist für“,
 // kein Auffüllen aufs Zielgewicht. Neu nur: Tausenderpunkt (R1), kein negativer Rest (D2), kein leerer Eintrag (R8).
+// R11 (Freigabe Fritz 26.12.): Zielgewicht so klein, dass gerundet 0 Tiere herauskommen → Tiere = Ziel ÷ Ration je Tier als Bruchzahl
+// (bisher bekam jedes Futter für sich das ganze Zielgewicht)
+function restTiereKlassisch(){
+  if(data.restbullen.anz) return data.restbullen.anz;
+  const pro=data[restZiel()].items.reduce((s,i)=>s+(i.kg>0 ? i.kg : 0),0);
+  return pro>0 ? (num(data.restbullen.ziel)||0)/pro : 0;
+}
 function rest2Stellen(v){ return typeof v==="number" ? Math.round(v*100)/100 : v; }
 function restMischungZeilenKlassisch(){
   let zeilen=[];
@@ -2315,7 +2322,7 @@ let bullItem = bull.find(b=>{
 });
 
 let soll = bullItem
-  ? bullItem.kg * (data.restbullen.anz || ziel / (bullItem.kg||1))
+  ? bullItem.kg * restTiereKlassisch()
   : 0;
 
 let diff = soll - ist;
@@ -2503,7 +2510,7 @@ restMischungZeilenKlassisch().forEach(({it, ist})=>{
   });
 
   let soll = bullItem
-    ? bullItem.kg * (data.restbullen.anz || ziel / (bullItem.kg||1))
+    ? bullItem.kg * restTiereKlassisch()
     : 0;
 
   let diff = soll - ist;
@@ -8536,7 +8543,7 @@ function fmZuschlagVorschlag(g, quote, basis){
 }
 // Zuschlag, der bei der Mischung t galt: „vorher“ der ersten Änderung dieser Gruppe nach der Mischung, sonst der jetzige (ohne die einmalige Übernahme beim ersten Start, erst:true)
 function fmZuschlagBei(g, t){
-  const nach=x=>x && typeof x.zeit==="string" && (t.zeit ? x.zeit>t.zeit : x.zeit.slice(0,10)>t.datum);
+  const nach=x=>x && typeof x.zeit==="string" && (t.zeit ? x.zeit>t.zeit : fmIso(x.zeit)>t.datum);   // R10 (Freigabe Fritz 26.12.): hiesiger Tag, nicht Weltzeit
   const p=(fmCfg.protokoll||[]).filter(x=>(x.gid ? x.gid===g.id : x.gruppe===g.name) && !x.erst && typeof x.vorher==="number" && nach(x))
     .sort((a,b)=>a.zeit<b.zeit?-1:a.zeit>b.zeit?1:0);
   return p.length ? p[0].vorher : fmZuschlag(g);

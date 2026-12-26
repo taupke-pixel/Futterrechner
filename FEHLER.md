@@ -200,12 +200,12 @@ Gruppenliste und Regenzuschlag der Fressmenge gelten je als ein Stück: Ändern 
 Bleibt so (selten, immer mit Hinweis): Ein Futter wird durch ein ganz anderes überschrieben, während ein anderes Gerät ohne Netz die alte Menge ändert →
 eins der beiden fällt heraus, „Meine Eingabe nehmen“ holt es zurück.
 
-**Rechenfehler, die Fritz noch entscheidet (nicht geändert):**
-- **R10** ⏳ (nur Fressmenge) Vorschlag zwischen 0 und 1 Uhr nachts (Sommer bis 2 Uhr) übernommen, Mischung von gestern ohne Uhrzeit: Die Änderung zählt als
+**Rechenfehler R10 und R11 (freigegeben und behoben 26.12.2026, nur in der Testversion):**
+- **R10** ✅ (nur Fressmenge) Vorschlag zwischen 0 und 1 Uhr nachts (Sommer bis 2 Uhr) übernommen, Mischung von gestern ohne Uhrzeit: Die Änderung zählt als
   „gestern gemacht“. Beispiel Rest 7 %, Zuschlag 4 % → 1 % übernommen: App schlägt noch einmal −1 % vor; richtig wäre „schon gesenkt auf 1 %“.
-  Ursache: `fmZuschlagBei` nimmt das Datum in Weltzeit. Darum sind `fressmenge-vortag` und `fressmenge-zeiten` in dieser Stunde rot.
-- **R11** ⏳ (auch jetzige App) Restmischung mit sehr kleinem Zielgewicht, sodass 0 Tiere herauskommen. Beispiel 12 Mais + 7 Gras + 1 Stroh je Tier, Ziel 8 kg:
-  jetzt 8 kg je Futter, zusammen 24 kg; Vorschlag 4,8 / 2,8 / 0,4, zusammen 8 kg.
+  Ursache: `fmZuschlagBei` nimmt das Datum in Weltzeit. Jetzt gilt der hiesige Tag.
+- **R11** ✅ (auch jetzige App) Restmischung mit sehr kleinem Zielgewicht, sodass 0 Tiere herauskommen. Beispiel 12 Mais + 7 Gras + 1 Stroh je Tier, Ziel 8 kg:
+  vorher 8 kg je Futter, zusammen 24 kg; jetzt 4,8 / 2,8 / 0,4, zusammen 8 kg. Betraf in der Testversion nur „Fressmenge aus“.
 
 **Alte und neue App gleichzeitig:** Tippt ein altes Gerät im selben Augenblick (oder ohne Netz) in derselben Karte, kann seine Eingabe verloren
 gehen – seltener als heute mit zwei alten Geräten, vorbei, sobald alle neu geladen haben. Löschen alt und neu denselben Eintrag, bucht das Lager doppelt zurück.
