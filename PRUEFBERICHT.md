@@ -101,7 +101,7 @@ Gemessen wie auf einem einfachen Handy (Rechner auf ein Sechstel gebremst), jewe
 - Ein fremder Betrieb kommt an deine Daten **nicht** heran. Alle Wege wurden probiert.
 - Ein weitergeleiteter Link allein gibt keinen Zugang. PIN und QR-Code gelten 10 Minuten und nur einmal.
 - Die Testversion verschickt keine E-Mails, die Tests auch nicht.
-- **Offen:** Welche Regeln in der echten Datenbank gerade wirklich aktiv sind, kann nur in der Firebase-Webseite nachgesehen werden. Das zeige ich dir vor „Freigabe live“ Schritt für Schritt.
+- Die Regeln, die in der echten Datenbank aktiv sind, habe ich am 26.12. nur lesend abgerufen: Sie stimmen mit unserer geprüften Datei überein.
 
 ---
 
@@ -221,12 +221,13 @@ Gemessen beim wiederholten Öffnen mit einem Jahr History. Die Zahlen aus Schrit
   312 History-Einträge, 17 Lieferungen, Lager, Rationen, Einstellungen und Fressmenge kommen vollständig an, auch nach einem Neustart.
 - R12 (gemerkte Tage nur im einzelnen Gerät) ist seit 26.12. behoben: Umzugsprobe mit zweitem Gerät, alle 105 Tage gleich (vorher 39 verschieden).
 - Nur Testversion: Das Backup enthält dort den Bullen-Bereich nicht.
-- Vor „Freigabe live“: In der Datenschutzerklärung fehlt noch das Rechenzentrum des Herdenmanagers („[bitte prüfen]“).
+- Rechenzentrum des Herdenmanagers am 26.12. nachgesehen (europe-west3, Frankfurt) und in der Datenschutzerklärung eingetragen. Die rechtliche Prüfung steht noch aus.
 - Bullenmast: noch nie mit echten Bullen-Rationen und Gewichten benutzt. Gedacht für einen bekannten Bullenmäster, nicht für Fritz selbst.
 - Rasse der Bullen (26.12.2026, Wunsch Fritz, seit 26.12. in der Testversion online): je Mischung Fleckvieh / Rotbunt (wie bisher), Schwarzbunt, Kreuzung.
   Schwarzbunt: GfE-Tabelle aus der Futterwerttabelle des Landesbetriebs Landwirtschaft Hessen (Ausgabe I/2022), Energie ab 400 kg 5 % niedriger
   (DLG 1997; Meyer u. a. 2003, 212 Holstein-Bullen), Werte nur bis 550 kg. Kreuzung: keine amtliche Tabelle gefunden → Mitte aus beiden.
-- Vor „Freigabe live“: Regeln der Datenbank ergänzen und in der Firebase-Seite nachsehen, was dort wirklich aktiv ist.
+- Aktive Regeln der echten Datenbank am 26.12. nur lesend abgerufen: gleich mit `firestore.rules` auf `fressmenge-test`. Für den Umstieg ist keine Regeländerung nötig.
+  In `main` fehlt in der Datei nur der Abschnitt `test/` (in der Datenbank ist er aktiv) – beim Zusammenführen kommt er dazu.
 
 ## Nicht geprüft
 
