@@ -52,7 +52,8 @@ async function main() {
     }
     throw new Error("Geräte zeigen Verschiedenes:\n" + s.join("\n"));
   };
-  const ruhig = async (...geraete) => { await geraete[0].waitForTimeout(1500); const vor = geraete.map(g => g.schreiben); await geraete[0].waitForTimeout(4000); assert.deepStrictEqual(geraete.map(g => g.schreiben), vor, "es wird weiter geschrieben, obwohl niemand etwas ändert"); };
+  // gemerkte Tage gehen gebündelt nach 3 s (R12) → erst 5 s warten, dann muss 9 s lang wirklich Ruhe sein
+  const ruhig = async (...geraete) => { await geraete[0].waitForTimeout(5000); const vor = geraete.map(g => g.schreiben); await geraete[0].waitForTimeout(9000); assert.deepStrictEqual(geraete.map(g => g.schreiben), vor, "es wird weiter geschrieben, obwohl niemand etwas ändert"); };
   const laden = async (page, backup) => { const f = path.join(tmp, "backup.json"); fs.writeFileSync(f, JSON.stringify(backup)); const n = meldungen.length; await page.setInputFiles("#backupFile", f); for (let i = 0; i < 100 && !meldungen.slice(n).some(m => /Backup geladen|nichts geändert/.test(m)); i++) await page.waitForTimeout(100); await page.waitForTimeout(500); return meldungen.slice(n); };
 
   try {

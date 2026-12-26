@@ -219,8 +219,8 @@ Gemessen beim wiederholten Öffnen mit einem Jahr History. Die Zahlen aus Schrit
   richtige App. Fritz trägt seit November nur dort ein (26.12.) → der Tablet-Stand muss mit umziehen.
   Geübt am 26.12. im Testaufbau mit einer Kopie der echten Tablet-Zahlen (Backup in der Testversion, laden in der richtigen App nach dem Update):
   312 History-Einträge, 17 Lieferungen, Lager, Rationen, Einstellungen und Fressmenge kommen vollständig an, auch nach einem Neustart.
-- Vor „Freigabe live“: R12 (FEHLER.md) – die gemerkten Tage der Fressmenge liegen in der richtigen App nur im einzelnen Gerät; ein zweites Gerät zeigt
-  dann andere kg je Tier und andere Hinweise.
+- R12 (gemerkte Tage nur im einzelnen Gerät) ist seit 26.12. behoben: Umzugsprobe mit zweitem Gerät, alle 105 Tage gleich (vorher 39 verschieden).
+- Nur Testversion: Das Backup enthält dort den Bullen-Bereich nicht.
 - Vor „Freigabe live“: In der Datenschutzerklärung fehlt noch das Rechenzentrum des Herdenmanagers („[bitte prüfen]“).
 - Bullenmast: noch nie mit echten Bullen-Rationen und Gewichten benutzt. Gedacht für einen bekannten Bullenmäster, nicht für Fritz selbst.
 - Rasse der Bullen (26.12.2026, Wunsch Fritz, seit 26.12. in der Testversion online): je Mischung Fleckvieh / Rotbunt (wie bisher), Schwarzbunt, Kreuzung.

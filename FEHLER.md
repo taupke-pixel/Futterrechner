@@ -207,12 +207,12 @@ eins der beiden fällt heraus, „Meine Eingabe nehmen“ holt es zurück.
 - **R11** ✅ (auch jetzige App) Restmischung mit sehr kleinem Zielgewicht, sodass 0 Tiere herauskommen. Beispiel 12 Mais + 7 Gras + 1 Stroh je Tier, Ziel 8 kg:
   vorher 8 kg je Futter, zusammen 24 kg; jetzt 4,8 / 2,8 / 0,4, zusammen 8 kg. Betraf in der Testversion nur „Fressmenge aus“.
 
-**R12 (gefunden 26.12.2026 bei der Umzugsprobe, offen – Fritz entscheidet):** (nur Fressmenge, betrifft die spätere richtige App, Milchvieh und Bullen)
-Die gemerkten Tage (`fmTage`: echte Tierzahl aus dem Herdenmanager bzw. eigenen Ställen, Menge, abgeladen) und `rationStand` liegen nur im einzelnen Gerät. Ein Gerät,
-das an einem Tag nicht offen war oder neu dazukommt, nimmt für diesen Tag die im Rechner eingestellte Tierzahl. Beispiel 22.12. Stall 1: Tablet 33 Kühe → 48,2 kg je Kuh,
-zweites Gerät 41 → 38,8 kg. Folge: anderer Verlauf je Tier und andere Hinweise („Ration neu rechnen“ nur auf einem Gerät); die Reste in % und der Vorschlag daraus waren gleich.
-Die Testversion teilt die gemerkten Tage seit 22.12. über die Kopie. Lösung: auch in der richtigen App über den Betrieb teilen (Bereich `test/{betriebId}/daten`, keine Regeländerung).
-Dazu, nur Testversion: Das Backup dort enthält den Bullen-Bereich nicht und sagt es nicht (`bmBereichLesen` liest aus dem Betrieb, die Testversion hat ihn nur im Gerät).
+**R12 (gefunden bei der Umzugsprobe, freigegeben und behoben 26.12.2026, nur in der Testversion):** ✅ (nur Fressmenge, Milchvieh und Bullen)
+Die gemerkten Tage (`fmTage`: echte Tierzahl, Rest, „anders abgeladen“) und „seit wann gilt die Ration“ (`rationStand`) lagen nur im einzelnen Gerät. Ein Gerät, das an
+einem Tag nicht offen war oder neu dazukam, nahm die im Rechner eingestellte Tierzahl. Beispiel 22.12. Stall 1: Tablet 33 Kühe → 48,2 kg je Kuh, zweites Gerät 41 → 38,8 kg.
+Jetzt gleicht der Betrieb sie ab: `test/{betriebId}/fmTage/{JJJJ-MM}` und `…/ration`, Bullen unter `…/bereiche/bullen/fmTage` (keine Regeländerung). Die Formeln sind unverändert.
+Mit den echten Tablet-Zahlen: vorher 39 von 105 Tagen verschieden, jetzt 0. Nicht abgeglichen wird das Wetter (jedes Gerät holt 92 Tage selbst). Test: `tests/gemerkte-tage.js`.
+**Noch offen, nur Testversion:** Das Backup dort enthält den Bullen-Bereich nicht und sagt es nicht (`bmBereichLesen` liest aus dem Betrieb, die Testversion hat ihn nur im Gerät).
 
 **Alte und neue App gleichzeitig:** Tippt ein altes Gerät im selben Augenblick (oder ohne Netz) in derselben Karte, kann seine Eingabe verloren
 gehen – seltener als heute mit zwei alten Geräten, vorbei, sobald alle neu geladen haben. Löschen alt und neu denselben Eintrag, bucht das Lager doppelt zurück.

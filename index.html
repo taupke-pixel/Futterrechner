@@ -69,7 +69,7 @@ var FRESSMENGE_START = (function(){ try{ return (JSON.parse(bereichRoh("fressmen
   if (BEREICH !== "bullen") return;
   try{ var c = JSON.parse(localStorage.getItem("gCfg~bullen") || "{}"); BEREICH_LAGER = (c && typeof c.lagerGetrennt === "string" && /^[a-z0-9]{1,20}$/.test(c.lagerGetrennt)) ? c.lagerGetrennt : ""; }catch(e){}
   var EIGEN = ["futter","gCfg","history","fressmenge","fressmengeZeiten","fressmengeStand","fressmengeVorAbgleich","fressmengeBetrieb",
-    "fmTage","fmRestZuletzt","fmZu","datenVorUmbau","datenVorUmbauUebernommen","betriebVorUebernahme","neueWerte"];
+    "fmTage","fmTageOffen","fmRestZuletzt","fmZu","datenVorUmbau","datenVorUmbauUebernommen","betriebVorUebernahme","neueWerte"];
   var LAGER = ["lager","lieferungen","lagerEigene"];
   var S = Storage.prototype, g = S.getItem, s = S.setItem, r = S.removeItem;
   var name = function(st, n){
@@ -935,7 +935,7 @@ function fmNurAnsehen(){ return istTestversion && (!testEigeneDaten() || testTab
 // Diese Einträge gehören zum Gerät und werden nicht vom Tablet übernommen
 const TABLET_EIGENE=["deviceID","betriebId","eigeneDaten","hiddenWarnings","calcHist","timer","einstellungenZu","einstGruppenZu","fmZu","fmFehler","lagerEigene",
   "fressmengeZeiten","fressmengeStand","fressmengeVorAbgleich","fressmengeBetrieb","tabletAnsehen","vorTabletAnsehen","ansichtGross","ansichtDunkel","tsSeite",
-  "bereich","kopieMerker","nurSpiegel","einfuehrung","einfuehrungSchritt","datenBetrieb","cloudLeer","nochOffen","neueWerte"];
+  "bereich","kopieMerker","nurSpiegel","einfuehrung","einfuehrungSchritt","datenBetrieb","cloudLeer","nochOffen","neueWerte","fmTageOffen"];
 const kopieStamm=k=>String(k).split("~")[0];   // "futter~bullen" → "futter"
 // „nurSpiegel“: dieses Gerät bleibt bewusst im Spiegel (selbst gewählt mit „Zurück zum Spiegel“) – kein automatisches Anschließen
 function testNurLesen(){ try{ return !!localStorage.getItem("nurSpiegel"); }catch(e){ return false; } }
@@ -5253,7 +5253,7 @@ setInterval(timerAlarmMitte,250);
 
 // Fassungen von AGB und Datenschutzerklärung. Bei einer neuen Fassung HIER und in agb.html / datenschutz.html ändern.
 const AGB_FASSUNG = "AGB-2026-10-06";
-const DATENSCHUTZ_FASSUNG = "Datenschutz-2026-12-25";
+const DATENSCHUTZ_FASSUNG = "Datenschutz-2026-12-26";
 
 function esc(s){
   return String(s===undefined||s===null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -6882,7 +6882,7 @@ async function pruefeGeraetNochDa(){
 
 // Gerät wurde entfernt: Daten des Betriebs von diesem Gerät löschen, Zugangsseite zeigen
 const BETRIEB_EINTRAEGE=["futter","gCfg","history","lager","lieferungen","lagerEigene","hiddenWarnings","fressmenge","fressmengeZeiten","fressmengeStand",
-  "fressmengeVorAbgleich","fressmengeBetrieb","fmTage","fmRestZuletzt","fmZu","fmMlp","fmStallzahlen","fmFehler","tsSeite","bereich","bereichBullenDa","bereichImport",
+  "fressmengeVorAbgleich","fressmengeBetrieb","fmTage","fmTageOffen","fmRestZuletzt","fmZu","fmMlp","fmStallzahlen","fmFehler","tsSeite","bereich","bereichBullenDa","bereichImport",
   "bereichLagerWechsel","bereichLagerZusammen","betriebVorUebernahme","cloudLeer","nochOffen","neueWerte","standVon","eigeneDaten","kopieMerker","tabletAnsehen","vorTabletAnsehen","datenBetrieb"];
 function betriebDatenWeg(){
   const vorn=istTestversion ? "fmtest:" : "", weg=[], schluessel=Storage.prototype.key;
@@ -7444,7 +7444,7 @@ let fmCfg=(()=>{ let c=null; try{ c=JSON.parse(localStorage.getItem("fressmenge"
    Je Teil gewinnt der neuere Stand. Erster Abgleich eines Geräts (nur mit dem Stand vom Server): Teile von vor dieser Fassung
    (Zeit 0 auf beiden Seiten) – es gewinnt das Gerät mit mehr Fressmengen-Daten („umfang“, das Tablet = Hauptgerät); was nur eine
    Seite hat, wird übernommen. Der eigene Stand davor bleibt gesichert („fressmengeVorAbgleich“; weicht er ab: Hinweis + Knopf unter Erweitert).
-   Nur in diesem Gerät bleibt: rationStand. In der Testversion außerdem tagesZuschlag und restNass – sie beschreiben die
+   Nicht hier dabei: rationStand (geht je Karte mit den gemerkten Tagen, siehe GEMERKTE TAGE FÜR ALLE GERÄTE). In der Testversion außerdem tagesZuschlag und restNass – sie beschreiben die
    Rationen DIESES Geräts (eigene Kopie: jedes Gerät hat eigene Rationen; Spiegel: übernimmt nichts).
    Normale App (Freigabe Fritz 04.12.): tagesZuschlag (Regen-/Hitze-Anpassung) und restNass (nasse Reste) gehen mit dem Betrieb,
    weil die damit geänderten Mengen über save() auch an alle Geräte gehen – so kann jedes Gerät am nächsten Tag zurücksetzen
@@ -7545,7 +7545,7 @@ function fmCloudZeit(u){ const s=fmSync.stand; return (u in s.zeiten) ? s.zeiten
 function fmZeitenMerken(){ try{ localStorage.setItem("fressmengeZeiten", JSON.stringify(fmSync.zeiten)); }catch(e){} }
 function fmStandMerken(){ try{ localStorage.setItem("fressmengeStand", JSON.stringify(fmSync.letzte||{})); }catch(e){} }
 // Speichern im Gerät (statt localStorage.setItem("fressmenge", …)) – geänderte Teile bekommen eine Zeit und gehen in den Betrieb
-function fmCfgMerken(){ fmCfgKuerzen(); try{ localStorage.setItem("fressmenge", JSON.stringify(fmCfg)); }catch(e){} fmStempeln(); }
+function fmCfgMerken(){ fmCfgKuerzen(); try{ localStorage.setItem("fressmenge", JSON.stringify(fmCfg)); }catch(e){} fmStempeln(); fmTageMelden(false, true); }
 // Daten wachsen nicht ohne Grenze (Freigabe Fritz 04.12.): „rationen“ (wurde nur geschrieben, nie gelesen) entfällt;
 // Protokoll und Korrekturen älter als 365 Tage fallen weg (gelesen werden höchstens 180 Tage: Lernfrage = 2 × lernfrageTage).
 // „Erledigt“: ein Eintrag älter als 365 Tage fällt nur weg, wenn es für dieselbe Gruppe und Meldung schon einen neueren gibt
@@ -7701,6 +7701,7 @@ function fmCloudStarten(){
     fmSync.stand=fmStandPruefen(d);
     fmSync.vomServer=!s.metadata.fromCache;
     fmAbgleichen();
+    if(fmSync.vomServer && fmTageSync.ref && Object.keys(fmTageSync.offen).length) fmTageSenden();
   }, e=>console.log("Fressmenge-Einstellungen nicht lesbar:", e && (e.code||e.message))));
 }
 // Neu zeichnen nach Änderungen von einem anderen Gerät – nicht, während jemand gerade etwas eintippt
@@ -8247,7 +8248,8 @@ function fmZuordnen(id, wert){
 // Vorlage (gemischte Menge) und Tierzahl beim Mischen kommen aus der bestehenden History; nichts davon wird verändert.
 let fmTage=(()=>{ try{ return JSON.parse(localStorage.getItem("fmTage")||"{}")||{}; }catch(e){ return {}; } })();
 let fmDemo=false, fmZeitraum=30, fmOffen=null, fmAnsicht="diagramm", fmEinrichtungZu=null, fmWetterZuletzt=0, fmCharts=[];
-function fmTageMerken(){ try{ localStorage.setItem("fmTage", JSON.stringify(fmTage)); }catch(e){} }
+function fmTageSpeichern(){ try{ localStorage.setItem("fmTage", JSON.stringify(fmTage)); }catch(e){} }
+function fmTageMerken(schwach){ fmTageSpeichern(); fmTageMelden(schwach); }   // schwach = nur abgeleitet, siehe GEMERKTE TAGE FÜR ALLE GERÄTE
 function fmTag(d){ return fmTage[d] || (fmTage[d]={}); }
 function fmIso(d){ const x=d instanceof Date ? d : new Date(d); return x.getFullYear()+"-"+String(x.getMonth()+1).padStart(2,"0")+"-"+String(x.getDate()).padStart(2,"0"); }
 function fmAusDatum(t){ const p=String(t||"").split("."); return p.length===3 ? p[2]+"-"+p[1]+"-"+p[0] : null; }
@@ -8287,7 +8289,7 @@ function fmRestBeobachten(inhalt, zeit){
   if(schluessel===fmRestZuletzt) return;
   merken();
   fmTag(fmIso(zeit||new Date())).rest=wert;
-  fmTageMerken();
+  fmTageMerken(true);
 }
 let fmRestAbo=null;
 function fmRestAbonnieren(){
@@ -8611,7 +8613,7 @@ function fmDemoReihe(g){
 function fmDemoUmschalten(){ fmDemo=!fmDemo; fmBauen(); }
 function fmTestdatenZuruecksetzen(){
   if(!confirm("Alle Testdaten der Fressmengen-Auswertung auf diesem Gerät löschen (Gruppen, Einstellungen, gemerkte Tage)? Deine echten Futterrechner-Daten bleiben unberührt. Die gemeinsamen Fressmenge-Einstellungen des Betriebs bleiben und werden neu geladen.")) return;
-  ["fressmenge","fressmengeZeiten","fressmengeStand","fressmengeVorAbgleich","fmTage","fmStallzahlen","fmRestZuletzt"].forEach(k=>{ try{ localStorage.removeItem(k); }catch(e){} });
+  ["fressmenge","fressmengeZeiten","fressmengeStand","fressmengeVorAbgleich","fmTage","fmTageOffen","fmStallzahlen","fmRestZuletzt"].forEach(k=>{ try{ localStorage.removeItem(k); }catch(e){} });
   location.reload();
 }
 
@@ -9700,10 +9702,11 @@ function fmRationAenderung(basis, neu){
   paare.forEach(([a,n])=>{ if(a.typ==="futter") a.name=n.name; });
   return { anteil: b>0 ? d/b : (d>0 ? 1 : 0), basis:kopie };
 }
+function fmRationSig(m){ return JSON.stringify(m.map(z=>[z.typ==="futter" ? z.name : z.typ, z.kg])); }
 function fmRationStandPruefen(){
   const st=fmCfg.rationStand=fmCfg.rationStand||{}, heute=fmIso(new Date()); let neu=false;
   FM_RATIONSKARTEN.forEach(k=>{
-    const m=fmRationMengen(k), sig=JSON.stringify(m.map(z=>[z.typ==="futter" ? z.name : z.typ, z.kg])), alt=st[k];
+    const m=fmRationMengen(k), sig=fmRationSig(m), alt=st[k];
     if(!alt){ st[k]={ sig, datum:heute, basis:m }; neu=true; return; }
     if(!Array.isArray(alt.basis)){ alt.basis=m; alt.sig=sig; neu=true; return; }
     if(alt.sig===sig) return;
@@ -9713,6 +9716,117 @@ function fmRationStandPruefen(){
     neu=true;
   });
   if(neu) fmCfgMerken();
+}
+/* === GEMERKTE TAGE FÜR ALLE GERÄTE (R12, Freigabe Fritz 26.12.2026) ===
+   Vorher lagen die gemerkten Tage (echte Tierzahl, Menge, Rest, „anders abgeladen“) und „seit wann gilt die Ration“ nur im einzelnen Gerät:
+   war es an dem Tag nicht offen, rechnete es mit der Tierzahl aus dem Rechner (22.12. Stall 1: 33 Kühe → 48,2 kg, zweites Gerät 41 → 38,8 kg).
+   Jetzt im Betrieb: test/{betriebId}/fmTage/{JJJJ-MM} (je Monat ein Dokument, wie History) und …/fmTage/ration; Bereich Bullenmast unter
+   test/{betriebId}/bereiche/bullen/fmTage (Regel „test/“, keine Regeländerung). Aufbau: teile["JJJJ-MM-TT|tiere"] = Wert als Text;
+   „anders abgeladen“ je Stall einzeln (JJJJ-MM-TT|abladen|Gruppe|Stall), damit zwei Geräte gleichzeitig verschiedene Ställe ändern können.
+   Nur bei eingeschalteter Fressmenge. Wetter bleibt je Gerät (holt jedes selbst, 92 Tage zurück). An den Rechnungen ändert sich nichts.
+   Testversion mit eigener Kopie: die Tage gehen dort schon mit der Kopie, hier nur „ration“ (eigene Sammlung fmTageTestversion).
+   Wer gewinnt: offen[Teil]=1 hier geändert → gilt, 2 = nur abgeleitet (Stand von vor dieser Fassung, beobachteter Rest, Tierzahl bevor die
+   Einstellungen vom Server da waren) → füllt nur Lücken, sonst gilt der Betrieb. Nicht geändert → der Betrieb gilt. Gelöscht wird nichts. */
+const FM_TAGE_TEILE=["tiere","menge","rest","abladen"];
+function fmTageTeilen(){ return !istTestversion || (testEigeneDaten() && !testTabletAnsehen()); }
+// „Menge“ zählt nur bis zum nächsten Tag, „anders abgeladen“ nur heute – Älteres wird nicht geschickt
+function fmTageGebraucht(d, teil){ const heute=fmIso(new Date()); return teil==="abladen" ? d>=heute : teil==="menge" ? d>=fmTagPlus(heute,-1) : true; }
+function fmTageLokal(nurRation){
+  const t={}, st=fmCfg.rationStand||{};
+  FM_RATIONSKARTEN.forEach(k=>{ if(st[k]) t["ration|"+k]=gleicherStand(st[k]); });
+  if(!nurRation && !istTestversion) Object.keys(fmTage).forEach(d=>{ const w=fmTage[d]; if(w) FM_TAGE_TEILE.forEach(x=>{
+    if(w[x]===undefined || w[x]===null || !fmTageGebraucht(d, x)) return;
+    if(x!=="abladen") t[d+"|"+x]=gleicherStand(w[x]); else Object.keys(w[x]).forEach(g=>Object.keys(w[x][g]||{}).forEach(st=>{ t[d+"|abladen|"+g+"|"+st]=gleicherStand(w[x][g][st]); }));
+  }); });
+  return t;
+}
+// Teil aus dem Betrieb prüfen (Sicherheitscheck S6): falsche Art → undefined, wird nicht übernommen
+function fmTageLesen(schl, text){
+  let w; try{ w=JSON.parse(text); }catch(e){ return undefined; }
+  const [a,b,g,st]=String(schl).split("|"), zahlen=o=>fmIstObjekt(o) && Object.keys(o).every(k=>fmIdOk(k) && fmEndlich(o[k]) && o[k]>=0);
+  if(b==="abladen") return /^\d{4}-\d\d-\d\d$/.test(a) && fmIdOk(g) && fmIdOk(st) && fmEndlich(w) && w>=0 ? w : undefined;
+  if(!fmIstObjekt(w)) return undefined;
+  if(a==="ration") return FM_RATIONSKARTEN.includes(b) && typeof w.sig==="string" && /^\d{4}-\d\d-\d\d$/.test(w.datum||"")
+    && (w.basis===undefined || (Array.isArray(w.basis) && w.basis.every(z=>fmIstObjekt(z) && typeof z.typ==="string" && fmEndlich(z.kg)))) ? w : undefined;
+  if(!/^\d{4}-\d\d-\d\d$/.test(a) || !FM_TAGE_TEILE.includes(b)) return undefined;
+  return (b==="tiere" ? Object.keys(w).every(k=>fmIdOk(k) && zahlen(w[k])) : zahlen(w)) ? w : undefined;
+}
+var fmTageSync=(()=>{
+  const lokal=fmTageLokal(); let offen=null; try{ offen=JSON.parse(localStorage.getItem("fmTageOffen")||"null"); }catch(e){}
+  if(!fmIstObjekt(offen)){ offen={}; Object.keys(lokal).forEach(k=>{ offen[k]=k.startsWith("ration|") ? 1 : 2; }); }   // Stand von vor dieser Fassung
+  return { bekannt:lokal, offen, cloud:{}, ref:null, server:false, timer:null };
+})();
+function fmTageOffenMerken(){ try{ localStorage.setItem("fmTageOffen", JSON.stringify(fmTageSync.offen)); }catch(e){} }
+// Nach jedem Speichern im Gerät: was ist neu? → merken und (gebündelt) in den Betrieb schicken
+function fmTageMelden(schwach, nurRation){
+  const S=fmTageSync; if(!S || !fmTageTeilen()) return;
+  const t=fmTageLokal(nurRation); let neu=false;
+  Object.keys(t).forEach(k=>{
+    if(t[k]===S.bekannt[k]) return;
+    const abgeleitet=schwach || (/\|(tiere|menge)$/.test(k) && !fmSync.vomServer);
+    S.bekannt[k]=t[k]; S.offen[k]=abgeleitet && S.offen[k]!==1 ? 2 : 1; neu=true;
+  });
+  if(neu){ fmTageOffenMerken(); fmTageSenden(); }
+}
+function fmTageSetzen(k, w){
+  const [a,b,g,st]=k.split("|");
+  if(a==="ration") (fmCfg.rationStand=fmCfg.rationStand||{})[b]=w;
+  else if(b==="abladen"){ const t=fmTag(a); t.abladen=t.abladen||{}; (t.abladen[g]=t.abladen[g]||{})[st]=w; }
+  else fmTag(a)[b]=w;
+  fmTageSync.bekannt[k]=gleicherStand(w);
+}
+// Im Betrieb steht etwas anderes als hier: gilt der Stand dieses Geräts?
+function fmTageHierGilt(k, hier, dort){
+  const [a,b]=k.split("|");
+  if(a!=="ration") return fmTageSync.offen[k]===1;
+  // Dieselbe Ration: das ältere Datum stimmt (das spätere Gerät hat sie nur später gesehen). Sonst gilt, was zur jetzigen Karte passt.
+  // Ein Stand, der nicht zur jetzigen Karte passt, wird nicht übernommen (sonst könnten sich zwei Geräte endlos abwechseln).
+  if(hier.sig===dort.sig) return !!fmTageSync.offen[k] && hier.datum<dort.datum;
+  return hier.sig===fmRationSig(fmRationMengen(b));
+}
+function fmTageAbgleichen(){
+  const S=fmTageSync, lokal=fmTageLokal(); let anders=false;
+  Object.keys(S.cloud).forEach(k=>{
+    const dort=S.cloud[k], w=fmTageLesen(k, dort); if(w===undefined) return;
+    if(lokal[k]===dort){ delete S.offen[k]; return; }
+    const [a,b]=k.split("|"); if(a!=="ration" && (istTestversion || !fmTageGebraucht(a, b))) return;
+    if(lokal[k]!==undefined && (S.offen[k] || a==="ration") && fmTageHierGilt(k, a==="ration" ? fmCfg.rationStand[b] : null, w)) return;
+    fmTageSetzen(k, w); delete S.offen[k]; anders=true;
+  });
+  fmTageOffenMerken();
+  if(!anders) return;
+  fmTageSpeichern(); try{ localStorage.setItem("fressmenge", JSON.stringify(fmCfg)); }catch(e){}
+  fmCfgNeuZeichnen();
+}
+function fmTageSenden(){ const S=fmTageSync; clearTimeout(S.timer); S.timer=setTimeout(fmTageSendenJetzt, 3000); }
+function fmTageSendenJetzt(){
+  const S=fmTageSync; clearTimeout(S.timer);
+  if(!S.ref || !S.server || !fmSync.vomServer || !Object.keys(S.offen).length) return;   // erst, wenn der Stand aus dem Betrieb da ist – sonst bleibt es „offen“
+  if(S.offen[fmIso(new Date())+"|tiere"]===2) fmSicher(fmTiereMerken);   // noch mit alten Einstellungen gezählt? Mit den jetzigen neu zählen
+  fmTageAbgleichen();                                                   // was der Betrieb besser weiß, fällt hier heraus
+  const lokal=fmTageLokal(), dok={}, FP=firebase.firestore.FieldPath;
+  Object.keys(S.offen).forEach(k=>{
+    if(lokal[k]!==undefined && lokal[k]!==S.cloud[k] && fmTageLesen(k, lokal[k])!==undefined){ const a=k.split("|")[0], n=a==="ration" ? a : a.slice(0,7); (dok[n]=dok[n]||{})[k]=lokal[k]; }
+    delete S.offen[k];
+  });
+  clearTimeout(S.timer); fmTageOffenMerken();
+  Object.keys(dok).forEach(n=>{
+    cloud.unterwegs++; zeigeSyncStatus();
+    S.ref.doc(n).set({ teile:dok[n], geaendert:firebase.firestore.FieldValue.serverTimestamp(), von:geraeteUid||null }, { mergeFields:[...Object.keys(dok[n]).map(k=>new FP("teile", k)), "geaendert", "von"] })
+      .then(()=>{ cloud.unterwegs--; zeigeSyncStatus(); }, e=>{   // nicht angenommen: bleibt gemerkt, nächster Versuch bei der nächsten Änderung oder beim nächsten Öffnen
+        cloud.unterwegs--; zeigeSyncStatus(); Object.keys(dok[n]).forEach(k=>{ S.offen[k]=S.offen[k]||1; }); fmTageOffenMerken(); console.log("Gemerkte Tage nicht gespeichert:", e && (e.code||e.message)); });
+  });
+}
+function fmTageStarten(){
+  const S=fmTageSync;
+  if(!S || S.ref || !fmAn() || !betriebId || !geraeteUid || !fmTageTeilen() || !(cloud.aktiv || istTestversion)) return;
+  S.ref=(BEREICH==="bullen" ? bereichBasis() : db.collection("test").doc(betriebId)).collection(istTestversion ? "fmTageTestversion" : "fmTage");
+  cloud.abos.push(S.ref.onSnapshot({ includeMetadataChanges:true }, s=>{
+    const server=!s.metadata.fromCache; if(!s.docChanges().length && server===S.server) return;
+    S.server=server; S.cloud={};
+    s.docs.forEach(d=>{ const t=d.data().teile; if(fmIstObjekt(t)) Object.keys(t).forEach(k=>{ if(typeof t[k]==="string") S.cloud[k]=t[k]; }); });
+    fmTageAbgleichen(); if(Object.keys(S.offen).length) fmTageSenden();
+  }, e=>console.log("Gemerkte Tage nicht lesbar:", e && (e.code||e.message))));
 }
 // Futtermittel-Tabelle: Preis und TS je Futter; Zeile antippen = ändern (z. B. neuer Preis vom Händler)
 // Umbenennen (Wunsch Fritz 03.12.): zuerst „Name“ – z. B. „ViloFoss TEKA 4000“ → „Trans 100“, damit das Futter zur Zeile in der
@@ -10572,7 +10686,7 @@ function ansichtArtZeigen(){
 }
 function fmBauen(){
   ansichtArtZeigen();
-  if(fmAn()) fmRationStandPruefen();
+  if(fmAn()){ fmRationStandPruefen(); fmSicher(fmTageStarten); }
   // Reiter „Fressmenge“ oben nur bei AN (Wunsch Fritz: Schalter in den Einstellungen, alles andere im eigenen Reiter)
   const reiter=document.getElementById("fm-tab");
   if(reiter) reiter.style.display = fmAn() ? "" : "none";
@@ -11135,7 +11249,7 @@ importBackup=function(event){
       if(zurueckgerechnet) save();
     }
     fmZuschlagPruefen();
-    if(z.fmTage && typeof z.fmTage==="object") fmTage=z.fmTage;
+    if(z.fmTage && typeof z.fmTage==="object"){ fmTage=z.fmTage; fmTageMerken(); }
     if(z.fmMlp) fmMlp=fmMlpPruefen(z.fmMlp);
     if(z.fmStallzahlen) fmStall=fmStallPruefen(z.fmStallzahlen);
     if(z.fmZu && typeof z.fmZu==="object") fmZu=z.fmZu;
@@ -11701,7 +11815,7 @@ function fmRestNassZurueck(){
 // Gerätespeicher der Testversion nach test/{betriebId}/kopie/… geschrieben – je Eintrag ein Dokument (große in Teilen),
 // nur geänderte Einträge. Dazu ein Fehlerprotokoll (fmFehler). Lesen/schreiben dürfen dort nur Geräte des Betriebs (Regel).
 let fmKopieTimer=null, fmKopieLaeuft=false;
-const KOPIE_NICHT_HOCH=["kopieMerker","datenBetrieb","cloudLeer","standVon","nochOffen","neueWerte"];   // Merker der gemeinsamen Testdaten (gehört zum Gerät)
+const KOPIE_NICHT_HOCH=["kopieMerker","datenBetrieb","cloudLeer","standVon","nochOffen","neueWerte","fmTageOffen"];   // Merker der gemeinsamen Testdaten (gehört zum Gerät)
 function fmKopieAktiv(){ return istTestversion && testEigeneDaten() && !testTabletAnsehen() && !!betriebId && !!(auth && auth.currentUser); }
 function fmKopieAnstossen(sofort, ms){
   if(!istTestversion || !testEigeneDaten() || testTabletAnsehen()) return;   // „Tablet ansehen“: nie hochladen
@@ -12725,6 +12839,7 @@ cloudUebernehmen=function(art, wert){
 async function bmAllesSchicken(){
   try{ if(cloud.aktiv && Object.keys(cloud.offen).length) cloudSchreiben(); }catch(e){}
   try{ if(fmSync && fmSync.offen && fmSync.offen.size) fmSendenJetzt(); }catch(e){}
+  try{ fmTageSendenJetzt(); }catch(e){}
   try{ await Promise.race([db.waitForPendingWrites(), new Promise(r=>setTimeout(r,1500))]); }catch(e){}
 }
 let bmWechseltGerade=false;

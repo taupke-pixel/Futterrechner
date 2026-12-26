@@ -242,6 +242,16 @@ async function main() {
       await warteWert(H2, () => JSON.parse(localStorage.getItem("futter")).kuehe.anz, 91, 60000);
     });
 
+    await pruefe("„Seit wann gilt die Ration“ ist auf Tablet und Handy gleich (R12, 26.12.); die Tage gehen weiter nur mit der Kopie, nichts landet beim Stand der richtigen App", async () => {
+      await bereit(T); await bereit(H2); await T.evaluate(() => { if (!fmAn()) fmHauptschalter(true); }); await H2.waitForFunction(() => fmAn(), null, { timeout: 30000 });
+      await ruhig(); const vor = await rohSammlung(`test/${bid}/fmTage`);
+      await T.evaluate(() => { fmBauen(); fmCfg.rationStand.kuehe.datum = "2026-12-01"; fmCfgMerken(); });
+      await H2.waitForFunction(() => fmCfg.rationStand && fmCfg.rationStand.kuehe && fmCfg.rationStand.kuehe.datum === "2026-12-01", null, { timeout: 30000 });
+      await H2.waitForTimeout(8000); for (const p of [T, H2]) assert.strictEqual(await p.evaluate(() => fmCfg.rationStand.kuehe.datum), "2026-12-01");
+      assert.strictEqual(await rohSammlung(`test/${bid}/fmTage`), vor); assert.strictEqual(vor, "[]"); assert(/ration/.test(await rohSammlung(`test/${bid}/fmTageTestversion`)));
+      assert(!(await rohSammlung(`test/${bid}/fmTageTestversion`)).includes("|tiere"), "Tage gehen doppelt (Kopie und Abgleich)");
+    });
+
     await pruefe("Beide ohne Netz: jedes Gerät speichert einen anderen History-Eintrag und zieht Lager ab (1000 − 15 − 10), jedes ändert eine andere Karte → danach ist auf beiden alles da", async () => {
       await bereit(T); await bereit(H2);
       await T.evaluate(() => { lagerData.agf.bestand = 1000; saveLagerStorage(); });

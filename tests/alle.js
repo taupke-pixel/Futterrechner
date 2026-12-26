@@ -14,7 +14,7 @@ const LOCK = path.join(HIER, ".tmp", "emulator-lock");
 const GRUND = ["regeln.test.js", "vergleich.js", "sync.js", "freigabe.js", "geraete.js", "fehler.js", "handy.js", "uebernahme.js", "funktionen.js"];
 const WEITERE = ["systemlauf.js", "zusammen.js", "testversion.js", "timer.js", "kategorien.js", "kuehe2.js", "restziel.js", "restmischung.js",
   "restmischung-eigen.js", "testversion-tablet.js", "wasser.js", "fehler-abcd.js", "f12.js", "f14.js", "regen-rest.js", "hitze-rest.js", "lager-speichern.js", "einfuehrung.js", "daten-sicher.js", "rechenfehler.js",
-  "klassisch.js", "offline.js", "regenzuschlag.js", "bedienung.js", "sicherung.js", "alt-und-neu.js", "gleichzeitig.js"];
+  "klassisch.js", "offline.js", "regenzuschlag.js", "bedienung.js", "sicherung.js", "alt-und-neu.js", "gleichzeitig.js", "gemerkte-tage.js"];
 const MUSTER = fs.readdirSync(HIER).filter(f => /^(fressmenge|fm)-.*\.js$/.test(f)).sort();
 
 const filter = process.argv.slice(2);

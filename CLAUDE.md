@@ -82,7 +82,7 @@ App als APK-Link (`download.html`).
     Aus = „klassisch“ (sieht aus und rechnet wie main). Neues Aussehen/neue Rechnung nur hinter `neuAn()`; Fehlerbehebungen, Tempo, offline immer.
   - Abschnitte in index.html: OHNE INTERNET (mit `sw.js`, neue Fassung nie mitten in einer Eingabe), NACHSENDEN (`nochOffen`: Eingabe kurz vor dem
     Schließen), GLEICHZEITIGE ÄNDERUNGEN (`neueWerte` im Gerät, `gesetzt` im Dokument = bewusst eingetragene Werte je Feld bzw. je Futtername, mit Herkunft beim Umbenennen), BACKUP VON SELBST (IndexedDB
-    `futterrechner-sicherungen`), KALENDER. Rationen/Einstellungen werden **je Feld** geschickt (`cloudAenderungen`), nie wieder im Ganzen.
+    `futterrechner-sicherungen`), KALENDER, GEMERKTE TAGE FÜR ALLE GERÄTE (`fmTageSync`, R12: Tierzahl/Rest je Tag und Rationsdatum im Betrieb unter `test/{id}/fmTage`). Rationen/Einstellungen werden **je Feld** geschickt (`cloudAenderungen`), nie wieder im Ganzen.
   - History: geänderte Einträge tragen `geaendert` **im Eintrag** (sonst findet die alte Fassung sie beim Löschen nicht).
   - Neue Geräte-Schlüssel in localStorage immer auch in TABLET_EIGENE, BETRIEB_EINTRAEGE und KOPIE_NICHT_HOCH eintragen (Test systemlauf).
   - Alle Dateien, die die App lädt, müssen in `sw.js` stehen.
