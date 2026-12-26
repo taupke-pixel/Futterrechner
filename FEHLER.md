@@ -238,6 +238,8 @@ Hauptschalter bei schlechtem Netz eingeschaltet und sofort zu Bullen gewechselt:
 Fressmenge eingeschaltet, bevor der Server geantwortet hat: Der Name „Restmischung Bullen“ blieb bis zum nächsten Öffnen stehen. ✅ Gleicher Test.
 Handy-Breite: Mit großer Schrift ragte ein Diagramm heraus, solange es noch lud (ohne Internet blieb es so); sehr lange Wörter in Geräte-, Futter- und Kartennamen schoben Knöpfe („Entfernen“, „Ausblenden“) aus dem Bild. ✅ Test
 `tests/breite.js` (320–412 px, normale/große Schrift, alles aufgeklappt, beide Bereiche). Zahlen in den Diagrammen lagen auf dem Handy übereinander ✅ (was keinen Platz hat, fällt weg).
+Aufhänger (Dauertest, 1× in rund 65.000 Tippern): Seite lädt neu („Zu Bullen“) und im selben Moment geht ein Meldungsfenster auf („Link teilen“) → Seite reagierte nicht mehr. Mit der Test-Fernsteuerung auch auf einer
+leeren Seite in Chrome und Edge nachgestellt, also Verhalten des Browsers; ob es am echten Handy vorkommt, ist offen. ✅ Während des Neuladens geht kein Meldungsfenster mehr auf. Test `tests/schlechtes-netz.js`.
 Restmischung speichern verglich Futternamen noch streng (Leerzeichen am Ende): Tabelle und History hätten verschiedene Mengen gehabt. ✅ überall `futterGleich`.
 Kein Fehler der App: „Start hängt“ in den ersten Läufen kam vom Prüfprogramm (Neuladen ohne Netz, im Test gibt es dafür keine Ablage auf dem Gerät); „ohne Internet starten“ prüft `tests/offline.js`.
 

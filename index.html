@@ -56,6 +56,18 @@ if (istTestversion) {
 // „~bullen“ (Lager/Lieferungen nur, wenn sie getrennt geführt werden: „~bullen~{Kennung}“) – so liest und schreibt der ganze
 // bisherige Code ohne Änderung in den Bullen-Bereich. Firestore: test/{betriebId}/bereiche/bullen/… (siehe CLOUD-SPEICHER).
 var BEREICH = "milch", BEREICH_LAGER = "";
+// Lädt die Seite gerade neu (Umschalten, neue Fassung, Neuladen von Hand), geht kein Meldungsfenster mehr auf: Chrome blieb sonst in dieser
+// halben Sekunde hängen (Dauertest 26.12.2026: „Zu Bullen“ und sofort „Link teilen“). Passiert nur im Moment des Verlassens.
+(function(){
+  var bis = 0;
+  window.addEventListener("beforeunload", function(){ bis = Date.now() + 15000; });
+  window.addEventListener("pageshow", function(){ bis = 0; });
+  document.addEventListener("visibilitychange", function(){ if (document.visibilityState === "hidden") bis = 0; });   // anderes Programm geöffnet (WhatsApp, E-Mail) statt neu geladen
+  [["alert", undefined], ["confirm", false], ["prompt", null]].forEach(function(x){
+    var echt = window[x[0]]; if (typeof echt !== "function") return;
+    window[x[0]] = function(){ return Date.now() < bis ? x[1] : echt.apply(window, arguments); };
+  });
+})();
 // Eintrag ohne Bereichs-Endung lesen (z. B. Bundesland des Milchvieh-Bereichs im Bullen-Bereich); "name~bullen" = Bullen-Eintrag
 var bereichRoh = (function(g){ return function(n){ try{ return g.call(localStorage, n); }catch(e){ return null; } }; })(Storage.prototype.getItem);
 var bereichRohSetzen = (function(s){ return function(n, v){ s.call(localStorage, n, v); }; })(Storage.prototype.setItem);

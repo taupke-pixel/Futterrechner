@@ -58,6 +58,11 @@ async function main() {
       assert.strictEqual(await A.page.evaluate(() => { fmHauptschalter(true); return !!cloud.vomServer.einstellungen; }), false); await A.page.waitForTimeout(500); await A.context.unroute(DATENBANK);
       await A.page.waitForFunction(() => cloud.vomServer.einstellungen && globalCfg.restbullenName === "Restmischung", null, { timeout: 60000 });
     });
+    await pruefe("Während die Seite neu lädt, geht kein Meldungsfenster auf (Chrome blieb sonst hängen), danach wieder", async () => {
+      let fenster = 0; const D = await geraet(); D.page.on("dialog", () => { fenster++; }); await D.page.waitForFunction(() => typeof cloud !== "undefined");
+      const r = await D.page.evaluate(() => { window.dispatchEvent(new Event("beforeunload")); const x = [alert("a"), confirm("b"), prompt("c")]; window.dispatchEvent(new Event("pageshow")); return JSON.stringify([x[0] === undefined, x[1], x[2]]); });
+      assert.strictEqual(r, "[true,false,null]"); assert.strictEqual(fenster, 0); await D.page.evaluate(() => { confirm("d"); }); assert.strictEqual(fenster, 1); await D.context.close();
+    });
     await pruefe("Keine Seitenfehler", async () => assert.deepStrictEqual(seitenfehler, []));
   } catch (e) { fehler++; console.log("✘ Abbruch: " + e.stack); }
   await browser.close(); server.close(); console.log(fehler ? `ROT (${fehler})` : "ALLES GRÜN"); process.exit(fehler ? 1 : 0);

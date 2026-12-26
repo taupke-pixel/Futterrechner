@@ -178,8 +178,8 @@ async function main() {
       nah(p.kuehe, 0.61, "Wasser Kühe"); nah(p.ohne, 1078.4, "ohne Regen"); assert(Math.abs(p.mit - 1078.4) < 0.2, "mit Regen: gleiche Gesamtmenge, das Regenwasser ersetzt Wasser: " + p.mit);
       nah(p.wasser, 20 * Math.max(3 - 1.2 - 17.07 * 0.07, 3 - 1.2 - 17 * 0.07), "Wasser Gruppe 2 (nie weniger, als schon in der gemeinsamen Mischung steckt)");
       // hat Gruppe 2 weniger Wasser als Regenwasser dazukommt, bleibt die gemeinsame Grundmischung trotzdem erhalten
-      const wenig = await page.evaluate(() => { data.kuehe2.items.find(i => i.type === "wasser").kg = 2; const x = zusammenPlan(), w = x.zeilen2.find(z => z.it.type === "wasser"); return { f: x.f, soll: w.soll, ist: w.ist }; });
-      assert(wenig.f > 0.99, "Grundmischung für Gruppe 2 eingebrochen: " + wenig.f); nah(wenig.soll, wenig.ist, "Wasser = was in der Grundmischung steckt");
+      const wenig = await page.evaluate(() => { data.kuehe2.items.find(i => i.type === "wasser").kg = 2; const x = zusammenPlan(), w = x.zeilen2.find(z => z.it.type === "wasser"); const t = fmCfg.tagesZuschlag; fmCfg.tagesZuschlag = null; const merk = JSON.stringify(data.kuehe.items); data.kuehe.items.forEach(i => { if (i.name === "Mais") i.kg = 20; if (i.name === "Gras") i.kg = 17; if (i.type === "wasser") i.kg = 3; }); const trocken = zusammenPlan().f; data.kuehe.items = JSON.parse(merk); fmCfg.tagesZuschlag = t; return { f: x.f, trocken, soll: w.soll, ist: w.ist }; });
+      nah(wenig.trocken, 0.667, "Anteil an einem trockenen Tag (2 von 3 kg Wasser)"); assert(Math.abs(wenig.f - wenig.trocken) < 0.001, "Grundmischung für Gruppe 2 anders als an einem trockenen Tag (R15): " + wenig.f); nah(wenig.soll, wenig.ist, "Wasser = was in der Grundmischung steckt");
       await page.evaluate(() => { fmWetterZurueck("kuehe"); globalCfg.kuehe2Modus = "normal"; fmHauptschalter(false); });
     });
 

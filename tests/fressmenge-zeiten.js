@@ -29,6 +29,7 @@ async function main() {
   try {
     await page.goto(`http://localhost:${PORT}/?emulator=1`);
     await zugang.warteAufApp(page, "emulator");
+    await page.waitForFunction(() => cloud.aktiv && !fmSync.erst, null, { timeout: 60000 });   // erst die Einstellungen des Betriebs, sonst wartet die Umbenennung (langsamer Rechner)
     await page.evaluate(() => {
       data.faersen.items.forEach((it, i) => it.kg = i === 0 ? 20 : 0); data.faersen.anz = 10;
       fmCfg.an = true; fmSpeichern(); showTab("calc"); buildCalc();
