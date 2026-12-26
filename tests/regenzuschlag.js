@@ -181,6 +181,26 @@ async function main() {
       assert(Math.abs(parseFloat(r.text.replace("+", "").replace(",", ".")) - r.mehr) <= 1, JSON.stringify(r));
     });
 
+    await pruefe("R13: Zwei Gruppen zusammen mischen: angezeigte Wasser-Kürzung = Wasser, das auf dem Wagen wirklich wegfällt (beide Gruppen)", async () => {
+      const r = await page.evaluate(() => {
+        const merk = JSON.stringify(data.kuehe), rz = JSON.stringify(fmCfg.regenZuschlag || null), g = (name, kg) => ({ name, kg }), aus = [];
+        kuehe2ModusSetzen("zusammen"); ["Grassilage", "Maissilage"].forEach(n => rzFuer(n, { p: 5 }));
+        // [Wasser Gruppe 1, Wasser Gruppe 2]: genug Wasser · reicht nur bei Gruppe 1 · nur Gruppe 2 hat Wasser · nur Gruppe 1 hat Wasser
+        for (const [w1, w2] of [[3, 3], [3, 0.3], [0, 3], [3, 0]]) {
+          data.kuehe.anz = 34; data.kuehe2.anz = 58;
+          data.kuehe.items = [g("Grassilage", 12), g("Maissilage", 28), { type: "wasser", kg: w1 }]; data.kuehe2.items = [g("Grassilage", 13), g("Maissilage", 26), g("Stroh", 0.5), { type: "wasser", kg: w2 }]; buildCalc();
+          const wasser = () => { const p = zusammenPlan(); return [...p.grund, ...p.zugabe].filter(x => x.it.type === "wasser").reduce((s, x) => s + x.kg, 0); }, vorher = wasser();
+          const text = document.querySelector("#calc .cat-header.cat-kuehe").closest(".category").querySelector(".fm-wetter-vorschlag .rz-klein").textContent, m = text.match(/−([0-9]+(,[0-9]+)?) kg/), stand = JSON.stringify([data.kuehe, data.kuehe2, fmCfg]); fmWasserWegZusammen(fmWetterVorschlag()); const unveraendert = stand === JSON.stringify([data.kuehe, data.kuehe2, fmCfg]);
+          fmWetterZuletzt2 = 0; fmWetterUebernehmen("kuehe"); const weg = vorher - wasser(); fmWetterZuletzt2 = 0; fmWetterZurueckAlle();
+          aus.push({ w1, w2, unveraendert, zeigt: m ? parseFloat(m[1].replace(",", ".")) : 0, weg: Math.round(weg * 100) / 100 });
+        }
+        kuehe2ModusSetzen("normal"); data.kuehe2.anz = 0; data.kuehe = JSON.parse(merk); if (rz === "null") delete fmCfg.regenZuschlag; else fmCfg.regenZuschlag = JSON.parse(rz); fmSpeichern(); save(); buildCalc();
+        return aus;
+      });
+      console.log("   " + r.map(x => `${x.w1}/${x.w2}: zeigt −${x.zeigt}, wirklich −${x.weg}`).join(" · "));
+      r.forEach(x => { assert(x.unveraendert, "Anzeige hat Daten verändert " + JSON.stringify(x)); assert(x.weg > 0, JSON.stringify(x)); assert(Math.abs(x.zeigt - x.weg) <= 1, JSON.stringify(x)); });
+    });
+
     await pruefe("Nasse Reste am Tag nach dem Regen rechnen mit dem eingestellten Prozentwert", async () => {
       const r = await page.evaluate(() => { const h = fmIso(new Date()), g = fmTagPlus(h, -1); fmTag(g).wetter.regen = 9; const an = [fmRegenProzentAm(g, "Grassilage"), fmRegenProzentAm(g, "Maissilage")]; rzFuer("Grassilage", { aus: true }); const aus = fmRegenProzentAm(g, "Grassilage"); rzFuer("Grassilage", { aus: undefined }); fmTag(g).wetter.regen = 0; return { an, aus, trocken: fmRegenProzentAm(g, "Grassilage") }; });
       assert.deepStrictEqual(r, { an: [5, 4], aus: 0, trocken: 0 });

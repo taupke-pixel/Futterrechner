@@ -11685,6 +11685,14 @@ function fmWetterEinstellungen(){
 }
 const _buildSettingsVorWetter=buildSettings;
 buildSettings=function(){ _buildSettingsVorWetter.apply(this, arguments); fmWetterEinstellungen(); };
+// R13: „zusammen mischen“ – wie viel Wasser (kg im Wagen, beide Gruppen) durch „übernehmen“ wegfällt. Rechnet den Plan einmal ohne
+// und einmal mit dem Vorschlag v und stellt danach alles zurück; gespeichert wird nichts.
+function fmWasserWegZusammen(v){
+  const wasser=()=>{ const p=zusammenPlanRechnen(); return [...p.grund,...p.zugabe].filter(x=>x.it.type==="wasser").reduce((s,x)=>s+x.kg,0); };
+  const items=data.kuehe.items, kg=items.map(it=>it.kg), da="tagesZuschlag" in fmCfg, t=fmCfg.tagesZuschlag;
+  try{ const vorher=wasser(); fmCfg.tagesZuschlag=null; fmWetterKarteUebernehmen("kuehe", v); return vorher-wasser(); }
+  finally{ items.forEach((it,i)=>{ it.kg=kg[i]; }); if(da) fmCfg.tagesZuschlag=t; else delete fmCfg.tagesZuschlag; }
+}
 function fmWetterKaesten(){
   if(!fmAn() || fmNurAnsehen()) return;
   const v=fmWetterVorschlag(), t=fmCfg.tagesZuschlag, heute=fmIso(new Date());
@@ -11701,7 +11709,10 @@ function fmWetterKaesten(){
       if(!teile.length) return;
       if(v.art==="regen"){   // Wasser wird beim Übernehmen um das Regenwasser in der Silage gekürzt (Fritz 09.12.)
         const mehr=data[k].items.filter(v.passt).reduce((s,it)=>s+rzMenge(it.kg, v.prozentFuer ? v.prozentFuer(it) : v.prozent)-it.kg,0), w=data[k].items.find(it=>it.type==="wasser" && it.kg>0);
-        if(w && mehr>0) teile.push(`${fmEsc(futterName(w))} −${rzKgText((w.kg-Math.max(0, Math.round((w.kg-mehr)*100)/100))*anz)} kg`);
+        let weg=w && mehr>0 ? (w.kg-Math.max(0, Math.round((w.kg-mehr)*100)/100))*anz : 0, wasser=w;
+        // R13 (Freigabe Fritz 26.12.): „zusammen mischen“ – Wasser beider Gruppen anzeigen, so wie es im Wagen wirklich wegfällt
+        if(k==="kuehe" && kuehe2Zusammen()){ weg=fmWasserWegZusammen(v); wasser=w||data.kuehe2.items.find(it=>it.type==="wasser" && it.kg>0); }
+        if(wasser && weg>0) teile.push(`${fmEsc(futterName(wasser))} −${rzKgText(weg)} kg`);
       }
       if(!fmWetterKarteHatVorschlag(karteK, v)) return;   // Fehler D4: keine Tiere bzw. 0 kg betroffen → kein Vorschlag
       const plus=v.art==="regen" ? data[k].items.filter(v.passt).reduce((s,it)=>s+rzKg(k, it, v.prozentFuer ? v.prozentFuer(it) : v.prozent),0) : 0, viele=fmWetterAlleKarten().filter(kk=>fmWetterKarteHatVorschlag(kk, v)).length>1;
