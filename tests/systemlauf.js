@@ -271,7 +271,9 @@ async function main() {
       await T.waitForFunction(() => testGemeinsamBereit && !fmKopieLaeuft, null, { timeout: 60000 });
       // Lag eben noch ein Hochladen in der Luft, holt die App erst und lädt dann hoch – deshalb bis zu 40 s auf den gleichen Stand warten
       await T.evaluate(() => fmKopieAnstossen(true));
-      let docs, kopie, fehlt;
+      // Wetter und Auf/Zu der Karten gehören zum Gerät und lösen allein kein Hochladen aus (kopieTeile) → nicht mitvergleichen
+      const ohneGeraetesachen = (k, text) => { if (!/fmTage$|futter$/.test(k) || !text) return text; const o = JSON.parse(text); Object.keys(o).forEach(d => { if (o[d] && typeof o[d] === "object") { delete o[d].wetter; delete o[d].collapsed; if (/fmTage$/.test(k) && !Object.keys(o[d]).length) delete o[d]; } }); return JSON.stringify(o); };
+      let docs, kopie, fehlt, genau = "";
       for (const ende = Date.now() + 40000; ;) {
         const geraet = await T.evaluate(() => { const roh = Storage.prototype.key, e = {}; for (let i = 0; i < localStorage.length; i++) { const n = roh.call(localStorage, i); if (n && n.indexOf("fmtest:") === 0) e[n.slice(7)] = localStorage.getItem(n.slice(7)); } return e; });
         const r = await fetch(`${FS_URL}/test/${bid}/kopie?pageSize=300`, { headers: { Authorization: "Bearer owner" } });
@@ -279,11 +281,12 @@ async function main() {
         const teile = {};
         docs.forEach(d => { const f = d.fields; if (!f.teil) return; const k = f.schluessel.stringValue; (teile[k] = teile[k] || [])[+(f.teil.integerValue || 0)] = f.wert.stringValue || ""; });
         kopie = Object.fromEntries(Object.entries(teile).map(([k, l]) => [k, l.join("")]));
-        fehlt = Object.keys(geraet).filter(k => !KOPIE_NICHT_HOCH_TEST.includes(k) && kopie[k] !== geraet[k]);   // Merker der gemeinsamen Testdaten gehören zum Gerät
+        fehlt = Object.keys(geraet).filter(k => !KOPIE_NICHT_HOCH_TEST.includes(k) && ohneGeraetesachen(k, kopie[k]) !== ohneGeraetesachen(k, geraet[k]));   // Merker der gemeinsamen Testdaten gehören zum Gerät
+        genau = fehlt.map(k => { const a = geraet[k] || "", b = kopie[k] || ""; let i = 0; while (i < a.length && a[i] === b[i]) i++; return `${k} (Gerät ${a.length}, Kopie ${b.length} Zeichen): Gerät …${a.slice(Math.max(0, i - 60), i + 160)} | Kopie …${b.slice(Math.max(0, i - 60), i + 160)}`; }).join(" · ");
         if (!fehlt.length || Date.now() > ende) break;
         await T.waitForTimeout(1000);
       }
-      assert.deepStrictEqual(fehlt, [], "fehlt oder anders: " + fehlt.join(", "));
+      assert.deepStrictEqual(fehlt, [], "fehlt oder anders: " + genau);
       for (const k of ["futter", "gCfg", "history", "lager", "lieferungen", "fressmenge", "fmTage", "fmFehler"]) assert(k in kopie, k + " fehlt in der Kopie");
       assert(JSON.parse(kopie.fmFehler).some(x => x.text === "Probe-Fehler"));
       assert(docs.some(d => d.name.endsWith("/_stand")), "_stand fehlt");

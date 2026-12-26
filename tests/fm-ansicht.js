@@ -267,8 +267,8 @@ async function main() {
       assert(await page.locator("#ts-knopf").isVisible());
       await page.evaluate(() => { const d = document.createElement("div"); d.id = "fm-hand"; document.body.appendChild(d); });
       assert(!(await page.locator("#ts-knopf").isVisible()), "über #fm-hand sichtbar");
-      await page.evaluate(() => { document.getElementById("fm-hand").remove(); document.documentElement.classList.add("tastatur-offen"); });
-      assert(!(await page.locator("#ts-knopf").isVisible()), "bei Tastatur sichtbar");
+      await page.evaluate(() => { document.getElementById("fm-hand").remove(); });
+      assert.strictEqual(await page.evaluate(() => { document.documentElement.classList.add("tastatur-offen"); return getComputedStyle(document.getElementById("ts-knopf")).display === "none" || getComputedStyle(document.getElementById("ts-knopf")).visibility === "hidden"; }), true, "bei Tastatur sichtbar");
       await page.evaluate(() => document.documentElement.classList.remove("tastatur-offen"));
       // ganz unten gescrollt: letzte Zeile liegt über dem Knopf
       const r = await page.evaluate(async () => { window.scrollTo(0, document.documentElement.scrollHeight); await new Promise(r => setTimeout(r, 200));

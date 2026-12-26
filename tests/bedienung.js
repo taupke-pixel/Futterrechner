@@ -139,9 +139,8 @@ async function main() {
 
       await pruefe(`${wo}: neuer Tag → „Gespeichert“ von gestern wird frei, auch mit offener App`, async () => {
         await aufbauen(an);
-        await page.evaluate(() => { saveHistory("kuehe"); const d = new Date(); d.setDate(d.getDate() - 1); historyData[0].datum = [d.getDate(), d.getMonth() + 1, d.getFullYear()].map(x => String(x).padStart(2, "0")).join("."); data.kuehe.collapsed = false; });
-        assert.strictEqual(await page.evaluate(() => document.querySelector("#calc .cat-header.cat-kuehe").closest(".category").querySelector(".save-btn").textContent.trim()), "Gespeichert");
-        await page.evaluate(() => { tagGezeichnet = "01.01.2000"; tagPruefen(); });
+        await page.evaluate(() => { saveHistory("kuehe"); const d = new Date(); d.setDate(d.getDate() - 1); historyData[0].datum = [d.getDate(), d.getMonth() + 1, d.getFullYear()].map(x => String(x).padStart(2, "0")).join("."); data.kuehe.collapsed = false; window.__vorTag = document.querySelector("#calc .cat-header.cat-kuehe").closest(".category").querySelector(".save-btn").textContent.trim(); tagGezeichnet = "01.01.2000"; tagPruefen(); });
+        assert.strictEqual(await page.evaluate(() => window.__vorTag), "Gespeichert");
         assert.strictEqual((await karte("kuehe").locator(".save-btn").innerText()).trim(), "Speichern");
         assert.strictEqual(await page.evaluate(() => tagGezeichnet === getToday()), true);
       });

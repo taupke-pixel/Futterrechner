@@ -163,3 +163,63 @@ Zugang und Daten bleiben. Alles andere kommt von selbst.
 5. **Startwert Regenzuschlag:** Die jetzige App hat gar keinen Regenzuschlag, die Testversion hat keinen festen Wert, sondern lernt ihn von der Waage.
    Mit wie viel Prozent soll es losgehen, für Gras und für Mais? *(Im Bild stehen 7 % und 6 % nur als Beispiel.)*
 6. **Erweiterungen:** Welche von E1 bis E5? *(Empfehlung: E1 und E2)*
+
+---
+
+# Schritt 2 und 3: gebaut und geprüft (25./26.12.2026)
+
+Alles nur im Zweig `fressmenge-test`. Die richtige App (main) und ihre Daten sind unverändert.
+Deine Entscheidungen vom 25.12.: Plan ja · R1–R9 alle beheben · Restmischung 3A · Aussehen 4A · Regenzuschlag ab 0,5 % · Erweiterungen E2 und E4.
+
+## Was gebaut ist
+
+| Paket | Ergebnis |
+|---|---|
+| 1 Daten sicher | Zwei Geräte überschreiben sich nicht mehr. Geschickt wird nur, was geändert wurde |
+| 2 Rechenfehler | R1–R9 behoben |
+| 3 Schalter Fressmenge | Nach dem Update aus, gilt für den ganzen Betrieb. Aus = Aussehen und Rechnung wie die jetzige App |
+| 4 Schneller | siehe Tempo |
+| 5 Ohne Internet, Updates | Startet ohne Netz. Neue Fassung kommt von selbst, nie mitten in einer Eingabe |
+| 6 Regenzuschlag, Grenzwerte | je Silage in Prozent, Plus/Minus, eigene Schnellknöpfe, kg-Anzeige, „Standard wiederherstellen“ |
+| 7 Bedienung | große Knöpfe, ein Tipp genügt, Löschen fragt immer |
+| 8 Erweiterungen | wöchentliches Backup von selbst, Bestelltag in den Kalender |
+
+## Tempo (Rechner auf ein Sechstel gebremst, alle in derselben Messung)
+
+| | bis der Rechner zu sehen ist |
+|---|---|
+| Jetzige App | 3,0 s |
+| Testversion, wie sie online ist | 4,1 s (Fressmenge an) · 3,4 s (aus) |
+| Neuer Stand | 0,7 s (an und aus) |
+
+Gemessen beim wiederholten Öffnen mit einem Jahr History. Die Zahlen aus Schritt 1 stammen von einer langsameren Messung, darum nicht direkt vergleichen.
+
+## Geprüft
+
+- Alle 67 automatischen Tests auf dem endgültigen Stand grün. Drei davon waren im großen Durchlauf rot; die Ursache lag jeweils im Test, nicht in der App.
+  Die Tests sind berichtigt und einzeln wiederholt.
+- Rund 15.000 nachgespielte Abläufe mit ein bis drei Geräten: Nichts ging still verloren, wenn alle Geräte die neue App haben.
+- Alte und neue App mit denselben Eingaben verglichen (Fressmenge aus): gleich, außer bei den freigegebenen Rechenfehlern.
+- Update von der jetzigen App auf die neue mit einer Kopie, auch ohne Internet: Zugang, Daten und Einstellungen bleiben.
+- Android-App 1.4 über 1.3 installiert (nur im nachgemachten Handy): Zugang und Daten bleiben.
+- Fünf Gegenprüfungen durch einen Helfer, der nicht mitgebaut hat. Die dabei gefundenen Fehler (G und H in FEHLER.md) sind behoben. Die letzten zwei
+  Berichtigungen hat er selbst vorgeschlagen und erprobt; den fertigen Stand danach hat er nicht noch einmal geprüft.
+
+## Offen
+
+- R10 und R11 in FEHLER.md: noch zu entscheiden.
+- Solange ein Gerät noch die alte App benutzt: Im selben Augenblick getippte Eingaben können verloren gehen (seltener als heute), und löschen beide denselben
+  Eintrag, wird das Lager doppelt zurückgebucht. Vorbei, sobald alle neu geladen haben.
+- Dieselbe Lieferung auf zwei Geräten eingetragen steht zweimal da.
+- Derselbe History-Eintrag auf zwei Geräten gleichzeitig berichtigt: eine Fassung gilt, ohne Hinweis.
+- Mariä Himmelfahrt (Bayern) zählt beim Bestelltag nicht mit.
+- F14 (WLAN ohne Internet) braucht die Android-App 1.4, einmal über die alte installiert.
+- Vor „Freigabe live“: Regeln der Datenbank ergänzen und in der Firebase-Seite nachsehen, was dort wirklich aktiv ist.
+
+## Nicht geprüft
+
+Echte Handys und Tablet · iPhone · echtes Internet und die echte Datenbank · echte Waage, echter Herdenmanager, echtes Wetter.
+
+## Zurück zum alten Stand
+
+Testversion: Commit 16e9f10. Projekt: Marke `sicherung-2026-12-25-vor-paketen` (auf GitHub). Die richtige App wurde nicht angefasst.
