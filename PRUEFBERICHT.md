@@ -73,7 +73,7 @@ Rund 16.000 Werte nachgerechnet. Die normalen Wege rechnen richtig. Diese Fälle
 | R8 | Leere Mischung speichern | Einträge mit 0 kg | wird nicht gespeichert | Leere Zeilen verfälschen die Liste | zum Teil |
 | R9 | Kleinigkeiten: Woche „29.12 – 35.12“, 999,96 wird „1000.0“, sehr kleine Zahlen im Taschenrechner, „Diese nehmen“ verstellt Gruppe 2 | – | – | – | zum Teil |
 
-**Nicht nachgerechnet:** Bullen-Tabellen gegen das LfL-Original, PDF-Einlesen, echtes Wetter, echter Herdenmanager,
+**Nicht nachgerechnet:** PDF-Einlesen, echtes Wetter, echter Herdenmanager,
 Frühwarnung, Montagsbericht, MLP und die Lernfragen.
 
 ---
@@ -204,6 +204,8 @@ Gemessen beim wiederholten Öffnen mit einem Jahr History. Die Zahlen aus Schrit
 - Android-App 1.4 über 1.3 installiert (nur im nachgemachten Handy): Zugang und Daten bleiben.
 - Fünf Gegenprüfungen durch einen Helfer, der nicht mitgebaut hat. Die dabei gefundenen Fehler (G und H in FEHLER.md) sind behoben. Die letzten zwei
   Berichtigungen hat er selbst vorgeschlagen und erprobt; den fertigen Stand danach hat er nicht noch einmal geprüft.
+- Bullen-Tabellen am 26.12. Zahl für Zahl mit dem Original verglichen (LfL, Gruber Tabelle Rindermast 2024, Tab. 1, 2, 10, 12, 13, 18, 36, 42–48): alle gleich.
+  Einzige Abweichung mit Absicht: Druckfehler bei Ochsen, 650 kg (1130 statt 1040 g Zunahme).
 
 ## Offen
 
@@ -213,6 +215,10 @@ Gemessen beim wiederholten Öffnen mit einem Jahr History. Die Zahlen aus Schrit
 - Derselbe History-Eintrag auf zwei Geräten gleichzeitig berichtigt: eine Fassung gilt, ohne Hinweis.
 - Mariä Himmelfahrt (Bayern) zählt beim Bestelltag nicht mit.
 - F14 (WLAN ohne Internet) braucht die Android-App 1.4, einmal über die alte installiert.
+- Vor „Freigabe live“: Das Tablet arbeitet seit 15.11.2026 mit einer eigenen Kopie in der Testversion. Diese Zahlen kommen nicht von selbst in die
+  richtige App. Klären, welcher Stand gilt, und die Übernahme vorher mit einer Kopie üben.
+- Vor „Freigabe live“: In der Datenschutzerklärung fehlt noch das Rechenzentrum des Herdenmanagers („[bitte prüfen]“).
+- Bullenmast: noch nie mit echten Bullen-Rationen und Gewichten benutzt.
 - Vor „Freigabe live“: Regeln der Datenbank ergänzen und in der Firebase-Seite nachsehen, was dort wirklich aktiv ist.
 
 ## Nicht geprüft
