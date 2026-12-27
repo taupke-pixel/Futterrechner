@@ -132,7 +132,7 @@ async function main() {
     });
 
     await pruefe("Neues Futter nur mit kg FM/TM (NEL leer) → 0, geschätzt (≈), steht im Kasten „Ohne Nährwerte“; Preis leer = kein Preis", async () => {
-      await page.evaluate(() => { const k = data.kuehe.items; k[2].name = "Trans 100"; k[2].kg = 0.1; fmBauen(); });
+      await page.evaluate(() => { const k = data.kuehe.items; k[2].name = "Trans 100"; k[2].kg = 0.1; save(); fmBauen(); });   // speichern wie die App, sonst holt der Server den alten Stand zurück
       assert((await page.locator("#fm-ohne-werte").innerText()).includes("Trans 100"));
       await page.click("#fm-hand-knopf");
       await ausfuellen({ name: "Trans 100", fm: "0,1", tm: "0,098" });

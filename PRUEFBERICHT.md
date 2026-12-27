@@ -236,6 +236,13 @@ Gemessen beim wiederholten Öffnen mit einem Jahr History. Die Zahlen aus Schrit
 - `tests/dauertest.js`: tippt wahllos durch beide Bereiche, mit unsinnigen Eingaben, Neuladen und Netzausfall; am Ende Vergleich mit einem zweiten Gerät.
 - Erster Start: leere Karte führt mit „+ Futter eintragen“ zur Ration, Einheit „kg/Tier“, Bullenmast öffnet mit dem Reiter Fressmenge (`tests/erster-start.js`).
 
+- Handy-Breite 320–412 px, normale und große Schrift, alles aufgeklappt, sehr lange Namen, beide Bereiche: nichts ragt aus dem Bild (`tests/breite.js`).
+- Schlechtes Netz: erste Öffnung der Bullenmast ohne Antwort des Servers, Hauptschalter und sofortiger Wechsel (`tests/schlechtes-netz.js`), Fund R16 behoben.
+- **Schlussprüfung 26./27.12.2026 auf dem hochgeladenen Stand:** alle 75 Tests grün, danach Dauertest mit 19.200 Tippern in 16 Durchgängen ohne Fund. Drei Tests waren im ersten Anlauf rot und nach der Klärung grün:
+  `freigabe` hing (Verhalten von Firebase bei zwei Fenstern, siehe FEHLER.md; Test hat jetzt eine Zeitgrenze), `gemerkte-tage` (Rest eines früheren Laufs belegte den Anschluss),
+  `fressmenge-hand` (Test änderte die Ration, ohne zu speichern; auf gebremstem Gerät nachgestellt, danach 12 von 12 grün).
+- Aufhänger beim Neuladen (1× im Dauertest) abgesichert, siehe FEHLER.md.
+
 ## Nicht geprüft
 
 Echte Handys und Tablet · iPhone · echtes Internet und die echte Datenbank · echte Waage, echter Herdenmanager, echtes Wetter.

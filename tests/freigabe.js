@@ -100,7 +100,10 @@ async function main() {
       // Auch direkt über die Datenbank geht es nicht
       const ergebnis = await R2.evaluate(async () => {
         const id = new URLSearchParams(location.search).get("approve");
-        try { await db.collection("anfragen").doc(id).update({ status: "erlaubt" }); return "geschafft"; }
+        // Zwei Fenster im selben Browser: Firebase 8.10 vergisst die Absage manchmal weiterzusagen (Fund 27.12.2026) – dann zählt, was in der Datenbank steht
+        const keineAntwort = new Promise(r => setTimeout(() => r("keine Antwort"), 20000));
+        try { if (await Promise.race([db.collection("anfragen").doc(id).update({ status: "erlaubt" }), keineAntwort]) !== "keine Antwort") return "geschafft";
+          return (await db.collection("anfragen").doc(id).get({ source: "server" })).data().status === "offen" ? "permission-denied" : "geschafft"; }
         catch (e) { return e.code; }
       });
       assert.strictEqual(ergebnis, "permission-denied");

@@ -240,6 +240,8 @@ Handy-Breite: Mit großer Schrift ragte ein Diagramm heraus, solange es noch lud
 `tests/breite.js` (320–412 px, normale/große Schrift, alles aufgeklappt, beide Bereiche). Zahlen in den Diagrammen lagen auf dem Handy übereinander ✅ (was keinen Platz hat, fällt weg).
 Aufhänger (Dauertest, 1× in rund 65.000 Tippern): Seite lädt neu („Zu Bullen“) und im selben Moment geht ein Meldungsfenster auf („Link teilen“) → Seite reagierte nicht mehr. Mit der Test-Fernsteuerung auch auf einer
 leeren Seite in Chrome und Edge nachgestellt, also Verhalten des Browsers; ob es am echten Handy vorkommt, ist offen. ✅ Während des Neuladens geht kein Meldungsfenster mehr auf. Test `tests/schlechtes-netz.js`.
+Zwei Fenster im selben Browser (Fund 27.12.2026, Verhalten von Firebase 8.10, einmal gesehen): Schreibt das zweite Fenster gleich nach dem Öffnen etwas, das abgelehnt wird, erfährt es die Ablehnung manchmal nie. Die Daten
+stimmen trotzdem. „Freigeben“ und „Ablehnen“ warten höchstens 20 Sekunden, bleiben also nicht hängen. Nur der Test `tests/freigabe.js` wartete ohne Ende ✅ (hat jetzt eine Zeitgrenze).
 Restmischung speichern verglich Futternamen noch streng (Leerzeichen am Ende): Tabelle und History hätten verschiedene Mengen gehabt. ✅ überall `futterGleich`.
 Kein Fehler der App: „Start hängt“ in den ersten Läufen kam vom Prüfprogramm (Neuladen ohne Netz, im Test gibt es dafür keine Ablage auf dem Gerät); „ohne Internet starten“ prüft `tests/offline.js`.
 
