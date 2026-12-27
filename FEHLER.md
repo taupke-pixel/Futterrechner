@@ -243,6 +243,12 @@ leeren Seite in Chrome und Edge nachgestellt, also Verhalten des Browsers; ob es
 Zwei Fenster im selben Browser (Fund 27.12.2026, Verhalten von Firebase 8.10, einmal gesehen): Schreibt das zweite Fenster gleich nach dem Öffnen etwas, das abgelehnt wird, erfährt es die Ablehnung manchmal nie. Die Daten
 stimmen trotzdem. „Freigeben“ und „Ablehnen“ warten höchstens 20 Sekunden, bleiben also nicht hängen. Nur der Test `tests/freigabe.js` wartete ohne Ende ✅ (hat jetzt eine Zeitgrenze).
 Restmischung speichern verglich Futternamen noch streng (Leerzeichen am Ende): Tabelle und History hätten verschiedene Mengen gehabt. ✅ überall `futterGleich`.
+**R17 (gefunden beim Aufnehmen des Videos, behoben 27.12.2026, Fritz bekommt Beispiel und Zahlen gemeldet):** Wert „Rest-Zuschlag beim Mischen (Start)“ unter Erweitert geändert, während schon gefüttert wird.
+Beispiel 60 Kühe, +4 %, 50 kg je Kuh = 3120 kg. Start-Wert auf 8 % gestellt, dann den gelben Knopf „▼ 2,7 % weniger“ angetippt: vorher 3160 kg (also mehr), jetzt 3040 kg. Ursache: Mischungen ohne eigenen Zuschlag übernahmen
+still den neuen Start-Wert, die Karte rechnete aber weiter mit dem alten. Jetzt gilt der Start-Wert nur für neue Mischungen (`fmStartZuschlagFest`). Fritz' eigene Mischungen haben alle einen eigenen Zuschlag, dort ändert sich nichts.
+Test: `tests/startzuschlag.js`.
+**Zu breite Zeilen (Dauertest 27.12.2026, nur Anzeige):** ✅ In der aufgeklappten History schob ein langer Futtername („Milchleistungsfutter“) auf schmalen Handys und bei großer Schrift die kg aus dem Bild, ebenso beim
+„Startbestand“ (Bullenmast, Lager getrennt), beim Rationsvergleich und beim Rationswechsel. Lange Namen brechen jetzt um. `tests/breite.js` klappt dafür die ganze History auf (auf dem Stand davor rot).
 Kein Fehler der App: „Start hängt“ in den ersten Läufen kam vom Prüfprogramm (Neuladen ohne Netz, im Test gibt es dafür keine Ablage auf dem Gerät); „ohne Internet starten“ prüft `tests/offline.js`.
 
 **Alte und neue App gleichzeitig:** Tippt ein altes Gerät im selben Augenblick (oder ohne Netz) in derselben Karte, kann seine Eingabe verloren

@@ -773,6 +773,9 @@ html.gross.dunkel #calc .cat-body > table td:nth-child(3),html.gross.dunkel #cal
    bei „zusammen mischen“ der gespeicherte Teil von Stall 1 als schmale Zeile */
 .ru-haken{display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;align-self:center;width:22px;height:22px;
   border-radius:50%;margin:0 auto 0 8px;background:#fff;color:#27ae60;font-size:14px;font-weight:900;line-height:1}
+.ru-zeit{flex:0 1 auto;align-self:center;margin:0 auto 0 8px;font-size:14px;line-height:1.25;font-weight:normal;opacity:.95}
+.ru-haken + .ru-zeit{margin-left:6px}
+.cat-header:has(.ru-zeit) .ru-haken{margin-right:0}
 .ru-weg{display:none!important}
 .ru-stall1{display:flex;align-items:center;gap:6px;background:#e8f5e9;color:#1b5e20;border-radius:8px;padding:7px 10px;margin:0 0 8px;
   font-size:14px;font-weight:bold;cursor:pointer;-webkit-tap-highlight-color:transparent}
@@ -4009,7 +4012,7 @@ justify-content:space-between;
 padding:4px 0;
 ">
 
-<span>${name}</span>
+<span style="min-width:0;overflow-wrap:anywhere">${name}</span>
 
 <span>${mengeText(kg)}</span>
 
@@ -4111,7 +4114,7 @@ justify-content:space-between;
 padding:4px 0;
 ">
 
-<span>${name}</span>
+<span style="min-width:0;overflow-wrap:anywhere">${name}</span>
 
 <span>${mengeText(kg)}</span>
 
@@ -4202,7 +4205,7 @@ justify-content:space-between;
 padding:4px 0;
 ">
 
-<span>${name}</span>
+<span style="min-width:0;overflow-wrap:anywhere">${name}</span>
 
 <span>${mengeText(kg)}</span>
 
@@ -4249,7 +4252,7 @@ padding:4px 0;
 border-bottom:1px solid #eee;
 ">
 
-<span>${f.name}</span>
+<span style="min-width:0;overflow-wrap:anywhere">${f.name}</span>
 
 <span>${mengeText(f.kg)}</span>
 
@@ -4381,7 +4384,7 @@ ${datum}
         border-bottom:1px solid #ddd;
         ">
 
-        <span>${f.name}</span>
+        <span style="min-width:0;overflow-wrap:anywhere">${f.name}</span>
 
         <span>${f.kg.toFixed(1)} kg</span>
 
@@ -6874,6 +6877,8 @@ function cloudAbonnieren(){
       erledigt=true;
       cloud.restbullenBeimStart = true;
       const imGeraet={ futter:localStorage.getItem("futter") ? kopie(data) : null, einstellungen:localStorage.getItem("gCfg") ? kopie(globalCfg) : null };
+      // Ganz neuer Betrieb: Der Server hat bestätigt, dass es noch nichts gibt, und auch dieses Gerät bringt nichts mit (siehe neuerBetriebStarten)
+      cloud.betriebNeu=arten.every(a=>erst[a].leer) && !erst.futter.ausCache && !erst.einstellungen.ausCache && !imGeraet.futter && !imGeraet.einstellungen;
       arten.forEach(a=>{
         if(!erst[a].ausCache) cloud.vomServer[a]=true;
         if(cloud.unklar[a] && a!=="lager"){ cloudBasisMerken(a, null); return; }   // Stand dieses Geräts behalten
@@ -7771,11 +7776,23 @@ function fmCloudStarten(){
     const d=s.exists ? s.data() : {};
     fmSync.stand=fmStandPruefen(d);
     fmSync.vomServer=!s.metadata.fromCache;
-    const erst=fmSync.erst;
+    const erst=fmSync.erst, nochNie=erst && !s.exists && fmSync.vomServer && !fmSync.hatteLokal;
     fmAbgleichen();
+    if(nochNie) fmSicher(neuerBetriebStarten);
     if(erst && !globalCfg.restNameGeprueft){ fmSicher(restNameUmstellen); if(globalCfg.restNameGeprueft) fmCfgNeuZeichnen(); }
     if(fmSync.vomServer && fmTageSync.ref && Object.keys(fmTageSync.offen).length) fmTageSenden();
   }, e=>console.log("Fressmenge-Einstellungen nicht lesbar:", e && (e.code||e.message))));
+}
+// NEUER BETRIEB (Entscheidung Fritz 27.12.2026): startet mit eingeschalteter Fressmenge und zeigt gleich die Einführung. Nur wenn im Betrieb
+// wirklich noch gar nichts steht – wer schon arbeitet, behält seine Ansicht (Schalter aus = wie die bisherige App).
+// Automatische Tests schalten es über window.neuerBetriebTestAus ab (tests/zugang.js); tests/neuer-betrieb.js prüft es.
+async function neuerBetriebStarten(){
+  if(window.neuerBetriebTestAus || !cloud.betriebNeu || BEREICH!=="milch" || fmAn() || fmNurAnsehen()) return;
+  try{ const q=await mitZeitlimit(db.collection("betriebe").doc(betriebId).collection("history").limit(1).get({ source:"server" }), 15000); if(!q.empty) return; }catch(e){ return; }
+  if(fmAn() || historyData.length || lieferungen.length || (fmSync.stand && fmSync.stand.teile.an!==undefined)) return;   // inzwischen auf einem anderen Gerät entschieden
+  cloud.betriebNeu=false;
+  fmHauptschalter(true); fmBauen();
+  fmSicher(einfPruefen);
 }
 // Neu zeichnen nach Änderungen von einem anderen Gerät – nicht, während jemand gerade etwas eintippt
 function fmCfgNeuZeichnen(){
@@ -7847,12 +7864,19 @@ function fmWertSetzen(k, feld){
     : wert("harnstoffMin")>=wert("harnstoffMax") ? "MLP-Check: „Harnstoff unter“ muss kleiner sein als „Harnstoff über“."
     : (FM_RW_PAARE.filter(([a,b])=>wert(a)>=wert(b)).map(([,,n])=>`Richtwert ${n}: „mindestens“ muss kleiner sein als „höchstens“.`)[0] || "");
   if(fehler){ alert(fehler); feld.value=fmZahl(fmWert(k)); return; }
+  if(k==="restZuschlag") fmStartZuschlagFest();
   if(v===d[2]) delete w[k];
   fmCfg.werte=w; fmSpeichern();
 }
 function fmStandard(){
   if(!confirm("Alle Werte unter „Erweitert“ auf den Standard zurücksetzen?")) return;
+  fmStartZuschlagFest();
   fmCfg.werte={}; fmSpeichern();
+}
+// R17 (27.12.2026): Der Wert „Rest-Zuschlag beim Mischen (Start)“ gilt nur für neue Mischungen. Wird er geändert, behalten Mischungen, die schon
+// Tiere haben, den Zuschlag, mit dem sie gerade rechnen – sonst hieß es z. B. „2,7 % weniger“ und nach dem Antippen wurde es mehr.
+function fmStartZuschlagFest(){
+  fmGruppen().forEach(g=>{ if(g.art==="rest" && typeof g.zuschlag!=="number" && data[g.karte] && num(data[g.karte].anz)>0) g.zuschlag=fmZuschlag(g); });
 }
 function fmErweitertUmklappen(){ fmErweitertZu=!fmErweitertZu; fmBauen(); }
 // „Erweitert“ in Gruppen zum Auf- und Zuklappen (Wunsch Fritz 17.11.2026); immer nur eine Gruppe offen (alle starten zu).
@@ -10225,7 +10249,7 @@ function fmVergleichHtml(karte){
 
     ${v.map(x=>`<div class="history-box fm-variante" data-variante="${fmEsc(x.id)}" style="margin-top:8px">
       <b>${fmEsc(x.name)}</b>
-      ${x.komplett.map((z,i)=>`<div style="display:flex;justify-content:space-between;align-items:center;font-size:14px;padding:2px 0"><span>${fmEsc(z.name)}</span>
+      ${x.komplett.map((z,i)=>`<div style="display:flex;justify-content:space-between;align-items:center;font-size:14px;padding:2px 0"><span style="min-width:0;overflow-wrap:anywhere">${fmEsc(z.name)}</span>
         <span><input type="text" inputmode="decimal" value="${fmZahl(Math.round(z.kg*100)/100)}" style="width:64px" onchange="fmVarianteKg(${fmJs(x.id)},${i},this)"> kg</span></div>`).join("")}
       <select onchange="fmVarianteDazu(${fmJs(x.id)},this)" style="margin-top:6px;max-width:100%"><option value="">+ Komponente …</option>
         ${bekannte.map(b=>`<option value="${fmEsc(b)}">${fmEsc(b==="agf"?globalCfg.agfName:b==="mlf"?globalCfg.mlfName:b)}</option>`).join("")}</select>
@@ -10309,7 +10333,7 @@ function fmWechselHtml(){
     const tag=fmWechselTag(w), r=fmWechselRation(w);
     return `<div class="history-box fm-wechsel" data-karte="${karte}" style="margin-top:8px">
       <b>Rationswechsel ${fmEsc(globalCfg[karte+"Name"])}: Tag ${tag} von ${w.tage}</b>${w.pause?" · pausiert":""}${w.fertig?" · abgeschlossen":""}
-      ${r.zeilen.map(z=>`<div style="display:flex;justify-content:space-between;font-size:14px"><span>${fmEsc(z.name)}</span><span>${fmKg(z.kg)} kg</span></div>`).join("")}
+      ${r.zeilen.map(z=>`<div style="display:flex;justify-content:space-between;font-size:14px"><span style="min-width:0;overflow-wrap:anywhere">${fmEsc(z.name)}</span><span>${fmKg(z.kg)} kg</span></div>`).join("")}
       ${r.ohneTs ? `<div style="font-size:12px;color:#b36b00">Für einige Komponenten fehlt die Trockensubstanz – dort wird nach Frischmasse übergegangen.</div>` : ""}
       ${fmNurAnsehen() ? `<div style="font-size:12px;color:#666">Testversion: nur Anzeige – der Rechner wird nicht verändert.</div>` : ""}
       <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">
@@ -12808,6 +12832,8 @@ ansichtZeigen();
    2. Immer nur eine Karte offen: wer eine Karte aufklappt, klappt alle anderen zu (Zuklappen der offenen = alle zu).
    3. „Zusammen mischen“: Stall 1 gespeichert, Gruppe 2 noch nicht → der Teil von Stall 1 schrumpft auf eine schmale Zeile
       „✓ … gespeichert · … kg“ (antippen = wieder aufklappen, nur auf diesem Gerät bis zum Neuladen).
+   4. Klein daneben die Uhrzeit der letzten Fütterung (Wunsch Fritz 27.12.2026): heute „10:18“, danach „gestern 10:18“, „Fr. 10:18“,
+      „12.12. 10:18“ – bleibt stehen, bis die nächste Mischung dieser Karte gespeichert ist. „Zusammen mischen“: Stall 1 · Stall 2.
    Der Zuklapp-Zustand ist wie bisher data[k].collapsed (Kopf antippen). Automatische Tests schalten das Ganze über
    window.rechnerUebersichtTestAus ab (tests/zugang.js), damit der Vergleich mit der alten Fassung gleich bleibt. */
 function ruAus(){ return !!window.rechnerUebersichtTestAus || !neuAn(); }
@@ -12834,7 +12860,47 @@ function ruRechnerErgaenzen(){
     }
     if(zus) ruStall1Schmal(karte);
   });
+  ruZeitenZeigen();
 }
+// 4. Letzte Fütterung je Karte: der neueste Eintrag der History mit Uhrzeit
+function ruLetzteFuetterung(k){
+  let letzte=null, merk="";
+  historyData.forEach(e=>{
+    if(!e || e.kategorie!==k) return;
+    const tag=fmAusDatum(e.datum), uhr=e.zeit && !isNaN(new Date(e.zeit)) ? fmUhr(e.zeit) : "";
+    if(tag && tag+" "+uhr>merk){ merk=tag+" "+uhr; letzte={ tag, uhr }; }
+  });
+  return letzte && letzte.uhr ? letzte : null;
+}
+function ruTagText(iso){
+  const tage=Math.round((new Date(fmIso(new Date())+"T12:00:00")-new Date(iso+"T12:00:00"))/86400000);
+  if(tage===0) return "";
+  if(tage===1) return "gestern";
+  if(tage>1 && tage<7) return ["So.","Mo.","Di.","Mi.","Do.","Fr.","Sa."][new Date(iso+"T12:00:00").getDay()];
+  const p=iso.split("-"); return p[2]+"."+p[1]+"."+(Math.abs(tage)>300 ? p[0].slice(2) : "");
+}
+function ruZeitText(karten){
+  const teile=[]; let vorher=null;
+  karten.map(ruLetzteFuetterung).filter(Boolean).forEach(x=>{
+    if(vorher && vorher.tag===x.tag && vorher.uhr===x.uhr) return;   // beide Ställe zusammen gespeichert: eine Uhrzeit
+    const tag=vorher && vorher.tag===x.tag ? "" : ruTagText(x.tag);
+    teile.push((tag || (vorher && vorher.tag!==x.tag ? "heute" : ""))+" "+x.uhr); vorher=x;
+  });
+  return teile.map(x=>x.trim()).join(" · ");
+}
+function ruZeitenZeigen(){
+  if(ruAus()) return;
+  ruSichtbareKarten().forEach(karte=>{
+    const k=ruKarteKey(karte), kopf=karte.querySelector(":scope > .cat-header"); if(!kopf) return;
+    const text=ruZeitText(karte.classList.contains("zusammen-karte") ? ["kuehe","kuehe2"] : [k]);
+    let el=kopf.querySelector(".ru-zeit");
+    if(!text){ if(el) el.remove(); return; }
+    if(!el){ el=document.createElement("span"); el.className="ru-zeit"; el.title="zuletzt gefüttert"; kopf.insertBefore(el, kopf.lastElementChild); }
+    if(el.textContent!==text) el.textContent=text;
+  });
+}
+const _buildHistoryVorUhrzeit=buildHistory;   // Uhrzeit in der History geändert oder nachgetragen → Kartenkopf gleich mit
+buildHistory=function(){ const x=_buildHistoryVorUhrzeit.apply(this, arguments); fmSicher(ruZeitenZeigen); return x; };
 // 3. „Zusammen mischen“: gespeicherter Teil von Stall 1 als schmale Zeile (Tierzahl von Gruppe 2 bleibt sichtbar)
 function ruStall1Schmal(karte){
   const body=karte.querySelector(":scope > .cat-body"); if(!body || body.querySelector(".ru-stall1")) return;
@@ -12850,7 +12916,7 @@ function ruStall1Schmal(karte){
       if(c===ende) break;
     }
   }
-  body.insertAdjacentHTML("afterbegin", `<div class="ru-stall1" onclick="ruStall1Umschalten()">✓ ${fmEsc(globalCfg.kueheName)} gespeichert · ${kg.toFixed(0)} kg<span class="ru-pfeil">${ruStall1Offen ? "▲" : "▼"}</span></div>`);
+  body.insertAdjacentHTML("afterbegin", `<div class="ru-stall1" onclick="ruStall1Umschalten()">✓ ${fmEsc(globalCfg.kueheName)} gespeichert · ${kg.toFixed(0)} kg${ruZeitText(["kuehe"]) ? " · "+ruZeitText(["kuehe"]) : ""}<span class="ru-pfeil">${ruStall1Offen ? "▲" : "▼"}</span></div>`);
 }
 function ruStall1Umschalten(){ ruStall1Offen=!ruStall1Offen; buildCalc(); }
 const _buildCalcVorUebersicht=buildCalc;
@@ -13313,7 +13379,7 @@ function bmBereichBauen(){
     <label style="display:block;margin:6px 0"><input type="radio" name="bm-lager" id="bm-lager-getrennt" ${bereichLagerGetrennt()?"checked":""} onchange="bmLagerUmstellen(true)"> getrennt (eigener Bestand für Bullenmast)</label>
     ${bereichLagerGetrennt() && globalCfg.lagerStart!==BEREICH_LAGER ? `<div id="bm-startbestand" class="history-box" style="margin:6px 0;border:2px solid #d97a00">
       <b>Startbestand Bullenmast</b><div class="bm-klein">Einmal eintragen, was gerade für Bullenmast da ist (kg).</div>
-      ${["agf","mlf","wasser"].map(p=>`<div style="display:flex;justify-content:space-between;align-items:center;margin:4px 0"><span>${fmEsc(globalCfg[p+"Name"])}</span><input id="bm-start-${p}" type="text" inputmode="decimal" style="width:90px" value="${lagerData[p] ? String(lagerData[p].bestand).replace(".",",") : 0}"></div>`).join("")}
+      ${["agf","mlf","wasser"].map(p=>`<div style="display:flex;justify-content:space-between;align-items:center;margin:4px 0"><span style="min-width:0;overflow-wrap:anywhere">${fmEsc(globalCfg[p+"Name"])}</span><input id="bm-start-${p}" type="text" inputmode="decimal" style="width:90px" value="${lagerData[p] ? String(lagerData[p].bestand).replace(".",",") : 0}"></div>`).join("")}
       <button class="save-btn" style="margin-top:6px" onclick="bmStartbestand()">Startbestand übernehmen</button></div>` : ""}
     ${fmAn() ? `<button id="bm-futterwerte" style="margin-top:8px" onclick="bmFutterwerteUebernehmen()">Futterwerte aus Milchvieh übernehmen</button>` : ""}</div>`;
   const s=document.getElementById("settings");
@@ -13656,21 +13722,35 @@ fmBauen=function(){
    Je Bereich getrennt: Milchvieh nur bei einem neuen Betrieb (noch keine History, keine Lieferung) – wer schon eingerichtet hat,
    sieht sie nicht; Bullen beim ersten Öffnen des Bullen-Bereichs. Gemerkt je Gerät („einfuehrung“ = { milch, bullen }),
    der offene Schritt in „einfuehrungSchritt“ (falls zwischendurch neu geladen wird, z. B. Lager umstellen).
-   Wieder ansehen: Einstellungen › Sonstiges › „Einführung ansehen“. In automatischen Tests aus (window.einfuehrungTestAus). */
+   Nach dem großen Update (Wunsch Fritz 26.12.2026): wer schon arbeitet, sieht einmal je Gerät „Neu im Futterrechner“ mit dem Video
+   (einfuehrung.mp4, nur mit Internet, wird erst beim Antippen geladen); gemerkt als „neu“ = EINF_NEU. Ist die Fressmenge aus, steht dort „Einschalten“.
+   Wieder ansehen: Einstellungen › Sonstiges › „Einführung ansehen“ / „Video ansehen“. In automatischen Tests aus (window.einfuehrungTestAus). */
 function einfStand(){ try{ const o=JSON.parse(localStorage.getItem("einfuehrung")||"{}"); return o && typeof o==="object" ? o : {}; }catch(e){ return {}; } }
-function einfMerken(bereich){ const o=einfStand(); o[bereich]=fmIso(new Date()); try{ localStorage.setItem("einfuehrung", JSON.stringify(o)); localStorage.removeItem("einfuehrungSchritt"); }catch(e){} }
+const EINF_NEU="2026-12";   // beim nächsten großen Update ändern, dann kommt das Fenster wieder einmal
+function einfMerken(bereich){ const o=einfStand(); if(bereich!=="bullen") o.neu=EINF_NEU; if(bereich!=="neu") o[bereich]=fmIso(new Date()); try{ localStorage.setItem("einfuehrung", JSON.stringify(o)); localStorage.removeItem("einfuehrungSchritt"); }catch(e){} }
+const EINF_VIDEO="einfuehrung.mp4";
+function einfVideoHtml(){   // Aussehen hier im Knopf: das Fenster kommt auch bei ausgeschalteter Fressmenge (dort gilt das neue Aussehen nicht)
+  return `<div class="einf-video" style="margin-top:12px"><button type="button" class="einf-abspielen" style="display:block;width:100%;min-height:48px;border:none;border-radius:14px;background:#2f80ed;color:#fff;font-size:17px;font-weight:bold;cursor:pointer" onclick="einfVideoStarten(this)">▶ Video ansehen</button></div>`;
+}
 const EINF_MILCH=[
   ["👋 Willkommen", `Der Futterrechner rechnet für jede Mischung aus, wie viel von jedem Futter in den Wagen kommt.
-    Dazu führt er das Lager für Mineralfutter und Wasser und merkt sich jeden Fütterungstag.`],
-  ["🧮 Rechner", `Hier trägst du jeden Tag je Mischung die Tierzahl ein – die App zeigt die kg für jedes Futter.
-    <b>Speichern</b> merkt den Tag in der History und zieht Mineralfutter vom Lager ab.`],
-  ["🥣 Einstellungen › Rationen", `Für jede Mischung (Karte) die Futtermittel mit kg je Tier eintragen und die Karte benennen.
+    Dazu führt er das Lager für Mineralfutter und Wasser und merkt sich jeden Fütterungstag.`+einfVideoHtml()],
+  ["🥣 Einstellungen › Rationen", `<b>Hier fängst du an:</b> für jede Mischung (Karte) die Futtermittel mit kg je Tier eintragen und die Karte benennen.
     Karten, die du nicht brauchst, schaltest du unter <b>Sonstiges › Karten anzeigen</b> aus.`],
+  ["🧮 Rechner", `Hier trägst du je Mischung die Tierzahl ein – die App zeigt die kg für jedes Futter.
+    Nach dem Füttern <b>Speichern</b>: Der Tag steht in der History, Mineralfutter wird vom Lager abgezogen. Oben in der Karte steht die Uhrzeit,
+    bis du die nächste Mischung speicherst.`],
   ["⚖️ Einstellungen › Dosierer", `Namen von Mineralfutter und Wasser und wie viel kg der Dosierer je Sekunde schafft.`],
   ["📜 History", `Alle gespeicherten Tage, der <b>Lagerbestand</b> und die <b>Lieferungen</b>. Hier auch regelmäßig <b>Backup erstellen</b>.`],
-  ["🐄 Fressmenge", `Wertet aus, was die Tiere wirklich fressen, und schlägt Mengen vor. Ein- und ausschalten unter <b>Einstellungen › Sonstiges › Fressmengen-Auswertung</b>.`],
+  ["🧺 Reste", `Bleibt bei den Kühen Futter übrig, trägst du die kg im Rechner bei der <b>Restmischung</b> ein und speicherst sie.
+    War es zu viel oder zu wenig, steht danach <b>gelb</b> an der Karte, wie viel du ändern kannst. Antippen übernimmt es.`],
+  ["🐄 Fressmenge", `Zeigt, was die Tiere wirklich fressen. Unter <b>Einrichtung</b> legst du die Ställe mit Tierzahl an und wählst die Mischung dazu.
+    Unter <b>Futtermittel</b> lädst du das PDF vom Berater hoch oder trägst die Werte von Hand ein.`],
+  ["💧 Regen und Hitze", `Regnet es auf die Silage, steht ein blauer Kasten an der Karte: mehr nasses Futter, weniger Wasser. <b>Übernehmen</b> gilt nur für diesen Tag.
+    Deinen Ort trägst du unter <b>Fressmenge › Einrichtung › Erweitert › Wetter</b> ein, die Prozente unter <b>Einstellungen › Regenzuschlag</b>.`],
   ["👥 Betrieb & Geräte", `Weitere Handys oder Tablets per PIN oder QR-Code dazunehmen – alle Geräte des Betriebs sehen dieselben Daten.
-    Oben kannst du zwischen <b>🐄 Milchvieh</b> und <b>🐂 Bullen</b> umschalten.`]
+    Oben kannst du zwischen <b>🐄 Milchvieh</b> und <b>🐂 Bullen</b> umschalten. Wer Fressmenge und Bullen nicht braucht, schaltet sie
+    unter <b>Einstellungen › Sonstiges › Fressmengen-Auswertung</b> aus.`]
 ];
 function einfBullenSchritte(){
   return [
@@ -13698,9 +13778,36 @@ function einfZeigen(bereich, schritt){
   try{ localStorage.setItem("einfuehrungSchritt", JSON.stringify(einfOffen)); }catch(e){}
   einfBauen();
 }
+function einfVideoStarten(knopf){
+  const k=knopf.parentElement;
+  if(navigator.onLine===false){ k.innerHTML='<p style="margin:0">Das Video braucht Internet.</p>'; return; }
+  k.innerHTML='<video controls autoplay playsinline style="display:block;width:100%;max-height:62vh;border-radius:12px;background:#22303b"></video>';
+  const v=k.firstChild; v.onerror=()=>{ k.innerHTML='<p style="margin:0">Das Video lässt sich gerade nicht laden.</p>'; }; v.src=EINF_VIDEO;
+  const p=v.play(); if(p && p.catch) p.catch(()=>{});
+}
+function einfNeuZeigen(){ einfOffen={ bereich:"neu", schritt:0 }; einfBauen(); }
+function einfNeuEinschalten(){ fmHauptschalter(true); einfNeuZeigen(); }
+function einfNeuHtml(){
+  return `<div class="history-box einf-karte" style="margin:0;width:100%;max-width:560px;max-height:92vh;overflow:auto;border-radius:18px 18px 0 0;padding:18px 18px 22px;box-sizing:border-box">
+    <h3 style="margin:0 0 12px">✨ Neu im Futterrechner</h3>
+    ${einfVideoHtml()}
+    ${einfAn() ? "" : '<p class="einf-aus" style="font-size:16px;line-height:1.45;margin:12px 0 0">Die neuen Funktionen sind noch <b>aus</b>. Einschalten gilt für alle Geräte des Betriebs, deine Daten bleiben. Ausschalten geht jederzeit in den Einstellungen.</p>'}
+    <div style="display:flex;gap:8px;margin-top:16px;flex-wrap:wrap">
+      ${einfAn() ? `<button class="einf-schritte" style="flex:1" onclick="einfZeigen(BEREICH==='bullen'?'bullen':'milch',0)">📖 Schritt für Schritt</button>
+      <button class="save-btn einf-ok" style="flex:1" onclick="einfFertig()">OK</button>`
+      : `<button class="einf-ok" style="flex:1" onclick="einfFertig()">Später</button>
+      <button class="save-btn einf-ein" style="flex:2" onclick="einfNeuEinschalten()">Einschalten</button>`}
+    </div></div>`;
+}
 function einfBauen(){
   let el=document.getElementById("einfuehrung");
   if(!einfOffen){ if(el) el.remove(); return; }
+  if(einfOffen.bereich==="neu"){
+    if(!el){ el=document.createElement("div"); el.id="einfuehrung"; document.body.appendChild(el); }
+    el.setAttribute("role","dialog"); el.setAttribute("aria-modal","true");
+    el.style.cssText="position:fixed;inset:0;z-index:9000;background:rgba(0,0,0,.45);display:flex;align-items:flex-end;justify-content:center";
+    el.innerHTML=einfNeuHtml(); return;
+  }
   const l=einfSchritte(einfOffen.bereich), i=einfOffen.schritt, [titel, text]=l[i], letzter=i===l.length-1;
   if(!el){ el=document.createElement("div"); el.id="einfuehrung"; document.body.appendChild(el); }
   el.setAttribute("role","dialog"); el.setAttribute("aria-modal","true");
@@ -13720,7 +13827,13 @@ function einfFertig(){ if(einfOffen) einfMerken(einfOffen.bereich); einfOffen=nu
 function einfAn(){ return fmAn() || BEREICH==="bullen"; }
 // Von selbst zeigen (einmal): offener Schritt nach Neuladen, sonst neuer Betrieb (Milchvieh) bzw. erster Besuch (Bullen)
 async function einfPruefen(){
-  if(window.einfuehrungTestAus || !einfAn() || einfOffen || !betriebId) return;   // Bereich Fressmenge aus → alles wie die normale App
+  if(window.einfuehrungTestAus || einfOffen || !betriebId) return;
+  if(einfAn()) await einfSchrittePruefen();
+  // Schon eingerichtet: einmal zeigen, was neu ist (auch bei ausgeschalteter Fressmenge – sonst erfährt es niemand)
+  const da=(Array.isArray(historyData) && historyData.length) || (Array.isArray(lieferungen) && lieferungen.length);
+  if(!einfOffen && da && einfStand().neu!==EINF_NEU) einfNeuZeigen();
+}
+async function einfSchrittePruefen(){
   const b=BEREICH==="bullen" ? "bullen" : "milch", st=einfStand();
   let s=null; try{ s=JSON.parse(localStorage.getItem("einfuehrungSchritt")||"null"); }catch(e){}
   if(s && s.bereich===b){ einfZeigen(b, s.schritt); return; }   // war offen (z. B. Neuladen beim Lager-Umstellen) – auch beim erneuten Ansehen
@@ -13729,12 +13842,13 @@ async function einfPruefen(){
     // schon eingerichtet (History oder Lieferungen da) → nie von selbst. Die History kommt aus dem Betrieb evtl. erst nach dem Start –
     // darum im Betrieb nachsehen; ohne Netz/Antwort lieber nichts zeigen (nächster Start fragt wieder)
     const hat=()=>(Array.isArray(historyData) && historyData.length) || (Array.isArray(lieferungen) && lieferungen.length);
-    if(hat()){ einfMerken("milch"); return; }
+    const eingerichtet=()=>{ const neu=einfStand().neu; einfMerken("milch"); const o=einfStand(); if(neu) o.neu=neu; else delete o.neu; try{ localStorage.setItem("einfuehrung", JSON.stringify(o)); }catch(e){} };
+    if(hat()){ eingerichtet(); return; }
     if(!testEigeneDaten()){
-      try{ const q=await db.collection("betriebe").doc(betriebId).collection("history").limit(1).get({ source:"server" }); if(!q.empty){ einfMerken("milch"); return; } }
+      try{ const q=await db.collection("betriebe").doc(betriebId).collection("history").limit(1).get({ source:"server" }); if(!q.empty){ eingerichtet(); return; } }
       catch(e){ return; }
     }
-    if(hat()){ einfMerken("milch"); return; }
+    if(hat()){ eingerichtet(); return; }
     if(einfOffen || einfStand().milch) return;
   }
   einfZeigen(b, 0);
@@ -13747,7 +13861,8 @@ function einfKnopf(){
   if(!einfAn()){ if(k) k.closest(".einst-teil").remove(); return; }
   if(k) return;
   const d=document.createElement("div"); d.className="einst-teil"; d.dataset.gruppe="sonstiges"; d.style.order="39";
-  d.innerHTML=`<button id="einf-knopf" style="margin:8px 0" onclick="einfZeigen(BEREICH==='bullen'?'bullen':'milch',0)">📖 Einführung ansehen</button>`;
+  d.innerHTML=`<button id="einf-knopf" style="margin:8px 0" onclick="einfZeigen(BEREICH==='bullen'?'bullen':'milch',0)">📖 Einführung ansehen</button>
+    <button id="einf-video-knopf" style="margin:8px 0" onclick="einfNeuZeigen()">▶ Video ansehen</button>`;
   s.appendChild(d); einstZustandZeigen();
 }
 const _buildSettingsVorEinf=buildSettings;

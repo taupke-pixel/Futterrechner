@@ -243,9 +243,20 @@ Gemessen beim wiederholten Öffnen mit einem Jahr History. Die Zahlen aus Schrit
   `fressmenge-hand` (Test änderte die Ration, ohne zu speichern; auf gebremstem Gerät nachgestellt, danach 12 von 12 grün).
 - Aufhänger beim Neuladen (1× im Dauertest) abgesichert, siehe FEHLER.md.
 
+## Nachgeprüft am 27.12.2026 (Uhrzeit im Rechner, Start für neue Betriebe, Video, iPhone)
+
+- Uhrzeit der letzten Fütterung in der Kopfzeile jeder Karte (`tests/fuetterungszeit.js`), neuer Betrieb startet mit Fressmenge (`tests/neuer-betrieb.js`), Fund R17 behoben (`tests/startzuschlag.js`).
+- **iPhone:** Browser-Kern vom iPhone (WebKit 26.6) auf dem PC, mit `tests/iphone-kern.js` vorgeschaltet: 15 Tests grün (Rechner, Speichern, History, Fressmenge, Bullen, Einführung, Geräte, zwei Geräte zugleich, Bildschirmbreite u. a.).
+  `offline.js`: Start ohne Internet, Nachsenden und Update grün; der Fall „WLAN da, aber alles hängt“ ließ sich dort nur ohne Ablage auf dem Gerät nachstellen (nach 5 Sekunden benutzbar).
+  Nicht prüfbar war dort das Abspielen von Videos (dieser WebKit spielt unter Windows gar keine Videos, auch keine fremden). Ein echtes iPhone ersetzt das nicht.
+- **Video** `einfuehrung.mp4`: spielt in Chrome und wird von Windows richtig gelesen (75 Sekunden, 720 × 1280, H.264).
+- **Schlussprüfung 27.12.2026:** alle 78 Tests. `klassisch` war zuerst rot, weil das neue Fenster „Neu im Futterrechner“ über dem Bild lag (gewollt; Test angepasst, danach Bild für Bild gleich).
+  Der Dauertest fand zu breite Zeilen in der History und beim Startbestand (siehe FEHLER.md), behoben. Danach wurden nicht alle 78 noch einmal gefahren, sondern die betroffenen
+  (`breite`, `klassisch`, `vergleich`, `funktionen`, `handy`, `fm-bullenmast`, `einfuehrung`, `fressmenge-waage2`) und der Dauertest mit 10.800 Tippern in 9 Durchgängen ohne Fund.
+
 ## Nicht geprüft
 
-Echte Handys und Tablet · iPhone · echtes Internet und die echte Datenbank · echte Waage, echter Herdenmanager, echtes Wetter.
+Echte Handys und Tablet · echtes iPhone · echtes Internet und die echte Datenbank · echte Waage, echter Herdenmanager, echtes Wetter.
 
 ## Zurück zum alten Stand
 

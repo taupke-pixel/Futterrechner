@@ -48,7 +48,8 @@ async function main() {
     if (zeit) await page.clock.setFixedTime(new Date(S1.heute));
     await zugang.vorbereiten(context, page, "emulator");
     // Test-Schalter aus: hier zählt genau das, was der Landwirt sieht
-    await context.addInitScript(() => { window.einstGruppenTestOffen = false; window.rechnerUebersichtTestAus = false; window.einfuehrungTestAus = false; });
+    await context.addInitScript(() => { window.einstGruppenTestOffen = false; window.rechnerUebersichtTestAus = false; window.einfuehrungTestAus = false;
+      if (!localStorage.getItem("einfuehrung")) localStorage.setItem("einfuehrung", JSON.stringify({ neu: "2026-12" })); });   // „Neu im Futterrechner“ schon gesehen (kommt einmal, auch bei Fressmenge aus; geprüft in neuer-betrieb.js)
     await page.goto(`http://localhost:${port}/?emulator=1`);
     if (laden) {
       await zugang.warteAufApp(page, "emulator");

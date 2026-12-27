@@ -38,15 +38,15 @@ async function main() {
   const bisOk = async p => { let n = 1; while (await p.locator("#einfuehrung .einf-weiter").count()) { await p.click("#einfuehrung .einf-weiter"); n++; } await p.click("#einfuehrung .einf-ok"); return n; };
   const P = await neueSeite();
   try {
-    await pruefe("Neuer Betrieb: Einführung Milchvieh kommt von selbst, 7 Schritte mit Weiter/Zurück, „OK, verstanden“ → weg", async () => {
+    await pruefe("Neuer Betrieb: Einführung Milchvieh kommt von selbst, 9 Schritte mit Weiter/Zurück, „OK, verstanden“ → weg", async () => {
       await P.goto(URL); await zugang.warteAufApp(P, "emulator");
       await P.waitForSelector("#einfuehrung", { timeout: 15000 });
       let t = await schritt(P);
-      assert(/Einführung Milchvieh · Schritt 1 von 7/.test(t) && /Willkommen/.test(t) && !/Zurück/.test(t), t);
+      assert(/Einführung Milchvieh · Schritt 1 von 9/.test(t) && /Willkommen/.test(t) && !/Zurück/.test(t), t);
       await P.click("#einfuehrung .einf-weiter"); t = await schritt(P);
-      assert(/Schritt 2 von 7/.test(t) && /Rechner/.test(t) && /Zurück/.test(t), t);
-      await P.click("#einfuehrung .einf-zurueck"); assert(/Schritt 1 von 7/.test(await schritt(P)));
-      assert.strictEqual(await bisOk(P), 7);
+      assert(/Schritt 2 von 9/.test(t) && /Rationen/.test(t) && /Zurück/.test(t), t);
+      await P.click("#einfuehrung .einf-zurueck"); assert(/Schritt 1 von 9/.test(await schritt(P)));
+      assert.strictEqual(await bisOk(P), 9);
       assert.strictEqual(await da(P), 0);
       assert(await P.evaluate(() => !!einfStand().milch && !einfStand().bullen && localStorage.getItem("einfuehrungSchritt") === null));
     });
@@ -56,7 +56,7 @@ async function main() {
       assert.strictEqual(await da(P), 0);
       await P.evaluate(() => { showTab("settings"); einstGruppeUmklappen("sonstiges"); });
       await P.click("#einf-knopf");
-      assert(/Einführung Milchvieh · Schritt 1 von 7/.test(await schritt(P)));
+      assert(/Einführung Milchvieh · Schritt 1 von 9/.test(await schritt(P)));
       await bisOk(P); assert.strictEqual(await da(P), 0);
     });
 
@@ -101,7 +101,7 @@ async function main() {
       await bisOk(P);
     });
 
-    await pruefe("Betrieb mit History (schon eingerichtet): keine Einführung Milchvieh", async () => {
+    await pruefe("Betrieb mit History (schon eingerichtet): keine Einführung Milchvieh, dafür einmal „Neu im Futterrechner“", async () => {
       const Q = await neueSeite();
       await Q.goto(URL); await zugang.warteAufApp(Q, "emulator");
       await Q.waitForSelector("#einfuehrung", { timeout: 15000 });   // neuer Betrieb – Einführung schließen, erst Daten laden
@@ -110,8 +110,8 @@ async function main() {
       await Q.waitForFunction(() => historyData.length > 10);
       await Q.evaluate(async () => { await cloudSyncFertig(); localStorage.removeItem("einfuehrung"); });
       await Q.reload(); await zugang.warteAufApp(Q, "emulator"); await Q.waitForTimeout(1500);
-      assert.strictEqual(await da(Q), 0);
-      assert(await Q.evaluate(() => !!einfStand().milch), "nicht als erledigt gemerkt");
+      assert(/Neu im Futterrechner/.test(await schritt(Q)), await schritt(Q)); assert(await Q.evaluate(() => !!einfStand().milch), "nicht als erledigt gemerkt");
+      await Q.click("#einfuehrung .einf-ok"); await Q.reload(); await zugang.warteAufApp(Q, "emulator"); await Q.waitForTimeout(1500); assert.strictEqual(await da(Q), 0);
       await Q.context().close();
     });
 

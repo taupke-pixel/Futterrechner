@@ -85,7 +85,11 @@ App als APK-Link (`download.html`).
     `futterrechner-sicherungen`), KALENDER, GEMERKTE TAGE FÜR ALLE GERÄTE (`fmTageSync`, R12: Tierzahl/Rest je Tag und Rationsdatum im Betrieb unter `test/{id}/fmTage`). Rationen/Einstellungen werden **je Feld** geschickt (`cloudAenderungen`), nie wieder im Ganzen.
   - History: geänderte Einträge tragen `geaendert` **im Eintrag** (sonst findet die alte Fassung sie beim Löschen nicht).
   - Neue Geräte-Schlüssel in localStorage immer auch in TABLET_EIGENE, BETRIEB_EINTRAEGE und KOPIE_NICHT_HOCH eintragen (Test systemlauf).
-  - Alle Dateien, die die App lädt, müssen in `sw.js` stehen.
+  - Alle Dateien, die die App lädt, müssen in `sw.js` stehen. Einzige Ausnahme: `einfuehrung.mp4` (Erklär-Video, groß; ohne Internet steht dort „Das Video braucht Internet.“).
+- **27.12.2026 (Wunsch Fritz, nur Testversion):** Uhrzeit der letzten Fütterung in der Kopfzeile der Karte, bis die nächste Mischung gespeichert ist (`ruZeitText`, nur bei Fressmenge an).
+  Ganz neue Betriebe starten mit eingeschalteter Fressmenge (`neuerBetriebStarten`; in Tests aus über `window.neuerBetriebTestAus`), bestehende bleiben wie sie sind.
+  Fenster „Neu im Futterrechner“ einmal je Gerät, auch bei ausgeschalteter Fressmenge (`EINF_NEU`: bei einem neuen großen Update dort die Kennung ändern und das Video neu machen, siehe `werkzeuge/video/ANLEITUNG.md`).
+  Mariä Himmelfahrt zählt beim Bestelltag weiter nicht mit (Entscheidung Fritz).
 - Handy-Ansicht: zweiter `<style>`-Block in index.html (nur Aussehen). Test `tests/handy.js` (nichts breiter als Bildschirm).
 - Teilen: Einladungs-Link + WhatsApp/Kopieren unter dem QR-Code, „App weitergeben“; in der App über `FutterrechnerApp.teilen`.
   App-Version bei Änderungen am Android-Teil erhöhen (`android/app/build.gradle`, zuletzt 4 / 1.3).
@@ -110,6 +114,7 @@ App als APK-Link (`download.html`).
     rufen vor `page.goto` `zugang.neueRechnung(context)` auf.
   - Neu 26.12.: `nachrechnen.js` (unabhängige Formeln gegen gewürfelte Rationen), `dauertest.js` (tippt wahllos durch die App; `node tests/dauertest.js Tipper Startzahl Runden`),
     `erster-start.js`, `testversion-backup.js`, `fm-bullen-regen.js`, `schlechtes-netz.js`, `breite.js` (nichts ragt aus dem Handy-Schirm).
+  - Neu 27.12.: `fuetterungszeit.js`, `neuer-betrieb.js`, `startzuschlag.js` (R17). iPhone: `tests/iphone-kern.js` vorschalten (Aufruf steht oben in der Datei), dann läuft jeder Test im Browser-Kern vom iPhone.
   - Achtung Ports: 5060 ist in Chrome gesperrt (ERR_UNSAFE_PORT).
   - `regeln.test.js` (Rules), `sync.js` (2 Geräte, offline, entfernen), `freigabe.js` (Phase 2), `geraete.js` (Phase 3),
     `bilder.js` (Screenshots nach `tests/.tmp/bilder`).

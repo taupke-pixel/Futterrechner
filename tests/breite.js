@@ -63,6 +63,11 @@ const messen = page => page.evaluate(() => {
               await page.waitForTimeout(lage === "diagramm" ? 350 : 60);
               const m = await messen(page);
               if (lage === "diagramm") { const k = await page.evaluate(() => [...document.querySelectorAll(".fm-diagramm,div:has(> canvas)")].filter(d => d.offsetParent).map(d => { const a = d.getBoundingClientRect(), c = d.querySelector("canvas").getBoundingClientRect(); return Math.round(a.width - c.width) + "/" + Math.round(a.height - c.height); }).filter(z => z.split("/").some(n => Math.abs(n) > 2))); if (k.length) funde.push(`Diagramm füllt seinen Kasten nicht${gross ? ", große Schrift" : ""}: ${k.join(", ")}`); }
+              if (tab === "history") {   // alles aufgeklappt: Karten, Jahre, Monate, Wochen und jeder einzelne Tag (27.12.: „708.0 kg“ ragte bei großer Schrift heraus)
+                await page.evaluate(() => { const zu = historyCollapsed, auf = { ...zu }; ["kategorien", "jahre", "monate", "wochen"].forEach(k => { auf[k] = new Proxy({}, { get: () => true }); }); historyCollapsed = auf; buildHistory(); historyCollapsed = zu; document.querySelectorAll("#history .klapp-pfeil").forEach(x => { const kopf = x.closest("[onclick]"), n = kopf && kopf.nextElementSibling; if (n && n.style.display === "none") n.style.display = "block"; }); });
+                await page.waitForTimeout(100); const h = await messen(page), eng = await page.evaluate(() => [...document.querySelectorAll("#history div")].filter(d => d.offsetParent && getComputedStyle(d).display === "flex" && d.scrollWidth > d.clientWidth + 2).slice(0, 3).map(d => d.textContent.trim().replace(/s+/g, " ").slice(0, 60) + " (" + (d.scrollWidth - d.clientWidth) + " px)"));
+                if (h.seite > 1 || eng.length) funde.push(`History ganz aufgeklappt${gross ? ", große Schrift" : ""}: ${h.seite} px zu breit – ${[...h.liste, ...eng].join(" | ")}`);
+              }
               if (m.seite > 1) funde.push(`${tab}${lage ? " " + lage : ""}${g ? " (" + g + ")" : ""}${gross ? ", große Schrift" : ""}: ${m.seite} px zu breit – ${m.liste.join(" | ")}`);
             }
           }
@@ -88,6 +93,7 @@ const messen = page => page.evaluate(() => {
       ["kuehe", "kuehe2", "faersen", "bullen", "trocken", "kaelber"].forEach(k => { globalCfg[k + "Name"] = lang; data[k].items.forEach(i => { if (!i.type) i.name = lang; }); });
       globalCfg.agfName = lang; globalCfg.mlfName = lang; globalCfg.restbullenName = lang; saveGlobal(); save();
       await db.collection("betriebe").doc(betriebId).collection("geraete").doc(geraeteUid).update({ name: lang + lang });
+      historyData.forEach(e => (e.futter || []).forEach(f => { f.name = lang; }));
       lieferungen.push({ id: 987654321, produkt: "agf", menge: 12345, datum: "2026-12-01" });
       document.getElementById("fm-neu-name") || (fmNeuStallOffen = true, showTab("fressmenge"), fmBauen()); document.getElementById("fm-neu-name").value = lang; document.getElementById("fm-neu-anz").value = "9999"; fmEigenerStallNeu();
       buildCalc(); buildSettings(); buildHistory();
@@ -97,6 +103,15 @@ const messen = page => page.evaluate(() => {
     await zugang.warteAufApp(page, "emulator", true); await page.waitForTimeout(1500);
     await page.evaluate(() => { einfMerken("bullen"); einfOffen = null; einfBauen(); });
     await runde("Bullen");
+    await Promise.all([page.waitForEvent("load", { timeout: 40000 }), page.evaluate(() => { bmLagerUmstellen(true); })]);   // lädt neu
+    await zugang.warteAufApp(page, "emulator", true); await page.waitForFunction(() => bereichLagerGetrennt(), null, { timeout: 20000 }); await page.waitForTimeout(1500);
+    await page.evaluate(async lang => {
+      einfOffen = null; einfBauen();
+      for (const k of ["kuehe", "kuehe2", "faersen", "trocken", "kaelber"]) { if (!data[k]) continue; globalCfg[k + "Name"] = lang; data[k].items.forEach(i => { if (!i.type) i.name = lang; }); }
+      globalCfg.agfName = lang; globalCfg.mlfName = lang; globalCfg.wasserName = lang; globalCfg.restbullenName = lang; saveGlobal(); save(); buildCalc(); buildSettings(); buildHistory();
+    }, LANG); await page.waitForTimeout(900);
+    if (!(await page.evaluate(() => { showTab("settings"); buildSettings(); return !!document.getElementById("bm-start-agf"); }))) schreiben(false, breite + " px: Felder „Startbestand“ nicht da");
+    await runde("Bullen, Lager getrennt, sehr lange Namen");
     await context.close();
   }
   await browser.close(); server.close();
