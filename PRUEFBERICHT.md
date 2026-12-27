@@ -259,6 +259,18 @@ Gemessen beim wiederholten Öffnen mit einem Jahr History. Die Zahlen aus Schrit
 - **Offen, einmal gesehen (Dauertest am Nachmittag, Startzahl 73):** Hauptschalter „Fressmengen-Auswertung“ im Bullen-Bereich beim ersten Gerät kurz aus, beim zweiten an; wenig später auf beiden an. In vier weiteren Dauertests (12 Durchgänge) nicht wieder aufgetreten, Ursache nicht gefunden.
 - iPhone-Kern (WebKit): `fm-abladen-rest`, `fm-plusminus`, `neuer-betrieb` grün.
 
+## Nachgeprüft am 27.12.2026, spät (kg am Tag, Hitze je Futter, Komma, R20 bis R24)
+
+- **Unabhängige Gegenprüfung** durch einen Helfer: elf Funde, zehn behoben, einer (große Schrift auf schmalen Handys) größtenteils. Zwei davon waren Rechenfehler (R23, R24, siehe FEHLER.md). Seine Rechenskripte danach noch einmal:
+  150 gewürfelte Rationen mit Regen/Hitze, 140 Fälle „zusammen mischen“/Restmischung, 525 Prüfungen „kg am Tag“. Übrig bleiben 4 Fälle mit 3 bis 4 kg Wasser (vorher genauso) und eine Rundung um 1 kg in der Anzeige.
+- **Alle 88 Tests** auf dem endgültigen `index.html`. Im ersten Lauf 84 grün. Drei Tests kannten neue Hilfsfunktionen oder den neuen Text nicht (`hitze-rest`, `regen-rest`, `fressmenge-grenzen`), angepasst, danach grün.
+  `klassisch` einmal rot wegen zweier anders geglätteter Buchstaben (nicht sichtbar), danach dreimal grün.
+- **Dauertest** 10.800 Tipper in 9 Durchgängen: ein Fund, ein einmaliger Merker für den Namen der Restmischung war auf dem zweiten Gerät schon gesetzt, auf dem ersten noch nicht (ohne Folgen, wird im Test jetzt übergangen). Wiederholung ohne Fund.
+- Tempo mit echten Zahlen, auf ein Sechstel gebremst: Rechner 102 → 105 ms, Fressmenge 225 → 234 ms, an Tagen mit Regen und Hitze 113 → 161 ms.
+- iPhone-Kern (WebKit): `hitze-je-futter`, `umbenennen-regen`, `kg-am-tag`, `zahlen-komma` grün. `hitze-je-futter` war dort im ersten Lauf rot, weil der Test nicht auf die Datenbank wartete; berichtigt, danach viermal grün.
+  In diesem ersten Lauf bekam auch das zweite Gerät eine Minute lang keine Antwort der Test-Datenbank, danach nicht wieder aufgetreten, Ursache nicht geklärt.
+- Das Erklär-Video ist noch das vom Nachmittag und zeigt teils das alte Aussehen (Entscheidung Fritz: neues Video später).
+
 ## Nicht geprüft
 
 Echte Handys und Tablet · echtes iPhone · echtes Internet und die echte Datenbank · echte Waage, echter Herdenmanager, echtes Wetter.

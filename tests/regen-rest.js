@@ -18,7 +18,7 @@ function hol(name) {
   return src.slice(i, k + 1);
 }
 const namen = ["num", "futterGleich", "futterEinmal", "futterFaktor", "futterName", "restQuellen", "restZiel", "restMenge", "restMischungZeilen", "restZusammensetzung", "restZielTiere", "restRationSicher", "restRation", "restRationSumme", "restHmTiere", "restTiere", "restRechenTiere", "kopie", "defItems",
-  "restAuffuellen", "zusammenPlan", "zusammenPlanFest", "zusammenPlanRechnen", "kuehe2Zusammen", "zusammenSpeichern", "zusammenEintraege", "zusammenEcht2", "futterNameMerken", "fmIso", "fmZuschlagZeile", "fmRegenFaktoren",
+  "restAuffuellen", "restWasserNormal", "fmRestPro0", "zusammenPlan", "zusammenPlanFest", "zusammenPlanRechnen", "kuehe2Zusammen", "zusammenSpeichern", "zusammenEintraege", "zusammenEcht2", "futterNameMerken", "fmIso", "fmZuschlagZeile", "fmRegenFaktoren", "fmMitRegen", "fmMitHitze", "fmOhneRegen", "hzSchluessel", "fmWetterRunden", "fmSilageName",
   "fmRestNassWasser", "fmRestWaageFaktor", "fmRestAbladenGesamt", "fmRegenEchteMengen"];
 const code = `const RESTMISCHUNG_GRUPPEN = ["kuehe","kuehe2","faersen","trocken","kaelber"];
 const RESTMISCHUNG_ZIELE = ["bullen","kuehe","kuehe2","faersen","trocken","kaelber"];

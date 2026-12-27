@@ -118,12 +118,12 @@ async function main() {
       assert.strictEqual((await bewertung()).art, "weniger");
     });
 
-    await pruefe("24 Std.: nach 20 Std. gewogen, roh 20 % → umgerechnet 4,0 % „passt“ (Stunden stehen dabei)", async () => {
+    await pruefe("24 Std.: nach 20 Std. gewogen, roh 20 % → umgerechnet 4,0 % „passt“ (steht dabei)", async () => {
       await anlegen([[3, 4], [2, 4], [1, 20, 20]]);
       const b = await bewertung();
       assert(Math.abs(b.reihe.find(t => t.d === iso(tagMinus(1))).std - 20) < 1e-6, JSON.stringify(b.reihe));
       assert(Math.abs(b.quote - 4) < 1e-9, JSON.stringify(b));
-      assert.strictEqual(b.text, "Rest von gestern 4,0 % (nach 20 Std., auf 24 Std. gerechnet) · passt");
+      assert.strictEqual(b.text, "Rest von gestern 4,0 % (auf 24 Std. gerechnet) · passt");
     });
 
     await pruefe("24 Std.: nach 18 Std. gewogen, roh 8 % → umgerechnet kleiner (0 %) → „mehr“, nicht „weniger“", async () => {
@@ -131,15 +131,15 @@ async function main() {
       const b = await bewertung();
       assert(b.quote < 8, JSON.stringify(b));
       assert.strictEqual(b.art, "mehr", JSON.stringify(b));
-      assert(b.vorschlag.grund.includes("(nach 18 Std., auf 24 Std. gerechnet)"), b.vorschlag.grund);
+      assert(b.vorschlag.grund.includes("(auf 24 Std. gerechnet)"), b.vorschlag.grund);
     });
 
-    await pruefe("Nach „übernehmen“: Vortag liegt vor der Änderung → zählt mit dem alten Zuschlag: „schon gesenkt auf 1 %“, kein zweiter Vorschlag (17.12.)", async () => {
+    await pruefe("Nach „übernehmen“: Vortag liegt vor der Änderung → zählt mit dem alten Zuschlag: „heute schon auf +1 % gesenkt“, kein zweiter Vorschlag (17.12.)", async () => {
       await anlegen([[3, 4], [2, 4], [1, 7]]);
       await page.evaluate(() => fmVorschlagRestUebernehmen("g1", "kuehe"));
       const b = await bewertung();
       assert.strictEqual(b.art, "ok", JSON.stringify(b));
-      assert(b.text.includes("(bei 4 %)") && b.text.endsWith(" · schon gesenkt auf 1 %"), b.text);
+      assert(b.text.endsWith(" · heute schon auf +1 % gesenkt"), b.text);
       assert.strictEqual(b.vorschlag, null);
     });
 

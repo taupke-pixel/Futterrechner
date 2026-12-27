@@ -163,7 +163,7 @@ function imBrowser() {
     const kasten = karte(k).querySelector(".fm-wetter-vorschlag"); if (!(mehr > 0.000001)) { if (kasten) throw new Error("Regen-Kasten ohne Mehrmenge: " + kasten.textContent); return lage; }
     if (!kasten) throw new Error("Regen-Kasten fehlt (mehr " + mehr + ")");
     let wWeg = 0; soll.forEach(i => { if (i.type === "wasser" && i.kg > 0) { const neu = Math.max(0, r2(i.kg - mehr)); wWeg += i.kg - neu; i.kg = neu; } });
-    nah(zahl(kasten.querySelector("b").textContent.replace("+", "")), mehr * n, 0.51, "Regen-Kasten Futter"); const m = kasten.querySelector(".rz-klein").textContent.match(new RegExp(globalCfg.wasserName + " −([0-9.,]+) kg")); nah(m ? zahl(m[1]) : 0, wWeg * n, 0.51 + 0.011 * n, "Regen-Kasten Wasser");   // gerundet wird je Tier auf 0,01 kg
+    nah(kasten.querySelector("b") ? zahl(kasten.querySelector("b").textContent.replace("+", "")) : 0, mehr * n, 0.51, "Regen-Kasten Futter"); const m = kasten.querySelector(".rz-klein").textContent.match(new RegExp(globalCfg.wasserName + " −([0-9.,]+) kg")); nah(m ? zahl(m[1]) : 0, wWeg * n, 0.51 + 0.011 * n, "Regen-Kasten Wasser");   // gerundet wird je Tier auf 0,01 kg
     fmWetterZuletzt2 = 0; fmWetterUebernehmen(k); const z = tabelle(karte(k).querySelector("table")), da = soll.filter(i => i.kg > 0); if (z.length !== da.length) throw new Error("Regen: Zeilen"); let lauf = 0;
     da.forEach((i, j) => { lauf += i.kg * n; nah(zahl(z[j][1]), i.kg * n, 0.051, "Regen: Tabelle " + z[j][0]); nah(zahl(z[j][2]), lauf, 0.051, "Regen: Summe " + z[j][0]); });
     const h = summen(l.filter(i => i.type !== "wasser"), i => i.kg * n), wS = soll.filter(i => i.type === "wasser").reduce((x, i) => x + i.kg * n, 0); if (wS > 0) h[globalCfg.wasserName] = wS;

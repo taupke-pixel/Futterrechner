@@ -164,16 +164,16 @@ async function main() {
       nah(r.kg, 713.6, 1e-9, "Menge im Spiegel"); assert(r.gleich, "Spiegel hat die Einstellungen gespeichert");
     });
 
-    const F = 3.2 * 223 / 254;
+    const F = 3.2 * 223 / 254, K = 714 / 713.6;   // K: die Karte lädt ganze kg (714) – Felder und grüne Zeilen teilen die Karte auf (R20, 27.12.2026)
     const einrichtung = () => A.evaluate(() => { showTab("fressmenge"); fmEinrichtungZu = false; fmZu["k:restbullen"] = false; fmZu["k:kuehe"] = false; fmBauen(); });
     const feld = id => A.locator(`#fm-staelle tr.fm-zeile`, { hasText: id }).locator(".fm-stall-kg");
 
-    await pruefe("Einrichtung: je Stall der Gruppe ohne Reste ein Feld „kg am Tag“ (leer, grau die Schätzung der App); Kuhgruppe ohne Feld", async () => {
+    await pruefe("Einrichtung: je Stall ein Feld „kg am Tag“ mit der Menge aus dem Rechner, auch bei den Kühen (Fritz 27.12.2026: alles gleich)", async () => {
       await einrichtung();
-      assert.strictEqual(await feld("Scheune").inputValue(), ""); assert.strictEqual(await feld("Schweinestall").inputValue(), "");
-      assert.strictEqual(await feld("Scheune").getAttribute("placeholder"), String(Math.round(143 * F * 10) / 10).replace(".", ","));
-      assert.strictEqual(await feld("Schweinestall").getAttribute("placeholder"), String(Math.round(111 * F * 10) / 10).replace(".", ","));
-      assert.strictEqual(await A.evaluate(() => [...document.querySelectorAll("#fm-staelle tr.fm-zeile")].filter(z => { const w = z.querySelector("select.fm-zuordnung"); return w && w.value === "k:kuehe"; }).reduce((n, z) => n + z.querySelectorAll(".fm-stall-kg").length, 0)), 0, "Kuhställe ohne Feld");
+      await A.evaluate(() => { fmMengeUebernehmen("restbullen", fmGruppeMenge(fmCfg.gruppen[1]).kg); fmBauen(); });
+      assert.strictEqual(await feld("Scheune").inputValue(), String(Math.round(143 * F * K * 10) / 10).replace(".", ","));
+      assert.strictEqual(await feld("Schweinestall").inputValue(), String(Math.round(111 * F * K * 10) / 10).replace(".", ","));
+      assert.strictEqual(await A.evaluate(() => [...document.querySelectorAll("#fm-staelle tr.fm-zeile")].filter(z => { const w = z.querySelector("select.fm-zuordnung"); return w && w.value === "k:kuehe"; }).reduce((n, z) => n + z.querySelectorAll(".fm-stall-kg").length, 0)), 1, "Kuhstall ohne Feld");
       assert((await A.locator('#fm-staelle').innerText()).includes("kg am Tag"));
     });
 
@@ -181,14 +181,14 @@ async function main() {
       await feld("Schweinestall").fill("200"); await feld("Schweinestall").press("Tab");
       const r = await A.evaluate(() => { const g = fmCfg.gruppen[1], z = Object.fromEntries(fmAbladenZeilen(g).map(x => [x.p.id, x.menge]));
         return { z, kg: fmGruppeMenge(g).kg, f: fmLern(g).faktor, gesp: JSON.parse(localStorage.getItem("fressmenge")).stallHand, teil: "stallHand" in fmTeile(fmCfg) }; });
-      nah(r.z.schwein, 200, 1e-9, "Schweinestall"); nah(r.z.scheune, 143 * F, 1e-9, "Scheune"); nah(r.kg, 143 * F + 200, 1e-9, "Gruppe");
+      nah(r.z.schwein, 200, 1e-9, "Schweinestall"); nah(r.z.scheune, 401.98, 0.01, "Scheune"); nah(r.kg, 143 * F + 200, 1e-9, "Gruppe");
       nah(r.f, F, 1e-12, "Lernfaktor unverändert");
       nah(r.gesp.schwein.f, 200 / F / 111, 1e-12, "gemerkt als Korrektur zur Schätzung (seit 11.12.)"); assert(!("tm" in r.gesp.schwein), "alte Form tm"); assert(r.teil, "stallHand wird nicht abgeglichen");
       assert.strictEqual(await feld("Schweinestall").inputValue(), "200");
     });
 
     await pruefe("Menge geht mit: 20 statt 19 Tiere → 200 × 20/19 kg; Lernfaktor +10 % → beide Ställe +10 %", async () => {
-      const r = await A.evaluate(() => { const g = fmCfg.gruppen[1], z = () => Object.fromEntries(fmAbladenZeilen(g).map(x => [x.p.id, x.menge]));
+      const r = await A.evaluate(() => { const g = fmCfg.gruppen[1], z = () => Object.fromEntries(fmAbladenZeilen(g, fmGruppeMenge(g).kg).map(x => [x.p.id, x.menge]));
         const e = fmStall.eintraege.schwein, alt = JSON.stringify(e); e.anzahl = 20; e.gruppen.forEach(x => x.anzahl *= 20 / 19); const a = z(); Object.assign(e, JSON.parse(alt));
         const l = fmLern(g), f0 = l.faktor; l.faktor *= 1.1; const b = z(); l.faktor = f0;
         return { a, b }; });
@@ -197,7 +197,7 @@ async function main() {
     });
 
     await pruefe("Tiere werden älter (Jungrinder 270–299 → 390–419 Tage): Schweinestall wächst mit (200 × neue Schätzung ÷ 111); alte Form { tm } → einmalig { f }, heute gleiche Menge (Wunsch Fritz 11.12.)", async () => {
-      const r = await A.evaluate(() => { const g = fmCfg.gruppen[1], z = () => Object.fromEntries(fmAbladenZeilen(g).map(x => [x.p.id, x.menge]));
+      const r = await A.evaluate(() => { const g = fmCfg.gruppen[1], z = () => Object.fromEntries(fmAbladenZeilen(g, fmGruppeMenge(g).kg).map(x => [x.p.id, x.menge]));
         const e = fmStall.eintraege.schwein, alt = JSON.stringify(e), hand = JSON.stringify(fmCfg.stallHand);
         e.gruppen[0].altersklasse = "390–419"; const neu = fmStallBedarf(e, false, true).tm, a = z(); Object.assign(e, JSON.parse(alt));
         fmCfg.stallHand.schwein = { tm: 200 / fmLern(g).faktor / fmGruppeMenge(g).tsFaktor / 19 }; const b = z(), form = Object.keys(fmCfg.stallHand.schwein);

@@ -249,6 +249,13 @@ still den neuen Start-Wert, die Karte rechnete aber weiter mit dem alten. Jetzt 
 Test: `tests/startzuschlag.js`.
 **R18 (gefunden beim Aufnehmen des Videos, behoben 27.12.2026, nur Anzeige, Fritz bekommt Beispiel gemeldet):** ✅ Zwei Ställe an einer Mischung, grüne Zeile antippen, „anders abgeladen“: Dort stand „Gerechnet: 0 kg“ statt z. B. 2068 kg, und „Übernehmen“ wurde
 abgelehnt. Betroffen: Mischungen mit Resten (Kühe) und Gruppen, für die noch keine Menge geschätzt ist. Jetzt gilt das Gesamtgewicht der Karte, wie in den grünen Zeilen. Gruppen mit Schätzung lernen genau wie vorher. Test: `tests/fm-abladen-rest.js`.
+**R19 (gefunden 27.12.2026 beim Einbau der Ortsfrage, behoben, Fritz bekommt es gemeldet):** ✅ „Standard wiederherstellen“ unter Erweitert löschte auch den Wetter-Standort. Dort stand weiter „Jetzt: Straubing“, das Wetter (und damit der
+Regen- und Hitze-Vorschlag) kam aber wieder aus der Voreinstellung (Gegend von Fritz). Der Ort bleibt jetzt erhalten, alle Rechenwerte gehen wie bisher auf den Standard. Test: `tests/ort-fragen.js`.
+**Ort fürs Wetter (Freigabe Fritz 27.12.2026):** ✅ Neue Betriebe werden unter Fressmenge › „Einrichten“ nach dem Ort gefragt, bis er eingetragen ist. Fertig eingerichtete Betriebe nicht. Der Bullen-Bereich übernimmt den Ort vom
+Milchvieh, solange dort keiner steht. Bis zum Eintragen gilt weiter die Voreinstellung. Gleicher Test.
+**Feld „Was die App gelernt hat“ aufgelöst (Freigabe Fritz 27.12.2026):** ✅ Welches Futter gemeint ist („Schnitt 5“ = „Gras 05-25/Dairy“), wählt man jetzt bei den Futtermitteln aus, und zwar für jedes Futter der Rationen ohne eigene Werte
+(vorher nur für Futter von draußen). Futter für den Regenzuschlag ist auch sichtbar, wenn die App vorschlägt; Hitze steht unter Erweitert › Wetter. Gelernt wird weiter wie bisher.
+Eine Stelle rechnet anders: Ein beim Regenzuschlag ausgeschaltetes Futter bekommt jetzt auch dann keinen Zuschlag, wenn die App selbst vorschlägt (vorher galt „aus“ dort nicht). Bei Fritz ist kein Futter ausgeschaltet. Test: `tests/gelernt-aufgeloest.js`.
 
 **Prozent neben der Tierzahl: „+“ und „−“ zum Auswählen (Wunsch Fritz 27.12.2026):** ✅ Vorher musste das Minus getippt werden (fehlt auf vielen Handy-Tastaturen), und bei Mischungen mit Resten war Minus gesperrt (0 bis 50).
 Jetzt −50 bis 50. Beispiel 60 Kühe, 50 kg je Kuh, −5 % = 57 Tiere = 2850 kg. Zwei Stellen rechnen nur dann anders, wenn der Zuschlag schon im Minus steht: Bei zu viel Rest wird nicht wieder „mehr“ vorgeschlagen (sonst −3 % → 0 %),
@@ -256,6 +263,26 @@ und eine mit kilo eingetippte Gesamtmenge lässt das Minus stehen (sonst auf 0 %
 **Zu breite Zeilen (Dauertest 27.12.2026, nur Anzeige):** ✅ In der aufgeklappten History schob ein langer Futtername („Milchleistungsfutter“) auf schmalen Handys und bei großer Schrift die kg aus dem Bild, ebenso beim
 „Startbestand“ (Bullenmast, Lager getrennt), beim Rationsvergleich und beim Rationswechsel. Lange Namen brechen jetzt um. `tests/breite.js` klappt dafür die ganze History auf (auf dem Stand davor rot).
 Kein Fehler der App: „Start hängt“ in den ersten Läufen kam vom Prüfprogramm (Neuladen ohne Netz, im Test gibt es dafür keine Ablage auf dem Gerät); „ohne Internet starten“ prüft `tests/offline.js`.
+
+**R20 (Fund Fritz 27.12.2026, behoben, wird mit Beispielen gemeldet):** ✅ „kg am Tag“ stand nur bei Ställen ohne Reste und kam aus einer eigenen Schätzung, die nicht zur Karte passte. Beispiel Trockensteher: gemischt 614 kg, im Reiter
+Fressmenge standen 789 kg. Jetzt steht bei jedem Stall ein Wert, und alle zusammen ergeben die Karte. Eine Eingabe ändert die Karte mit; ein von Hand festgelegter Stall behält genau seine kg (Wunsch 08.12.). Auch der Vorschlag „9 % mehr –
+übernehmen“ ohne Reste geht jetzt von der Karte aus: Karte 676 kg → 737 kg (vorher 612 kg, also weniger als vorher). Tests: `tests/kg-am-tag.js`, `tests/fressmenge-richtwerte.js`, `tests/fressmenge-waage2.js`.
+**Regen und Hitze je Futter (Wunsch Fritz 27.12.2026):** ✅ Einstellungen › „Regen und Hitze“ mit zwei Reitern. Hitze: je Futter „ab … °C weniger/mehr … %“, bis vier Temperaturen, es zählt die höchste Temperatur von morgen. Von sich aus aus; auch der
+gelernte Hitze-Vorschlag kommt erst mit „Von der App vorschlagen lassen“ (vorher immer an). Regen und Hitze gelten jetzt zusammen (vorher bei Regen nur Regen). Der Kasten zeigt, was der Wagen wirklich mehr oder weniger bekommt, auch bei der
+Restmischung mit Rest im Wagen (vorher stand dort der Wert für die ganze Ration). Von Hand festgelegte Ställe gehen bei Regen/Hitze mit. Umbenanntes Futter behält seine Prozente. Test: `tests/hitze-je-futter.js`.
+**Zahlen mit Komma, überflüssige Texte weg (Wunsch Fritz 27.12.2026, nur Anzeige):** ✅ „21,%“ kam von zu schmalen Feldern. Rechner und History zeigen mit eingeschalteter Fressmenge Komma statt Punkt. Test: `tests/zahlen-komma.js`.
+**R21 (gefunden 27.12.2026 im großen Testlauf, behoben, wird gemeldet):** ✅ Zwei Änderungen kurz hintereinander: Kam die Antwort der Datenbank auf die erste an, als die zweite schon unterwegs war, galt kurz wieder der ältere Stand. Meist trug
+die App die Eingabe gleich wieder ein. In einem ganz neuen Bereich (Bullen, erste Ration sofort eingetragen) blieb das Wasser aber auf 0, in etwa jedem zehnten Versuch unter Last. Jetzt wartet die App, bis die eigene Änderung bestätigt ist.
+Vorher 4 von 35 Läufen falsch, jetzt 0 von 54. Test: `tests/spaeter-stand.js`.
+**R22 (gefunden 27.12.2026 im großen Testlauf, behoben, wird gemeldet):** ✅ Bullen-Lager getrennt und kurz danach wieder gemeinsam: Die App trug die gelöschte Einstellung selbst wieder ein, das Lager sprang auf „getrennt“ zurück. Später
+umgestellt, wäre der falsche Hinweis „Ein Gerät mit der alten App hat neuere Werte überschrieben“ gekommen. Vorher fast jeder Versuch falsch, jetzt 25 von 25 richtig. Test: `tests/lager-zusammen.js`.
+**R23 (Fund der unabhängigen Gegenprüfung 27.12.2026, behoben, wird gemeldet):** ✅ Futter umbenannt, während heute eine Regen-/Hitze-Anpassung galt: Die App fand das Futter am nächsten Tag nicht wieder, die gekürzte Menge blieb für immer
+stehen. Beispiel: Mais 20 kg, Hitze −10 % → 18 kg, umbenannt → vorher ab dem nächsten Tag weiter 18 kg, jetzt wieder 20 kg. Test: `tests/umbenennen-regen.js`.
+**R24 (Fund der unabhängigen Gegenprüfung 27.12.2026, behoben, wird gemeldet):** ✅ Restmischung mit Wasser in der Ration, Regen: Der Regen kürzt das Wasser, die App füllte das fehlende Gewicht aber mit allen Futtern wieder auf. Beispiel 50 Tiere, Mais 14 /
+Stroh 2 / AGF 1 / Wasser 4 kg, Mais +10 %: Mais 823,5 → 770, Stroh 106,9 → 100, AGF 54 → 50, Wasser 140,4 → 130 kg; Tabelle 1124,9 neben „Gesamt 1050“ → beide 1050. Ohne Wasser in der Ration (Betrieb Fritz) ändert sich nichts.
+**Kleineres aus der Gegenprüfung (behoben):** ✅ Tierzahl und Zielgewicht der Restmischung an Regen-/Hitzetagen, Kasten bei „zusammen mischen“ nach dem Übernehmen, Leeren eines von Hand festgelegten Stalls, große Schrift auf schmalen Handys.
+**Bleibt so, nur gemeldet:** „Zusammen mischen“ bei Regen, wenn Gruppe 2 wegen nasser Silage weniger Wasser bräuchte, als in der Grundmischung schon ist: 3 bis 4 kg Wasser zu viel auf 2,6 bis 5,8 t. War vorher genauso, der Kasten nennt den echten Wert.
+Ändern zwei Geräte denselben Wert in schneller Folge, stand in der Datenbank einmal in 14 Runden noch der alte Wert, obwohl beide Geräte den richtigen zeigten. Ursache offen.
 
 **Alte und neue App gleichzeitig:** Tippt ein altes Gerät im selben Augenblick (oder ohne Netz) in derselben Karte, kann seine Eingabe verloren
 gehen – seltener als heute mit zwei alten Geräten, vorbei, sobald alle neu geladen haben. Löschen alt und neu denselben Eintrag, bucht das Lager doppelt zurück.

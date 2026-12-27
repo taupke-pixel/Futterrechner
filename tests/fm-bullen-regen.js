@@ -15,7 +15,7 @@ async function main() {
   let fehler = 0;
   const pruefe = async (name, fn) => {
     try { await fn(); console.log("✔ " + name); }
-    catch (e) { fehler++; console.log("✘ " + name + "\n   " + e.message.split("\n").slice(0, 14).join("\n   ")); }
+    catch (e) { fehler++; console.log("✘ " + name + "\n   " + e.message.split("\n").slice(0, 3 * 14).join("\n   ")); }
   };
   const meldungen = [];
   const context = await browser.newContext({ timezoneId: "Europe/Berlin", locale: "de-DE", viewport: { width: 400, height: 860 } });

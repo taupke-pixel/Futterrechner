@@ -144,7 +144,7 @@ async function main() {
         return { text, text2: b2 ? b2.innerText : "", html: b ? b.innerHTML : "" };
       });
       assert(r.text.includes("Ohne Nährwerte") && r.text.includes("Trockensteher: Trans 100") && r.text.includes("Kälber: Glycerin") && !r.html.includes("Glycerin ,") && !r.html.includes("Glycerin </b>"), r.text);
-      assert(!/Salz|Wasser\b:/.test(r.text) && r.text.includes("genauso nennen oder neues PDF hochladen"), r.text);
+      assert(!/Salz|Wasser\b:/.test(r.text) && r.text.includes("welches Futter gemeint ist, oder die Werte dort eintragen"), r.text);
       assert(r.text2.includes("Trans 100") && !r.text2.includes("Glycerin"), r.text2);
       const weg = await page.evaluate(() => { fmCfg.komponenten["Trans 100"] = [{ ab: "2026-11-05", ts: 98, nel: 0, rp: 0, nxp: 0, rnb: 0, ca: 6, p: 0, preis: 446 }]; fmBauen(); return !document.getElementById("fm-ohne-werte"); });
       assert(weg, "Kasten bleibt, obwohl alle Werte da sind");

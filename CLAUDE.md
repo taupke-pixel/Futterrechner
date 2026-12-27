@@ -90,6 +90,12 @@ App als APK-Link (`download.html`).
   Ganz neue Betriebe starten mit eingeschalteter Fressmenge (`neuerBetriebStarten`; in Tests aus über `window.neuerBetriebTestAus`), bestehende bleiben wie sie sind.
   Fenster „Neu im Futterrechner“ einmal je Gerät, auch bei ausgeschalteter Fressmenge (`EINF_NEU`: bei einem neuen großen Update dort die Kennung ändern und das Video neu machen, siehe `werkzeuge/video/ANLEITUNG.md`).
   Mariä Himmelfahrt zählt beim Bestelltag weiter nicht mit (Entscheidung Fritz).
+  Ort fürs Wetter: vierter Schritt im Kasten „Einrichten“ (`fmErsteSchritte`); `fmCfg.ortFragen` hält den Kasten offen, bis der Ort da ist (nur Betriebe, die beim Einschalten noch nichts eingerichtet haben); Bullen übernehmen ihn (`bmOrtUebernehmen`).
+  Feld „Was die App gelernt hat“ gibt es nicht mehr: Futter-Zuordnung bei den Futtermitteln (`fmTsZuordnungHtml`), Regen und Hitze unter Einstellungen › „Regen und Hitze“ („aus“ gilt auch, wenn die App vorschlägt: `rzGelernt`).
+  Hitze je Futter (`fmCfg.hitzeZuschlag`, Funktionen `hz…`): Stufen „ab °C, weniger/mehr %“, von sich aus aus, zählt die höchste Temperatur von morgen; zusammen mit Regen Art „beides“. Kasten-kg = wirkliche Änderung im Wagen (`fmWagenRest`, `fmWagenZusammen`).
+  „kg am Tag“ bei jedem Stall aus der Karte (R20: `fmKartenKg`, `fmStallTeile`), Handmengen bleiben genau. Anzeige mit Komma nur bei Fressmenge/Bullen (`kommaZeigen`; in Tests aus über `window.zahlenPunktTest`).
+  Fritz will keine kleinen Erklär- oder Zähltexte („2 geändert“, „bei 142 Tieren“). Vor dem Melden jede Seite als Käufer ansehen (360/393 px, dunkel).
+  Speichern: Stände, die vor einer eigenen, noch unbestätigten Änderung entstanden, warten (`cloud.schickt`/`cloud.spaeter`, R21); gelöschte Einstellungen mit Vermerk (R22).
   Prozent neben der Tierzahl: antippen → „+“/„−“ wählen (`fmProzentBearbeiten`). Kühe mit Resten dürfen jetzt von Hand auch ins Minus (−50 … 50); Vorschläge gehen von sich aus weiter nie unter 0 %.
   Das Video `einfuehrung.mp4` ist ein Rundgang von null durch die ganze App (für Leute, die sie noch nicht kennen); bei den Bullen nur die Unterschiede zu den Kühen. Wunsch Fritz: alles erklärt, ohne offene Fragen, aber nicht endlos.
 - Handy-Ansicht: zweiter `<style>`-Block in index.html (nur Aussehen). Test `tests/handy.js` (nichts breiter als Bildschirm).
@@ -116,7 +122,7 @@ App als APK-Link (`download.html`).
     rufen vor `page.goto` `zugang.neueRechnung(context)` auf.
   - Neu 26.12.: `nachrechnen.js` (unabhängige Formeln gegen gewürfelte Rationen), `dauertest.js` (tippt wahllos durch die App; `node tests/dauertest.js Tipper Startzahl Runden`),
     `erster-start.js`, `testversion-backup.js`, `fm-bullen-regen.js`, `schlechtes-netz.js`, `breite.js` (nichts ragt aus dem Handy-Schirm).
-  - Neu 27.12.: `fuetterungszeit.js`, `neuer-betrieb.js`, `startzuschlag.js` (R17), `fm-plusminus.js` (+/− neben der Tierzahl), `fm-abladen-rest.js` (R18, Fenster „Anders abgeladen?“). iPhone: `tests/iphone-kern.js` vorschalten (Aufruf steht oben in der Datei), dann läuft jeder Test im Browser-Kern vom iPhone.
+  - Neu 27.12.: `fuetterungszeit.js`, `neuer-betrieb.js`, `startzuschlag.js` (R17), `fm-plusminus.js` (+/− neben der Tierzahl), `fm-abladen-rest.js` (R18, Fenster „Anders abgeladen?“), `ort-fragen.js` (Ort fürs Wetter, R19), `gelernt-aufgeloest.js`, `hitze-je-futter.js`, `kg-am-tag.js` (R20), `zahlen-komma.js`, `spaeter-stand.js` (R21), `lager-zusammen.js` (R22), `umbenennen-regen.js` (R23, R24: `restWasserNormal`, `fmRestPro0`). iPhone: `tests/iphone-kern.js` vorschalten (Aufruf steht oben in der Datei), dann läuft jeder Test im Browser-Kern vom iPhone.
   - Achtung Ports: 5060 ist in Chrome gesperrt (ERR_UNSAFE_PORT).
   - `regeln.test.js` (Rules), `sync.js` (2 Geräte, offline, entfernen), `freigabe.js` (Phase 2), `geraete.js` (Phase 3),
     `bilder.js` (Screenshots nach `tests/.tmp/bilder`).

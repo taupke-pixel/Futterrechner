@@ -22,7 +22,7 @@ async function main() {
     });
     await page.evaluate(() => fmHauptschalter(true)); await page.waitForTimeout(1200); await page.evaluate(() => showTab("calc"));
     await pruefe("Jede leere Karte zeigt „+ Futter eintragen“; Speichern ohne Futter sagt, was fehlt", async () => {
-      assert.strictEqual(await page.locator(".karte-leer").count(), 6);
+      assert.strictEqual(await page.locator(".karte-leer").count(), 7);
       await page.evaluate(() => saveHistory("kuehe")); assert(meldungen.some(m => m.includes("Nichts zu speichern"))); assert.strictEqual(await page.evaluate(() => historyData.length), 0);
     });
     for (const k of ["kuehe", "trocken"]) await pruefe(`Knopf führt zur Ration (${k}), eine leere Zeile ist offen, Einheit steht dahinter`, async () => {

@@ -43,7 +43,7 @@ const messen = page => page.evaluate(() => {
           if (tab === "fressmenge" && !(await page.evaluate(() => fmAn()))) continue;
           const lagen = tab === "fressmenge" ? ["einrichtung", "erweitert", "diagramm", "liste"] : [""];
           for (const lage of lagen) {
-            const gruppen = lage === "erweitert" ? await page.evaluate(() => [...FM_ERW_GRUPPEN.map(g => g[0]), "Herdenmanager", "Standard-Fressmengen (Gruppen ohne Reste)", "Was die App gelernt hat"]) : lage === "diagramm" || lage === "liste" ? await page.evaluate(() => fmGruppen().map(g => g.id)) : [""];
+            const gruppen = lage === "erweitert" ? await page.evaluate(() => [...FM_ERW_GRUPPEN.map(g => g[0]), "Herdenmanager", "Standard-Fressmengen (Gruppen ohne Reste)"]) : lage === "diagramm" || lage === "liste" ? await page.evaluate(() => fmGruppen().map(g => g.id)) : [""];
             for (const g of gruppen) {
               await page.evaluate(([tab, lage, g]) => {
                 document.querySelectorAll("details").forEach(d => { d.open = true; });

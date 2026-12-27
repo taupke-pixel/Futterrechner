@@ -184,7 +184,7 @@ async function main() {
       const r = await page.evaluate(() => ({ h: document.getElementById("edit-restbullen").style.display, kopf: document.querySelector("#restquellen-wahl .history-header").textContent.trim(), text: document.getElementById("restquellen-wahl").textContent, name: !!document.querySelector(".fm-rest-name") }));
       assert.strictEqual(r.h, "none");
       // seit 491eae8 (02.12.): mit Fressmenge heißt der alte Standardname „Restmischung Bullen“ einmalig „Restmischung“
-      assert(r.kopf.includes("Restmischung") && !r.kopf.includes("Bullen"), r.kopf);
+      assert(r.kopf.includes("Woher die Reste kommen") && !r.kopf.includes("Bullen"), r.kopf);
       assert(r.name && r.text.includes("Reste kommen von") && !r.text.includes("Gemischt für") && !r.text.includes("Restmischung ist für"), r.text);
     });
 
@@ -228,7 +228,7 @@ async function main() {
       assert.deepStrictEqual(await page.evaluate(() => historyData.find(e => e.kategorie === "restbullen").reste), { kuehe: 140 });
     });
 
-    await pruefe("Nach „Übernehmen“ verschwindet der Vorschlag: der Rest davor zählt mit dem alten Zuschlag („schon erhöht auf 8 %“, 17.12.)", async () => {
+    await pruefe("Nach „Übernehmen“ verschwindet der Vorschlag: der Rest davor zählt mit dem alten Zuschlag („heute schon auf +8 % erhöht“, 17.12.)", async () => {
       const r = await page.evaluate(() => {
         const g = fmGruppeZuKarte("kuehe"); delete g.zuschlagSeit; g.zuschlag = 4;
         historyData = historyData.filter(e => e.kategorie !== "restbullen" && e.kategorie !== "kuehe");
@@ -246,7 +246,7 @@ async function main() {
         return { vor: vor.art, nach: nach.art, text: nach.text, knopf: !!box.querySelector("button.save-btn"), zuschlag: g.zuschlag };
       });
       assert.strictEqual(r.vor, "mehr"); assert.strictEqual(r.nach, "ok"); assert.strictEqual(r.zuschlag, 8);   // leergefressen: 4 + (4 − 0)
-      assert(r.text.endsWith(" · schon erhöht auf 8 %"), r.text);
+      assert(r.text.endsWith(" · heute schon auf +8 % erhöht"), r.text);
       assert(!r.knopf, "Übernehmen-Knopf noch da");
     });
 
@@ -336,7 +336,7 @@ async function main() {
       assert.deepStrictEqual(r.nach, [21.2, 15.9, 1, 3]);
       assert.deepStrictEqual(r.hist.slice(0, 3), [["Grassilage", 800], ["Maissilage", 600], ["Heu", 40]], JSON.stringify(r.hist));
       assert.deepStrictEqual(r.morgen, [20, 15, 1, 3]);
-      assert(r.lern.startsWith("Regen: gelernt – bei 5 mm Regen etwa Grassilage +4 %"), r.lern);
+      assert(r.lern.startsWith("Regen: gelernt – bei 5 mm Regen etwa Grassilage +4\u00a0%"), r.lern);
     });
 
     await pruefe("Regen je Silage getrennt: Waage Schnitt 5 +4,5 %, Schnitt 2 +8,8 %, Mais +16 % → jede Silage bekommt ihren eigenen Zuschlag (Kasten, übernehmen, History echt, nasse Reste)", async () => {
@@ -370,6 +370,7 @@ async function main() {
       assert.deepStrictEqual(r.nach, [12.6, 6.54, 32.48, 1], JSON.stringify(r));
       assert.deepStrictEqual(r.hist.slice(0, 4), [["Schnitt 5", 480], ["Schnitt 2", 240], ["Mais", 1120], ["Heu", 40]], JSON.stringify(r.hist));
       assert.deepStrictEqual(r.morgen, [12, 6, 28, 1]);
+      r.lern = r.lern.replace(/\u00a0/g, " ");
       assert(r.lern.includes("Schnitt 5 +2 %") && r.lern.includes("Schnitt 2 +4 %") && r.lern.includes("Mais +8 %"), r.lern);
       // Wasser: (12×4,5 + 6×8,8 + 28×16)/47 % = 11,8 % → 300/1,118 = 268
       assert(r.nass.includes("300 → 268 kg"), r.nass);

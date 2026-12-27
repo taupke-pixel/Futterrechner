@@ -110,7 +110,7 @@ async function main() {
       const zeile = () => page.locator(`#settings .sort-row:has(input[type=number][oninput*="data['kuehe'].items[${alt.i}]"])`);
       assert(!(await zeile().isVisible()), "0-kg-Zeile sollte ausgeblendet sein");
       const plus = page.locator("#edit-kuehe ~ .futter-plus").first();
-      assert(/\+ Futter \(\d+ leere ausgeblendet\)/.test(await plus.innerText()), await plus.innerText());
+      assert(/^\s*\+ Futter\s*$/.test(await plus.innerText()), await plus.innerText());
       for (let n = 0; n < 30 && !(await zeile().isVisible()); n++) await plus.click();
       assert(await zeile().isVisible(), "„+ Futter“ zeigt die leere Zeile");
       const feld = zeile().locator("input[type=number]");

@@ -59,16 +59,17 @@ async function main() {
       assert.strictEqual(await page.locator(".fm-korrektur").count(), 0);
     });
 
-    await pruefe("Phase B mit 60 Tagen: Regen und Hitze gelernt (Fressmenge −6,5 % an solchen Tagen); Lernstand in „Erweitert“", async () => {
+    await pruefe("Phase B mit 60 Tagen: Regen und Hitze gelernt (Fressmenge −6,5 % an solchen Tagen); Lernstand unter „Regen und Hitze“", async () => {
       await anlegen(60, n => wetterTag(n) ? 200 : 80);
       const e = await page.evaluate(() => [fmLernErgebnis("regen"), fmLernErgebnis("hitze")]);
       assert(e[0].gelernt && e[1].gelernt, JSON.stringify(e));
       assert(e[0].betroffen >= 15 && e[0].normal >= 15, JSON.stringify(e[0]));
       // je Tier 45 statt 48 kg, Mittel 46 kg: 45/46 − 48/46 = −6,5 %
       assert(e[0].wirkung < -0.05 && e[0].wirkung > -0.08, JSON.stringify(e[0]));
-      await page.evaluate(() => { fmEinrichtungZu = false; fmErweitertZu = false; fmBauen(); });
-      assert((await page.textContent("#fm-erweitert")).includes("Regen: lernt noch (0 von 5 Regentagen mit Waage-Eintrag)"), "Regen lernt jetzt über die Waage");
-      assert((await page.textContent("#fm-erweitert")).includes("Hitze: gelernt – an Hitzetagen −"));
+      assert.strictEqual(await page.evaluate(() => fmHitzeVorschlag()), null, "Hitze von der App vorschlagen lassen ist von sich aus aus (27.12.2026)");
+      await page.evaluate(() => { fmCfg.hitzeZuschlag = { lernen: true }; fmEinrichtungZu = false; fmErweitertZu = false; fmBauen(); });
+      assert.strictEqual(await page.evaluate(() => fmRegenLernText()), "Regen: lernt noch (0 von 5 Regentagen mit Waage-Eintrag)", "Regen lernt jetzt über die Waage"); assert(!/gelernt hat/.test(await page.textContent("#fm-erweitert")));
+      assert(/gelernt – an Hitzetagen −/.test(await page.evaluate(() => hzHtml())));
     });
 
     await pruefe("Reiter Fressmenge: keine Regen-Zeile mehr (Regen steht im Rechner), morgen Hitze → „Mischung −7 %“; [heute aus] blendet aus", async () => {

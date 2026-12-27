@@ -87,12 +87,12 @@ async function main() {
       const kg0 = await A.evaluate(() => {
         fmCfg.lern.gb.seit = fmIso(new Date(Date.now() - 10 * 864e5));
         [88, 66, 44, 22].forEach((h, i) => { const d = new Date(Date.now() - h * 36e5); historyData.push({ id: "rz" + i, datum: d.toLocaleDateString("de-DE", { day: "2-digit", month: "2-digit", year: "numeric" }), kategorie: "restbullen", tiere: 30, gesamt: 500, agf: 0, mlf: 0, futter: [], zeit: d.toISOString() }); });
-        buildCalc(); return fmGruppeMenge(fmCfg.gruppen[2]).kg;
+        buildCalc(); return fmRestPro0() * restRechenTiere();   // was die Karte jetzt lädt (R20: davon 9 % mehr, nicht von der Schätzung)
       });
       const zeile = await restKarte(A).locator(".fm-hm-zeile").innerText();
       assert.strictEqual(zeile, "▲ 9 % mehr – übernehmen");
       await restKarte(A).locator(".fm-hm-zeile button", { hasText: "übernehmen" }).click();
-      assert.strictEqual(await A.evaluate(() => data.restbullen.ziel), Math.round(kg0 * 24 / 22));
+      const ziel = await A.evaluate(() => data.restbullen.ziel); console.log(`   ${kg0} → ${ziel} kg`); nah(ziel, kg0 * 24 / 22, kg0 * 0.002, "9 % mehr als die Karte");
       await A.evaluate(() => { for (let i = historyData.length - 1; i >= 0; i--) if (/^rz/.test(historyData[i].id)) historyData.splice(i, 1); buildCalc(); });
       assert.strictEqual(await restKarte(A).locator(".fm-hm-zeile").count(), 0, "ohne Empfehlung keine Zeile");
     });

@@ -1,5 +1,5 @@
 // Test Paket 6 (Fritz 25.12.2026): Regenzuschlag je Silage frei einstellbar (Start 0,5 %, −/+, Schnellwahl mit eigenen Werten, einzeln
-// abschaltbar, kg immer sichtbar), Umstellen auf „von der App vorschlagen lassen“ wie bisher, einstellbare Grenzwerte.
+// abschaltbar), Umstellen auf „von der App vorschlagen lassen“ wie bisher, einstellbare Grenzwerte.
 // Start: powershell -ExecutionPolicy Bypass -NoProfile -File tests\emulator.ps1 "node tests/regenzuschlag.js"
 const path = require("path");
 const fs = require("fs");
@@ -44,7 +44,7 @@ async function main() {
     await zugang.warteAufApp(page, "emulator");
     await page.waitForFunction(() => cloud.aktiv);
 
-    await pruefe("Fressmenge aus: keine Gruppe „Regenzuschlag“, kein Regen-Kasten", async () => {
+    await pruefe("Fressmenge aus: keine Gruppe „Regen und Hitze“, kein Regen-Kasten", async () => {
       await page.evaluate(() => {
         fmWetterHolen = async () => { }; fmStallzahlenHolen = async () => { };
         const g = (name, kg) => ({ name, kg }), w = kg => ({ type: "wasser", kg });
@@ -63,10 +63,9 @@ async function main() {
       assert.strictEqual(await kasten("kuehe"), "💧 Regen heute 6,5 mm +9,1 kg Grassilage +0,5 % (+4 kg), Maissilage +0,5 % (+5,1 kg), Wasser −9,1 kg übernehmen (alle Karten) Prozent ändern");
       await auf();
       assert.deepStrictEqual(await page.locator("#rz-inhalt .rz-karte[data-name] b").allInnerTexts(), ["Grassilage", "Maissilage"]);
-      assert.strictEqual(await karte("Grassilage").locator(".rz-kg").innerText(), "+5 kg bei 77 Tieren");
-      assert.strictEqual(await karte("Maissilage").locator(".rz-kg").innerText(), "+5,1 kg bei 57 Tieren");
+      assert(!/ kg|Tier/.test(await page.locator("#rz-inhalt").innerText()), "kg-Angaben je Futter sind weg (Fritz 27.12.2026)");
       assert.strictEqual(await karte("Maissilage").locator(".rz-wert input").inputValue(), "0,5");
-      assert(/Grassilage 0,5 %, Maissilage 0,5 %/.test(await page.locator("#rz-kopf").innerText()));
+      assert(/Regen und Hitze/.test(await page.locator("#rz-kopf").innerText()));
       assert.strictEqual(await cfg(), null, "Startwert darf nichts speichern");
       await page.screenshot({ path: path.join(BILDER, "regen-1-einstellungen.png") });
     });
@@ -81,7 +80,6 @@ async function main() {
       assert.strictEqual(await karte("Maissilage").locator(".rz-schnell button.an").innerText(), "5 %");
       await karte("Grassilage").locator(".rz-wert input").fill("7,3"); await karte("Grassilage").locator(".rz-wert input").blur();
       assert.deepStrictEqual(await cfg(), { f: { Grassilage: { p: 7.3 }, Maissilage: { p: 5 } } });
-      assert.strictEqual(await karte("Maissilage").locator(".rz-kg").innerText(), "+51 kg bei 57 Tieren");
       for (let i = 0; i < 20; i++) await karte("Grassilage").locator('button[aria-label="weniger"]').click();
       assert.strictEqual(await karte("Grassilage").locator(".rz-wert input").inputValue(), "0", "nie unter 0");
     });
@@ -106,12 +104,11 @@ async function main() {
       assert(/^💧 Regen-Anpassung heute \+143 kg rückgängig alle rückgängig Prozent ändern$/.test(await kasten("kuehe")), await kasten("kuehe"));
       await page.screenshot({ path: path.join(BILDER, "regen-3-uebernommen.png") });
       await auf();
-      assert.strictEqual(await karte("Maissilage").locator(".rz-kg").innerText(), "+103 kg bei 57 Tieren", "kg von der normalen Menge aus");
       await karte("Maissilage").locator(".rz-wert input").fill("4"); await karte("Maissilage").locator(".rz-wert input").blur();
       assert.deepStrictEqual([await kg("kuehe"), await kg("faersen")], [[14.7, 18.72, 0.5, 1.58], [10.5, 1, 0]]);
       await karte("Grassilage").locator(".rz-schalter input").uncheck();
       assert.deepStrictEqual([await kg("kuehe"), await kg("faersen")], [[14, 18.72, 0.5, 2.28], [10, 1, 0]]);
-      assert.strictEqual(await karte("Grassilage").locator(".rz-klein").innerText(), "kein Zuschlag");
+      assert.strictEqual(await karte("Grassilage").locator(".rz-wert, .rz-klein").count(), 0, "aus: nur Name und Schalter");
       await karte("Grassilage").locator(".rz-schalter input").check();
       assert.deepStrictEqual(await kg("kuehe"), [14.7, 18.72, 0.5, 1.58], "wieder an: alter Prozentwert noch da");
     });
@@ -158,7 +155,7 @@ async function main() {
     await pruefe("Von der App vorschlagen lassen: gelernte Werte wie bisher; wieder aus → eigene Werte noch da", async () => {
       await page.evaluate(() => { fmCfg.regenLernen = { proben: ["01", "02", "03", "04", "05"].map(d => ({ d: "2026-11-" + d, p: 6, mm: 6.5, nass: 1, f: { Grassilage: 8, Maissilage: 3 } })) }; });
       await auf(); await page.locator('#rz-inhalt input[aria-label="Von der App vorschlagen lassen"]').check();
-      assert.strictEqual(await page.locator("#rz-inhalt .rz-karte[data-name]").count(), 0);
+      assert.deepStrictEqual([await page.locator("#rz-inhalt .rz-karte[data-name]").count(), await page.locator("#rz-inhalt .rz-wert, #rz-inhalt .rz-schnell").count()], [2, 0], "Futter sichtbar (an/aus), aber keine eigenen Prozentwerte");   // seit 27.12.2026
       assert(/gelernt/.test(await page.locator("#rz-inhalt").innerText()));
       assert(/Grassilage \+8 % .*Maissilage \+3 %/.test(await kasten("kuehe")), await kasten("kuehe"));
       await page.evaluate(() => { fmCfg.regenLernen.proben.length = 2; buildCalc(); });
