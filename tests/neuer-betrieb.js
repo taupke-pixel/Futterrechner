@@ -61,7 +61,7 @@ async function main() {
     await pruefe("Video: Datei liegt bei der App, startet beim Antippen; ohne Internet steht das dort; Zurück-Taste schließt das Fenster", async () => {
       assert(fs.existsSync(path.join(__dirname, "..", "einfuehrung.mp4")), "einfuehrung.mp4 fehlt");
       await q.evaluate(() => { showTab("settings"); einstGruppeUmklappen("sonstiges"); }); await q.click("#einf-video-knopf"); await q.click("#einfuehrung .einf-abspielen");
-      assert.strictEqual(await q.locator("#einfuehrung video").getAttribute("src"), "einfuehrung.mp4"); const a = await q.evaluate(async () => { const x = await fetch("einfuehrung.mp4"); return [x.status, (await x.arrayBuffer()).byteLength]; }); assert(a[0] === 200 && a[1] > 100000 && a[1] < 12e6, a.join());
+      assert.strictEqual(await q.locator("#einfuehrung video").getAttribute("src"), "einfuehrung.mp4"); const a = await q.evaluate(async () => { const x = await fetch("einfuehrung.mp4"); return [x.status, (await x.arrayBuffer()).byteLength]; }); assert(a[0] === 200 && a[1] > 100000 && a[1] < 25e6, a.join());
       await q.evaluate(() => einfFertig()); await E.context.setOffline(true); await q.evaluate(() => einfNeuZeigen()); await q.click("#einfuehrung .einf-abspielen"); assert(/braucht Internet/.test(await text(q))); await E.context.setOffline(false); await q.evaluate(() => einfFertig());
     });
     await pruefe("Keine Seitenfehler", async () => { assert.deepStrictEqual(meldungen.filter(m => m.includes("SEITENFEHLER")), []); });

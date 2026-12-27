@@ -77,7 +77,9 @@ pruefe("REST: __proto__/constructor übersprungen", ({}).boese === undefined && 
   pruefe("gültige Eingabe rechnet wie bisher (2,5 × 120/100 = 3)", Math.abs(d.fmCfg.lern.g1.faktor - 3) < 1e-12, d.fmCfg.lern.g1.faktor);
   d.fmCfg.lern.g1.faktor = 0;
   pruefe("Faktor 0 gilt als „noch nicht geschätzt“", d.fmLern({ id: "g1" }) === null, JSON.stringify(d.fmLern({ id: "g1" })));
-  d.FELD.value = "0"; d.fmAbladenKorrigieren("g1", "stall1", "heute");
+  // R18 (27.12.2026): ohne Schätzung gibt es nichts zu korrigieren – die Menge gilt nur für heute, eine Korrektur wird erst mit Schätzung gemerkt
+  d.FELD.value = "90"; d.fmAbladenKorrigieren("g1", "stall1", "heute"); pruefe("„Nur heute“ ohne Schätzung: keine Korrektur gemerkt", !(d.fmCfg.korrekturen || []).length, JSON.stringify(d.fmCfg.korrekturen));
+  d.fmCfg.lern.g1.faktor = 3; d.FELD.value = "0"; d.fmAbladenKorrigieren("g1", "stall1", "heute");
   pruefe("„Nur heute“ mit 0 geht weiter (Korrektur 0)", d.fmCfg.korrekturen && d.fmCfg.korrekturen[0].verh === 0, JSON.stringify(d.fmCfg.korrekturen)); }
 // --- S9: Zeitstempel aus dem Betrieb ---
 { const jetzt = Date.now();

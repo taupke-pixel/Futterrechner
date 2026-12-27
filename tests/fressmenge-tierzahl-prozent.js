@@ -152,14 +152,14 @@ async function main() {
       assert.deepStrictEqual(await anzeige("restbullen"), { feld: "46", pill: "+5 %", aus: false });
     });
 
-    await pruefe("% antippen: Stall 1 „+8 %“ → 10 → Zuschlag 10 %, anz 38 × 1,1 = 41,8 (Protokoll „hand“); ungültig (−5) → Hinweis, nichts geändert", async () => {
+    await pruefe("% antippen: Stall 1 „+8 %“ → 10 → Zuschlag 10 %, anz 38 × 1,1 = 41,8 (Protokoll „hand“); ungültig (−60) → Hinweis, nichts geändert", async () => {
       await pillAendern("kuehe", 10);
       assert.deepStrictEqual(await anzeige("kuehe"), { feld: "38", pill: "+10 %", aus: false });
       const g = await gruppe("g1"); assert.deepStrictEqual([g.z, g.basis, g.anz], [10, 38, 41.8]);
       assert.strictEqual(await page.evaluate(() => fmCfg.protokoll.slice(-1)[0].art), "hand");
       const d = dialoge.length;
-      await pillAendern("kuehe", -5);
-      assert.strictEqual(dialoge.length, d + 1); assert(/0 bis 50/.test(dialoge[d]), dialoge[d]);
+      await pillAendern("kuehe", -60);   // Minus bis −50 erlaubt (Wunsch Fritz 27.12.2026), siehe fm-plusminus.js
+      assert.strictEqual(dialoge.length, d + 1); assert(/−50 bis 50/.test(dialoge[d]), dialoge[d]);
       assert.deepStrictEqual(await anzeige("kuehe"), { feld: "38", pill: "+10 %", aus: false });
     });
 

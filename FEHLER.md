@@ -247,6 +247,12 @@ Restmischung speichern verglich Futternamen noch streng (Leerzeichen am Ende): T
 Beispiel 60 Kühe, +4 %, 50 kg je Kuh = 3120 kg. Start-Wert auf 8 % gestellt, dann den gelben Knopf „▼ 2,7 % weniger“ angetippt: vorher 3160 kg (also mehr), jetzt 3040 kg. Ursache: Mischungen ohne eigenen Zuschlag übernahmen
 still den neuen Start-Wert, die Karte rechnete aber weiter mit dem alten. Jetzt gilt der Start-Wert nur für neue Mischungen (`fmStartZuschlagFest`). Fritz' eigene Mischungen haben alle einen eigenen Zuschlag, dort ändert sich nichts.
 Test: `tests/startzuschlag.js`.
+**R18 (gefunden beim Aufnehmen des Videos, behoben 27.12.2026, nur Anzeige, Fritz bekommt Beispiel gemeldet):** ✅ Zwei Ställe an einer Mischung, grüne Zeile antippen, „anders abgeladen“: Dort stand „Gerechnet: 0 kg“ statt z. B. 2068 kg, und „Übernehmen“ wurde
+abgelehnt. Betroffen: Mischungen mit Resten (Kühe) und Gruppen, für die noch keine Menge geschätzt ist. Jetzt gilt das Gesamtgewicht der Karte, wie in den grünen Zeilen. Gruppen mit Schätzung lernen genau wie vorher. Test: `tests/fm-abladen-rest.js`.
+
+**Prozent neben der Tierzahl: „+“ und „−“ zum Auswählen (Wunsch Fritz 27.12.2026):** ✅ Vorher musste das Minus getippt werden (fehlt auf vielen Handy-Tastaturen), und bei Mischungen mit Resten war Minus gesperrt (0 bis 50).
+Jetzt −50 bis 50. Beispiel 60 Kühe, 50 kg je Kuh, −5 % = 57 Tiere = 2850 kg. Zwei Stellen rechnen nur dann anders, wenn der Zuschlag schon im Minus steht: Bei zu viel Rest wird nicht wieder „mehr“ vorgeschlagen (sonst −3 % → 0 %),
+und eine mit kilo eingetippte Gesamtmenge lässt das Minus stehen (sonst auf 0 %). Ohne Minus ist alles wie vorher. Test: `tests/fm-plusminus.js`.
 **Zu breite Zeilen (Dauertest 27.12.2026, nur Anzeige):** ✅ In der aufgeklappten History schob ein langer Futtername („Milchleistungsfutter“) auf schmalen Handys und bei großer Schrift die kg aus dem Bild, ebenso beim
 „Startbestand“ (Bullenmast, Lager getrennt), beim Rationsvergleich und beim Rationswechsel. Lange Namen brechen jetzt um. `tests/breite.js` klappt dafür die ganze History auf (auf dem Stand davor rot).
 Kein Fehler der App: „Start hängt“ in den ersten Läufen kam vom Prüfprogramm (Neuladen ohne Netz, im Test gibt es dafür keine Ablage auf dem Gerät); „ohne Internet starten“ prüft `tests/offline.js`.

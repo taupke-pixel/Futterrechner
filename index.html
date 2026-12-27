@@ -743,6 +743,11 @@ html.dunkel [style*="background:#f3c6c6"],html.dunkel [style*="background:#f3c4c
 html.dunkel .fm-regen-waage.regen-zu{background:none!important;color:#9bbbd9!important}
 html.dunkel .fm-rest-chip,html.dunkel .zusammen-hm,html.dunkel button.fm-rest-chip:disabled{background:#3a434b!important;color:#e6eaee!important;border-color:#4a545d!important}
 html.dunkel .fm-prozent{background:#3a434b!important;color:#d7dde2!important}
+.fm-prozent.fm-prozent-offen{padding:4px 8px 4px 4px!important;border-radius:12px!important;cursor:default!important}
+#calc .fm-vz{width:44px;height:40px;padding:0;margin:0 4px 0 0;border:2px solid #b9c0c6;border-radius:10px;background:#fff;color:#333;font-size:22px;font-weight:bold;line-height:1;vertical-align:middle}
+#calc .fm-vz.an{background:#2f80ed;border-color:#2f80ed;color:#fff}
+#calc .fm-prozent-offen input{height:40px;box-sizing:border-box;vertical-align:middle}
+html.dunkel #calc .fm-vz:not(.an){background:#2a3238;color:#d7dde2;border-color:#55606a}
 /* Zugangsseiten, Einladung, Freigabe, PIN-Fenster */
 html.dunkel #accessBlock,html.dunkel #einladungBlock,html.dunkel #freigabeBlock{background:#121417!important;color:#e6eaee}
 html.dunkel #accessBlock>div,html.dunkel #einladungBlock>div,html.dunkel #freigabeBlock>div,html.dunkel #pinDialog>div{background:#1e2328!important;color:#e6eaee}
@@ -8633,7 +8638,7 @@ function fmReiheBewerten(reihe){
 // Die App schlägt vor, der Mensch entscheidet.
 // Neuer Rest-Zuschlag (Wunsch Fritz 05.12.: „es sollen immer 4 % über sein – waren gestern nur 2 % über, müssen heute 6 % drauf“):
 // jetziger Zuschlag + (Ziel − Rest vom Vortag, auf 24 Std. gerechnet), Ziel = Mitte des Zielbereichs (3–5 % → 4 %), 1 Nachkommastelle.
-// Nicht unter 0 %, nicht über „Rest-Zuschlag höchstens“ (roh = ungekappt, für den Hinweis „erst Ration prüfen“). Steht der Zuschlag
+// Nicht unter 0 % (steht er von Hand schon im Minus: nicht noch weiter runter), nicht über „Rest-Zuschlag höchstens“ (roh = ungekappt, für den Hinweis „erst Ration prüfen“). Steht der Zuschlag
 // schon darüber, wird er durch „mehr“ nicht weiter erhöht.
 // Änderung 17.12.2026 (Freigabe Fritz): Reste von Mischungen VOR der letzten Zuschlag-Änderung zählen wieder – gerechnet mit dem
 // Zuschlag, der bei dieser Mischung galt (basis, aus dem Protokoll), damit morgens trotzdem eine Empfehlung steht, auch wenn
@@ -8641,7 +8646,7 @@ function fmReiheBewerten(reihe){
 function fmZuschlagVorschlag(g, quote, basis){
   const ziel=(fmWert("restZielVon")+fmWert("restZielBis"))/2, vorher=fmZuschlag(g), b=typeof basis==="number" ? basis : vorher;
   const roh=Math.round((b+ziel-Math.round(quote*10)/10)*10)/10;
-  return { vorher, roh, neu:Math.max(0, Math.min(roh, Math.max(fmWert("zuschlagMax"), vorher))) };
+  return { vorher, roh, neu:Math.max(Math.min(0, vorher), Math.min(roh, Math.max(fmWert("zuschlagMax"), vorher))) };
 }
 // Zuschlag, der bei der Mischung t galt: „vorher“ der ersten Änderung dieser Gruppe nach der Mischung, sonst der jetzige (ohne die einmalige Übernahme beim ersten Start, erst:true)
 function fmZuschlagBei(g, t){
@@ -9080,8 +9085,8 @@ function fmZuschlagSetzen(g, neu, art, anzLassen){
 // Rest-Zuschlag von Hand (Futtergruppe aufgeklappt)
 function fmZuschlagFeld(id, feld){
   const g=fmGruppen().find(x=>x.id===id); if(!g) return;
-  const v=parseFloat(String(feld.value).replace(",","."));
-  if(isNaN(v) || v<0 || v>50){ alert("Bitte den Rest-Zuschlag in % eingeben (z. B. 4)."); feld.value=fmZahl(fmZuschlag(g)); return; }
+  const v=parseFloat(String(feld.value).trim().replace(",",".").replace("−","-"));   // Minus erlaubt wie an der Karte (27.12.2026)
+  if(isNaN(v) || v<-50 || v>50){ alert("Bitte den Rest-Zuschlag in % eingeben (z. B. 4)."); feld.value=fmZahl(fmZuschlag(g)); return; }
   if(Math.abs(v-fmZuschlag(g))<0.05) return;
   fmZuschlagSetzen(g, Math.round(v*10)/10, "hand");
 }
@@ -9199,7 +9204,7 @@ function fmHmUebernehmen(gid, k){
 // („+8 %“, „−15 %“). Gerechnet wird unverändert mit data[k].anz (bzw. Restmischung data.restbullen.ziel/anz): anz = echt × (1 + %/100).
 //  – Gruppe mit Resten: % = Rest-Zuschlag (g.zuschlag, bleibt gleich). Gruppe ohne Reste: % aus anz (gemerkt in g.prozent, damit die
 //    Rundung auf 0,1 Tiere das % nicht verschiebt). Restmischung: Zielgewicht ÷ (echt × Ration je Tier ohne heutigen Wetter-Zuschlag).
-//  – Tierzahl eintippen = neue echte Zahl, % bleibt. „%“ antippen = % ändern (Reste: Zuschlag 0 … 50; ohne Reste: Lernfaktor mit).
+//  – Tierzahl eintippen = neue echte Zahl, % bleibt. „%“ antippen = % ändern (Reste: Zuschlag −50 … 50; ohne Reste: Lernfaktor mit).
 //  – kilo-Gesamt/Zielgewicht ändern anz → % folgt (Reste: Zuschlag; ohne Reste: Lernfaktor im selben Verhältnis).
 // Ohne Futtergruppe, Fressmenge aus oder ohne Herdenmanager-Zahl bleibt das Feld wie bisher. Spiegel: nur anzeigen.
 function fmRestPro0(){
@@ -9270,7 +9275,7 @@ function fmTierzahlHand(k, vorher){
   const L=fmTierzahlLage(k); if(!L || L.leer) return;
   const g=L.g, p=L.p;
   if(g.art==="rest"){
-    const neu=Math.max(0, Math.min(50, p));
+    const neu=Math.max(fmZuschlag(g)<0 ? -50 : 0, Math.min(50, p));   // Minus nur, wenn es von Hand schon gewählt ist (27.12.2026)
     if(Math.abs(neu-fmZuschlag(g))<0.05){ fmCfgMerken(); return; }
     fmZuschlagSetzen(g, neu, "hand", true); return;
   }
@@ -9326,22 +9331,30 @@ function fmTiereEingabe(k, wert, vorher){
   fmCfgMerken();
   fmAnzAnwenden(k, t*(1+L.p/100)); buildCalc();
 }
-// „± %“ antippen → kleines Zahlenfeld (wie Gesamt mit kilo)
+// „± %“ antippen → kleines Zahlenfeld (wie Gesamt mit kilo). Davor „+“ und „−“ zum Auswählen (Wunsch Fritz 27.12.2026:
+// auf vielen Handy-Tastaturen fehlt das Minus); ein eingetipptes Minus schaltet genauso um.
 function fmProzentBearbeiten(k, pill, p){
   if(fmNurAnsehen() || pill.querySelector("input")) return;
-  const v=String(Math.round(p*10)/10);
-  pill.onclick=null;
-  pill.innerHTML=`<input class="inline-total-input fm-prozent-input" type="number" step="0.1" value="${v}" style="width:80px;font-size:15px"> %`;
-  const input=pill.querySelector("input");
+  const wert=Math.round(p*10)/10; let minus=wert<0;
+  pill.onclick=null; pill.classList.add("fm-prozent-offen");
+  pill.innerHTML=`<button type="button" class="fm-vz" aria-label="Plus">+</button><button type="button" class="fm-vz" aria-label="Minus">−</button><input class="inline-total-input fm-prozent-input" type="number" step="0.1" value="${Math.abs(wert)}" style="width:64px;font-size:15px"> %`;
+  const input=pill.querySelector("input"), knoepfe=[...pill.querySelectorAll(".fm-vz")];
+  const zeigen=()=>knoepfe.forEach((b,i)=>{ const an=(i===1)===minus; b.classList.toggle("an", an); b.setAttribute("aria-pressed", String(an)); });
+  knoepfe.forEach((b,i)=>{
+    b.onmousedown=e=>e.preventDefault();   // das Zahlenfeld bleibt offen (sonst würde schon beim Antippen übernommen)
+    b.onclick=()=>{ minus=i===1; zeigen(); input.focus(); };
+  });
+  zeigen();
   input.focus();
-  input.onblur=()=>fmProzentSetzen(k, input.value, v);
+  input.oninput=()=>{ const v=parseFloat(input.value); if(v<0){ minus=true; input.value=String(Math.abs(v)); zeigen(); } };
+  input.onblur=()=>fmProzentSetzen(k, input.value.trim()==="" ? "" : (minus?"-":"")+input.value, String(wert));
   input.onkeydown=e=>{ if(e.key==="Enter") input.blur(); };
 }
 function fmProzentSetzen(k, wert, gezeigt){
   const L=fmTierzahlLage(k), v=parseFloat(String(wert).replace(",","."));
   if(fmNurAnsehen() || !L || L.leer || String(wert).trim()==="" || isNaN(v) || Math.abs(v-(parseFloat(gezeigt)||0))<0.05){ buildCalc(); return; }
   const g=L.g, rest=g.art==="rest";
-  if(rest ? (v<0 || v>50) : (v<=-90 || v>200)){ alert(rest ? "Bitte den Zuschlag in % eingeben (0 bis 50)." : "Bitte die Menge in % eingeben (−90 bis 200)."); buildCalc(); return; }
+  if(rest ? (v<-50 || v>50) : (v<=-90 || v>200)){ alert(rest ? "Bitte die Menge in % eingeben (−50 bis 50)." : "Bitte die Menge in % eingeben (−90 bis 200)."); buildCalc(); return; }
   const neu=Math.round(v*10)/10;
   fmAnzAnwenden(k, L.hb*(1+neu/100));
   if(rest){ if(Math.abs(neu-fmZuschlag(g))>=0.05) fmZuschlagSetzen(g, neu, "hand", true); else buildCalc(); return; }
@@ -10521,7 +10534,7 @@ function fmAbladenKorrigieren(gid, stallId, art){
   const tag=fmTag(heute); ((tag.abladen=tag.abladen||{})[gid]=tag.abladen[gid]||{})[stallId]=ist; fmTageMerken();
   if(g.art!=="rest"){
     if(art==="immer"){ const l=fmLern(g); if(l && Number.isFinite(l.faktor*ist/soll) && l.faktor*ist/soll>0){ fmLernTsAnpassen(g, l); l.faktor*=ist/soll; l.seit=heute; l.quelle="korrektur"; fmKarteLernMit(g, ist/soll); } }
-    else (fmCfg.korrekturen=fmCfg.korrekturen||[]).push({ gid, stall:stallId, datum:heute, verh:ist/soll });
+    else if(fmLern(g)) (fmCfg.korrekturen=fmCfg.korrekturen||[]).push({ gid, stall:stallId, datum:heute, verh:ist/soll });
   }
   fmAndersZu(); fmSpeichern(); buildCalc();
 }
@@ -10532,7 +10545,10 @@ function fmAbladenSoll(g, stallId){
     const menge = g.karte==="kuehe" ? (s1!==null ? s1 : p.echt!==null ? p.menge1 : p.plan1) : (s2!==null ? s2 : e2!==null ? e2 : zusammenLauf2(p));
     const st=zusammenStaelle(g, menge), x=st && st.find(y=>y.p.id===stallId); return x ? x.menge : 0;
   }
-  const z=fmAbladenZeilen(g); const x=z && z.find(y=>y.p.id===stallId); return x ? x.menge : 0;
+  // R18 (27.12.2026): Mischung mit Resten oder noch ohne Schätzung – wie die grünen Zeilen mit dem Gesamtgewicht der Karte rechnen
+  // (vorher 0 kg, „Übernehmen“ ging nie). Mit Schätzung bleibt es bei der Schätzung (daraus lernt die App).
+  const karte = g.art!=="rest" && fmGruppeMenge(g) ? undefined : g.karte==="restbullen" ? fmRestAbladenGesamt() : parseFloat((document.getElementById("total-"+g.karte)||{dataset:{}}).dataset.val);
+  const z=fmAbladenZeilen(g, karte); const x=z && z.find(y=>y.p.id===stallId); return x ? x.menge : 0;
 }
 function fmAndersOeffnen(gid, stallId){
   const g=fmGruppen().find(x=>x.id===gid); if(!g) return;
@@ -10543,7 +10559,7 @@ function fmAndersOeffnen(gid, stallId){
   d.innerHTML=`<b>Anders abgeladen? ${fmPlatzName(p)}</b><br><span style="font-size:14px">Gerechnet: ${Math.round(soll)} kg. Tatsächlich abgeladen:</span>
     <div style="margin-top:8px"><input id="fm-anders-kg" type="text" inputmode="decimal" style="width:100px"> kg</div>
     <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">
-      ${g.art!=="rest" ? `<button class="save-btn" onclick="fmAbladenKorrigieren(${fmJs(gid)},${fmJs(stallId)},'heute')">Nur heute</button>
+      ${g.art!=="rest" && fmLern(g) ? `<button class="save-btn" onclick="fmAbladenKorrigieren(${fmJs(gid)},${fmJs(stallId)},'heute')">Nur heute</button>
       <button class="save-btn" onclick="fmAbladenKorrigieren(${fmJs(gid)},${fmJs(stallId)},'immer')">Ab jetzt so</button>`
       : `<button class="save-btn" onclick="fmAbladenKorrigieren(${fmJs(gid)},${fmJs(stallId)},'heute')">Übernehmen</button>`}
       <button onclick="fmAndersZu()">Abbrechen</button></div>`;

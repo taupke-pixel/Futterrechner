@@ -249,10 +249,15 @@ Gemessen beim wiederholten Öffnen mit einem Jahr History. Die Zahlen aus Schrit
 - **iPhone:** Browser-Kern vom iPhone (WebKit 26.6) auf dem PC, mit `tests/iphone-kern.js` vorgeschaltet: 15 Tests grün (Rechner, Speichern, History, Fressmenge, Bullen, Einführung, Geräte, zwei Geräte zugleich, Bildschirmbreite u. a.).
   `offline.js`: Start ohne Internet, Nachsenden und Update grün; der Fall „WLAN da, aber alles hängt“ ließ sich dort nur ohne Ablage auf dem Gerät nachstellen (nach 5 Sekunden benutzbar).
   Nicht prüfbar war dort das Abspielen von Videos (dieser WebKit spielt unter Windows gar keine Videos, auch keine fremden). Ein echtes iPhone ersetzt das nicht.
-- **Video** `einfuehrung.mp4`: spielt in Chrome und wird von Windows richtig gelesen (75 Sekunden, 720 × 1280, H.264).
+- **Video** `einfuehrung.mp4`: spielt in Chrome und wird von Windows richtig gelesen (720 × 1280, H.264). Seit dem Nachmittag neu: ausführlicher Rundgang von null durch die ganze App, 7 Minuten 16, 32 Kapitel, 20 MB, mit echtem Rollen und gleitendem Finger; bei den Bullen nur die Unterschiede.
 - **Schlussprüfung 27.12.2026:** alle 78 Tests. `klassisch` war zuerst rot, weil das neue Fenster „Neu im Futterrechner“ über dem Bild lag (gewollt; Test angepasst, danach Bild für Bild gleich).
   Der Dauertest fand zu breite Zeilen in der History und beim Startbestand (siehe FEHLER.md), behoben. Danach wurden nicht alle 78 noch einmal gefahren, sondern die betroffenen
   (`breite`, `klassisch`, `vergleich`, `funktionen`, `handy`, `fm-bullenmast`, `einfuehrung`, `fressmenge-waage2`) und der Dauertest mit 10.800 Tippern in 9 Durchgängen ohne Fund.
+- **Schlussprüfung am Abend des 27.12.2026 (+/− neben der Tierzahl, R18, neues Video):** alle 80 Tests auf dem endgültigen `index.html`, danach Dauertest mit 10.800 Tippern in 9 Durchgängen ohne Fund. Drei Tests waren zuerst rot:
+  `fressmenge-sicherheit` (Testfall ohne Schätzung, seit R18 anders gewollt, angepasst), `neuer-betrieb` (erlaubte höchstens 12 MB Video, jetzt 25 MB), beide danach grün.
+  `fressmenge-richtwerte`: **Ursache offen.** Die Tabelle „Letzte 7 Tage“ der Restmischung fehlte im Test in etwa jedem zehnten Lauf unter Last, genauso mit der vorher hochgeladenen Fassung (je 1 von 8), zuletzt 12-mal hintereinander grün. Der Test schreibt jetzt mit, was dann auf der Seite steht.
+- **Offen, einmal gesehen (Dauertest am Nachmittag, Startzahl 73):** Hauptschalter „Fressmengen-Auswertung“ im Bullen-Bereich beim ersten Gerät kurz aus, beim zweiten an; wenig später auf beiden an. In vier weiteren Dauertests (12 Durchgänge) nicht wieder aufgetreten, Ursache nicht gefunden.
+- iPhone-Kern (WebKit): `fm-abladen-rest`, `fm-plusminus`, `neuer-betrieb` grün.
 
 ## Nicht geprüft
 

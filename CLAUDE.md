@@ -90,6 +90,8 @@ App als APK-Link (`download.html`).
   Ganz neue Betriebe starten mit eingeschalteter Fressmenge (`neuerBetriebStarten`; in Tests aus über `window.neuerBetriebTestAus`), bestehende bleiben wie sie sind.
   Fenster „Neu im Futterrechner“ einmal je Gerät, auch bei ausgeschalteter Fressmenge (`EINF_NEU`: bei einem neuen großen Update dort die Kennung ändern und das Video neu machen, siehe `werkzeuge/video/ANLEITUNG.md`).
   Mariä Himmelfahrt zählt beim Bestelltag weiter nicht mit (Entscheidung Fritz).
+  Prozent neben der Tierzahl: antippen → „+“/„−“ wählen (`fmProzentBearbeiten`). Kühe mit Resten dürfen jetzt von Hand auch ins Minus (−50 … 50); Vorschläge gehen von sich aus weiter nie unter 0 %.
+  Das Video `einfuehrung.mp4` ist ein Rundgang von null durch die ganze App (für Leute, die sie noch nicht kennen); bei den Bullen nur die Unterschiede zu den Kühen. Wunsch Fritz: alles erklärt, ohne offene Fragen, aber nicht endlos.
 - Handy-Ansicht: zweiter `<style>`-Block in index.html (nur Aussehen). Test `tests/handy.js` (nichts breiter als Bildschirm).
 - Teilen: Einladungs-Link + WhatsApp/Kopieren unter dem QR-Code, „App weitergeben“; in der App über `FutterrechnerApp.teilen`.
   App-Version bei Änderungen am Android-Teil erhöhen (`android/app/build.gradle`, zuletzt 4 / 1.3).
@@ -114,7 +116,7 @@ App als APK-Link (`download.html`).
     rufen vor `page.goto` `zugang.neueRechnung(context)` auf.
   - Neu 26.12.: `nachrechnen.js` (unabhängige Formeln gegen gewürfelte Rationen), `dauertest.js` (tippt wahllos durch die App; `node tests/dauertest.js Tipper Startzahl Runden`),
     `erster-start.js`, `testversion-backup.js`, `fm-bullen-regen.js`, `schlechtes-netz.js`, `breite.js` (nichts ragt aus dem Handy-Schirm).
-  - Neu 27.12.: `fuetterungszeit.js`, `neuer-betrieb.js`, `startzuschlag.js` (R17). iPhone: `tests/iphone-kern.js` vorschalten (Aufruf steht oben in der Datei), dann läuft jeder Test im Browser-Kern vom iPhone.
+  - Neu 27.12.: `fuetterungszeit.js`, `neuer-betrieb.js`, `startzuschlag.js` (R17), `fm-plusminus.js` (+/− neben der Tierzahl), `fm-abladen-rest.js` (R18, Fenster „Anders abgeladen?“). iPhone: `tests/iphone-kern.js` vorschalten (Aufruf steht oben in der Datei), dann läuft jeder Test im Browser-Kern vom iPhone.
   - Achtung Ports: 5060 ist in Chrome gesperrt (ERR_UNSAFE_PORT).
   - `regeln.test.js` (Rules), `sync.js` (2 Geräte, offline, entfernen), `freigabe.js` (Phase 2), `geraete.js` (Phase 3),
     `bilder.js` (Screenshots nach `tests/.tmp/bilder`).

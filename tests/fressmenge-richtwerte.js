@@ -248,11 +248,12 @@ async function main() {
         const reihe = fmOhneReihe(fmCfg.gruppen[1]), t = reihe.find(x => x.datum === fmIso(tag(2)));
         fmOhneOffen = "gb"; showTab("fressmenge"); fmBauen();
         const tab = (document.querySelector(".fm-tab7") || {}).innerText || "";
-        return { kg: t.kg, reste: t.reste, tiere: t.tiere, je: t.jeTier24, eintrag: historyData.find(e => e.id === "v1").gesamt, tab };
+        return { kg: t.kg, reste: t.reste, tiere: t.tiere, je: t.jeTier24, eintrag: historyData.find(e => e.id === "v1").gesamt, tab, lage: JSON.stringify({ an: fmAn(), stall: fmStallDa(), offen: fmOhneOffen, bestand: fmGruppen().map(g => [g.id, g.art, (g.staelle || []).length]), tipp: [tippUnten, [...tippWarten.keys()].join()], feld: (document.activeElement || {}).outerHTML ? document.activeElement.outerHTML.slice(0, 160) : "", tabellen: document.querySelectorAll(".fm-tab7").length, ohne: [...document.querySelectorAll(".fm-ohne")].map(e => e.dataset.gruppe + ":" + e.innerText.length), sichtbar: !document.getElementById("fressmenge").classList.contains("hidden") }) };
       });
+      if (!/573/.test(r.tab)) { await A.waitForTimeout(1500); r.lage += " SPAETER " + await A.evaluate(() => JSON.stringify([tippUnten, document.querySelectorAll(".fm-tab7").length, (document.querySelector(".fm-tab7") || {}).innerText])); }
       assert.strictEqual(r.kg, 573); assert.strictEqual(r.reste, 390); assert.strictEqual(r.eintrag, 183);
       nah(r.je, 573 / r.tiere, 1e-9, "je Tier (24 Std.)");
-      assert(/573\s+390/.test(r.tab.replace(/\n/g, " ")), "Tabelle „Letzte 7 Tage“ zeigt nicht 573 / davon 390: " + r.tab);
+      assert(/573\s+390/.test(r.tab.replace(/\n/g, " ")), "Tabelle „Letzte 7 Tage“ zeigt nicht 573 / davon 390: " + r.tab + " " + r.lage);
       await A.evaluate(() => { showTab("calc"); });
     });
 
