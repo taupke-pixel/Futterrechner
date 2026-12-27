@@ -269,7 +269,8 @@ Gemessen beim wiederholten Öffnen mit einem Jahr History. Die Zahlen aus Schrit
 - Tempo mit echten Zahlen, auf ein Sechstel gebremst: Rechner 102 → 105 ms, Fressmenge 225 → 234 ms, an Tagen mit Regen und Hitze 113 → 161 ms.
 - iPhone-Kern (WebKit): `hitze-je-futter`, `umbenennen-regen`, `kg-am-tag`, `zahlen-komma` grün. `hitze-je-futter` war dort im ersten Lauf rot, weil der Test nicht auf die Datenbank wartete; berichtigt, danach viermal grün.
   In diesem ersten Lauf bekam auch das zweite Gerät eine Minute lang keine Antwort der Test-Datenbank, danach nicht wieder aufgetreten, Ursache nicht geklärt.
-- Das Erklär-Video ist noch das vom Nachmittag und zeigt teils das alte Aussehen (Entscheidung Fritz: neues Video später).
+- **Erklär-Video neu, jetzt mit Stimme** (Wunsch Fritz): 11 Minuten 50, 32 Kapitel, 33 MB, neues Aussehen. In Chrome abgespielt (kein Bild verloren), Windows liest Bild (H.264) und Ton (AAC); angehört hat es noch niemand, auf echten Handys nicht geprüft.
+  Dabei aufgefallen und behoben: Hitze-Zeile passt auf 390 Pixel breiten Handys wieder in eine Reihe, Einführung nennt den richtigen Knopf „Kategorien auf dem Start anzeigen“. Danach grün: `hitze-je-futter`, `einfuehrung`, `breite`, `handy`, `klassisch`, `neuer-betrieb`.
 
 ## Nicht geprüft
 
