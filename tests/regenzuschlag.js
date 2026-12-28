@@ -210,9 +210,9 @@ async function main() {
     });
 
     await pruefe("Alle bisher festen Grenzen einstellbar, jede steht in einer Gruppe; Standard = bisheriger Wert", async () => {
-      const r = await page.evaluate(() => ({ std: ["hitzeThi", "regenMax", "wochenendMin", "futterzeitAbw", "futterzeitHinweis", "futterzeitMin", "futterzeitMax", "futterzeitZahl", "futterzeitLetzte", "lernfrageZahl", "aenderungMarke", "nahTage", "bmWiegenMin", "bmWiegenMax"].map(fmWert),
+      const r = await page.evaluate(() => ({ std: ["hitzeThi", "regenMax", "wochenendMin", "futterzeitAbw", "futterzeitHinweis", "futterzeitMin", "futterzeitMax", "futterzeitZahl", "futterzeitLetzte", "lernfrageZahl", "aenderungMarke", "nahTage"].map(fmWert),
         ohne: FM_WERTE.map(w => w[0]).filter(k => !FM_ERW_GRUPPEN.some(([, l]) => l.includes(k))) }));
-      assert.deepStrictEqual(r, { std: [68, 40, 3, 1.5, 2, 12, 48, 3, 7, 3, 5, 21, 7, 183], ohne: [] });
+      assert.deepStrictEqual(r, { std: [68, 40, 3, 1.5, 2, 12, 48, 3, 7, 3, 5, 21], ohne: [] });
       const h = await page.evaluate(() => { const thi = fmThi(28, 60), tag = () => { const m = fmTagPlus(fmIso(new Date()), 1); fmTag(m).wetter = { tmax: 28, rh: 60, regen: 0 }; return fmStandardKlasse({ art: "trocken", tageBisKalbung: 25 }); };
         const a = tag(); fmCfg.werte = { nahTage: 30 }; const b = tag(); fmCfg.werte = {}; return { thi: thi > 68, a, b }; });
       assert.deepStrictEqual(h, { thi: true, a: "trocken", b: "trockenNah" });

@@ -104,12 +104,11 @@ exports.TEXTE = [
   ["History und Rationen", "History und Rationen sind getrennt. Kühe und Bullen kommen sich also nicht in die Quere."],
   ["Kraftfutter und Mineral: ein", "Beim Lager hast du die Wahl: ein gemeinsames Lager mit den Kühen, oder ein eigenes für die Bullen. Das stellst du hier ein."],
   ["Futterwerte brauchst", "Die Futterwerte musst du nicht doppelt eintragen. Einmal antippen, und sie werden von den Kühen übernommen."],
-  ["Beim Stall trägst", "Beim Stall trägst du zusätzlich ein, was ein Bulle im Durchschnitt wiegt."],
-  ["Nach ein paar Wochen", "Nach ein paar Wochen wiegst du wieder und trägst das neue Gewicht ein."],
-  ["Aus zwei Gewichten", "Liegen mindestens sieben Tage dazwischen, rechnet die App daraus aus, wie viel die Bullen am Tag zunehmen."],
+  ["Beim Stall schätzt", "Beim Stall trägst du zusätzlich ein, was ein Bulle ungefähr wiegt. Grob geschätzt reicht, auf die Waage muss keiner."],
   ["Je Mischung wählst", "Für jede Mischung wählst du aus, ob es Bullen, Ochsen oder Färsen sind. Bei Bullen auch noch die Rasse."],
-  ["Aus Gewicht und", "Aus Gewicht und Zunahme ergibt sich der Bedarf: Energie, Eiweiß, Kalzium und Phosphor."],
-  ["Dazu, wie viel", "Dazu siehst du, wie viel die Tiere ungefähr fressen, und was an der Ration auffällt. Deine Mengen ändert die App dabei nie von selbst."],
+  ["Dann wählst du, wie viel", "Dann wählst du, wie viel die Tiere am Tag zunehmen sollen. Nimm einfach den Wert, für den dein Berater die Ration ausgelegt hat."],
+  ["Bedarf und Ration stehen", "Die App vergleicht das mit deiner Ration. Oben steht, für wie viel Zunahme die Ration reicht. Darunter siehst du Bedarf und Ration nebeneinander: Energie, Eiweiß, Kalzium, Phosphor und die Fressmenge."],
+  ["Hier steht, was", "Hier steht noch, was an der Ration auffällt. Deine Mengen ändert die App dabei nie von selbst."],
   ["Mehr musst du", "Mehr musst du nicht wissen. Zum Nachlesen gibt es alles auch als Text, unter Sonstiges, Einführung ansehen."],
 ];
 exports.sprich = text => { const l = exports.TEXTE.filter(t => text.startsWith(t[0])); if (l.length !== 1) throw new Error(l.length + " Sprechtexte für: " + text); return l[0][1]; };

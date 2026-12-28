@@ -1,5 +1,5 @@
 // Test Bereiche Milchvieh | Bullenmast (Wunsch Fritz 21.12.2026): Umschalten je Gerät, getrennte Daten (Karten, Rationen,
-// History, Fressmenge), Milch-Teile im Bullen-Bereich ausgeblendet, Ställe von Hand mit „Ø kg“ (mit Datum), Lager + Lieferungen
+// History, Fressmenge), Milch-Teile im Bullen-Bereich ausgeblendet, Ställe von Hand mit „etwa kg“ (mit Datum), Lager + Lieferungen
 // gemeinsam/getrennt inkl. Umstellen, Backup beider Bereiche, zweites Gerät, offline. Milchvieh bleibt dabei unverändert.
 // Start: powershell -ExecutionPolicy Bypass -NoProfile -File tests/emulator.ps1 "node tests/fm-bullenmast.js"
 const path = require("path");
@@ -94,7 +94,7 @@ async function main() {
       assert.strictEqual(await page.evaluate(() => document.querySelector("header").firstChild.nodeValue.includes("🐄") && getComputedStyle(document.querySelector(".tab[onclick*=fressmenge]"), "::before").content), "\"🐄\"");
       assert.strictEqual(await page.evaluate(() => fmBullenmast()), false);
       assert(vorherFm.includes("Milchpreis") && vorherFm.includes("Fett ohne MLP") && vorherFm.includes("Ration und Milch"));
-      assert(!vorherFm.includes("Ø kg"));
+      assert(!vorherFm.includes("etwa kg"));
       await page.evaluate(() => showTab("calc"));
       assert(await page.locator("#bereich-kopf").isVisible(), "Umschalter auf dem Rechner nicht sichtbar"); const st = await page.evaluate(() => { const s = document.getElementById("sync-status"); return [s.scrollWidth, s.parentElement.clientWidth, s.innerText]; }); assert(st[0] <= st[1], "Speicherstatus abgeschnitten " + JSON.stringify(st));
     });
@@ -131,10 +131,10 @@ async function main() {
       assert(opt.length && opt.every(v => /^(kalb|bulle)/.test(v)), "Tierarten: " + opt.join(","));
     });
 
-    await pruefe("Ø kg: Eingabe 455 mit Datum (kgVerlauf), falsch → Hinweis, leer → gelöscht; neuer Stall mit Ø kg; keine Rechnung ändert sich", async () => {
+    await pruefe("etwa kg: Eingabe 455 mit Datum (kgVerlauf), falsch → Hinweis, leer → gelöscht; neuer Stall mit Ø kg; keine Rechnung ändert sich", async () => {
       await page.evaluate(() => { fmEinrichtungZu = false; showTab("fressmenge"); fmBauen(); });
       const kopf = await page.locator("#fm-staelle table tr").first().innerText();
-      assert(/Tiere\s+Ø kg\s+kg am Tag/.test(kopf), kopf);
+      assert(/Tiere\s+etwa kg\s+kg am Tag/.test(kopf), kopf);
       const vorher = await page.evaluate(() => JSON.stringify([fmGruppeBedarf(fmCfg.gruppen[0]).staelle.map(x => x.b.tm), fmGruppeMenge(fmCfg.gruppen[0]).kg]));
       const setze = async (id, v) => { const f = page.locator(`.fm-eigen-kg[data-platz="${id}"]`); await f.fill(v); await f.dispatchEvent("change"); };
       const e = id => page.evaluate(id => JSON.parse(JSON.stringify(fmCfg.eigeneStaelle.find(x => x.id === id))), id);
@@ -144,7 +144,7 @@ async function main() {
       await setze("eigen_a", "460"); assert.strictEqual((await e("eigen_a")).kgVerlauf.length, 1, "je Tag nur ein Eintrag");
       await setze("eigen_a", "455");
       const n = meldungen.length; await setze("eigen_a", "abc");
-      assert(meldungen.slice(n).some(m => m.includes("Durchschnittsgewicht"))); assert.strictEqual((await e("eigen_a")).kg, 455);
+      assert(meldungen.slice(n).some(m => m.includes("geschätzte Gewicht"))); assert.strictEqual((await e("eigen_a")).kg, 455);
       await setze("eigen_b", "280,4"); assert.strictEqual((await e("eigen_b")).kg, 280);
       await setze("eigen_b", ""); assert.strictEqual((await e("eigen_b")).kg, undefined);
       assert.strictEqual(await page.evaluate(() => fmTeilOk("eigeneStaelle", fmCfg.eigeneStaelle)), true);
@@ -159,10 +159,10 @@ async function main() {
       await page.evaluate(id => { fmNeuStallOffen = false; fmEigenerStallWeg(id); }, k.id);
     });
 
-    await pruefe("Bullen: Tageszunahme aus kgVerlauf (+1400 g/T), Kasten „Bullen je Mischung“ mit Bedarf/Vorschlag, Formeln wie in bullen-formeln.md", async () => {
+    await pruefe("Bullen: gewünschte Zunahme 1400 g je Mischung (Wiegungen zählen nicht), Kasten „Bullen je Mischung“ mit Bedarf und Ration, Formeln wie in bullen-formeln.md", async () => {
       await page.evaluate(() => {
         const d = n => fmIso(new Date(Date.now() - n * 864e5)), e = fmCfg.eigeneStaelle.find(x => x.id === "eigen_a");
-        e.kg = 450; e.kgVerlauf = [{ datum: d(30), kg: 408 }, { datum: d(0), kg: 450 }]; fmSpeichern();
+        e.kg = 450; e.kgVerlauf = [{ datum: d(30), kg: 420 }, { datum: d(0), kg: 450 }]; fmGruppen().find(x => x.id === "g_bullen").bmZunahme = 1400; fmSpeichern();
       });
       // Werte 1:1 aus der LfL Gruber Tabelle Rindermast 2024: Tab. 12/13 (Mastbullen), Tab. 1/2 (Fresser), Tab. 10 (TM), Tab. 18 (Ca/P)
       const f = await page.evaluate(() => { const r = (x, d) => Math.round(x * Math.pow(10, d || 0)) / Math.pow(10, d || 0);
@@ -170,23 +170,50 @@ async function main() {
           t3: [r(bmMeBedarf(800, 1070), 1), r(bmXpBedarf(800, 1070)), r(bmTmErwartung(800, 1070), 1)], t4: [r(bmMeBedarf(160, 1460), 1), r(bmXpBedarf(160, 1460)), r(bmTmErwartung(160, 1460), 1)],
           t5: [r(bmMeBedarf(250, 1250), 1), r(bmMeBedarf(250, 1350), 1)], ca: bmMineralBedarf(400, 8), sprung: [r(bmMeBedarf(199, 1400), 1), r(bmMeBedarf(201, 1400), 1)],
           me: bmMeBedarf(450, 1400), xp: bmXpBedarf(450, 1400), tm: bmTmErwartung(450, 1400), nel: r(bmMeAusNel(7.0), 2),
-          z: bmZunahme(fmCfg.eigeneStaelle.find(x => x.id === "eigen_a")) }; });
+          z: bmGruppeTiere(fmGruppen().find(x => x.id === "g_bullen")).zunahme }; });
       assert.deepStrictEqual([f.t1, f.t2, f.t3, f.t4], [[101, 1109], [94.2, 1050, 8.2], [132.2, 1415, 11.7], [49.3, 626, 4.1]], JSON.stringify(f));
       assert.deepStrictEqual(f.t5, [63.1, 65.6], "unter der ersten Spalte mit deren Steigung weiter: " + JSON.stringify(f.t5));
       assert.deepStrictEqual(f.ca, { ca: 53, p: 26 }, JSON.stringify(f.ca));
       assert(Math.abs(f.sprung[1] - f.sprung[0]) < 1, "kein Sprung bei 200 kg: " + f.sprung);
       assert(Math.abs(f.me - 98.69) < 0.01 && Math.abs(f.xp - 1080.4) < 0.2 && Math.abs(f.tm - 8.62) < 0.01 && f.nel === 11.43 && f.z === 1400, JSON.stringify(f));
       await page.evaluate(() => { fmEinrichtungZu = false; showTab("fressmenge"); fmBauen(); });
-      assert.strictEqual((await page.locator('tr.fm-zeile[data-platz="eigen_a"] .bm-zunahme').innerText()).trim(), "+1400 g/T");
+      assert.strictEqual(await page.locator(".bm-zunahme").count(), 0, "keine Zunahme aus Wiegungen mehr");
       const k = await page.locator("#bm-bullen").innerText();
-      assert(/Ø 450 kg/.test(k) && /1400 g\/Tag \(aus Ø kg\)/.test(k) && /99 MJ ME, 1080 g XP, 53 g Ca, 27 g P/.test(k) && /etwa 8,6 kg TM, höchstens 9,5 kg TM/.test(k) && /LfL Gruber Tabelle Rindermast 2024/.test(k), k);
+      assert(/etwa 450 kg/.test(k) && /Energie \(MJ ME\)\s+99\s/.test(k) && /Eiweiß \(g XP\)\s+1080\s/.test(k) && /Calcium \(g\)\s+53\s/.test(k) && /Phosphor \(g\)\s+27\s/.test(k) && /Fressmenge \(kg TM\)\s+8,6 bis 9,5\s/.test(k) && !/wieg|Ø/i.test(k) && /LfL Gruber Tabelle Rindermast 2024/.test(k), k);
       const r = await breite(); assert(r.scroll <= 400 && !r.breit.length, `Seite ${r.scroll} ${r.breit.join(" ")}`);
+    });
+
+    await pruefe("Gewünschte Zunahme wählen (28.12.2026): Bedarf folgt, „Ration reicht für …“ stimmt mit den Tabellen, „üblich“ = nichts gespeichert, fehlende Futterwerte und fehlendes Gewicht, Prüfung, Mengen gleich", async () => {
+      const G = '#bm-bullen .bm-gruppe[data-gruppe="g_bullen"] ', wahl = page.locator(G + "select.bm-wunsch"), text = s => page.locator(G + s).innerText(), wert = () => page.evaluate(() => fmGruppen().find(x => x.id === "g_bullen").bmZunahme ?? null);
+      const mengen = () => page.evaluate(() => JSON.stringify([data.bullen, fmGruppeMenge(fmCfg.gruppen[0]).kg])), m0 = await mengen();
+      // unabhängig nachgerechnet: 20 kg Mais (35 % TS, 2,3 NEL, 28 XP), 1,5 kg Raps (89 %, 6,4, 310); Mineralfutter 0,2 kg ohne Werte zählt nicht als fehlend
+      const tm = 20 * .35 + 1.5 * .89, nel = (20 * 2.3 + 1.5 * 6.4) / tm, a = .0024 * 100 / 18.4, b = .6 * (1 - .228), me = tm * (-b + Math.sqrt(b * b + 4 * a * nel)) / (2 * a), xp = 20 * 28 + 1.5 * 310;
+      const zMe = 1370 + (me - 97.7) / 3.3 * 100, zXp = 1370 + (xp - 1068) / 41 * 100;   // LfL Tab. 12/13 bei 450 kg, Steigung der ersten Spalten
+      const r = await page.evaluate(() => { const g = fmGruppen().find(x => x.id === "g_bullen"), t = bmGruppeTiere(g), x = bmAbgleich(g, t); return { ...x, kurz: x.zMe.g, xpg: x.zXp.g }; });
+      assert(Math.abs(r.me - me) < .01 && Math.abs(r.xp - xp) < .01 && Math.abs(r.tm - tm) < 1e-9 && !r.fehlt.length, JSON.stringify([r, me, xp, tm]));
+      assert(Math.abs(r.kurz - Math.max(1170, zMe)) < 1 && Math.abs(r.xpg - Math.max(1170, zXp)) < 1, JSON.stringify([r.kurz, zMe, r.xpg, zXp]));
+      assert.strictEqual(await wahl.inputValue(), "1400"); const s1 = await text(".bm-reicht"); assert(new RegExp("Ration reicht für (etwa|weniger als) " + Math.round(Math.min(r.kurz, r.xpg) / 10) * 10 + " g am Tag").test(s1), s1);
+      // rückwärts = vorwärts, für alle Tierarten, Rassen und Gewichte; mehr Futter reicht nie für weniger Zunahme
+      const w = await page.evaluate(() => { const f = []; for (const [typ, rasse] of [["bulle"], ["bulle", "sbt"], ["bulle", "kreuz"], ["ochse"], ["faerse"]]) for (let lm = 80; lm <= 800; lm += 15) { const t = { lm, typ, rasse }; if (!bmPasst(t)) continue; const [u, o] = bmSpanne(t); if (!(u < o)) f.push(["Spanne", typ, lm, u, o]);
+        for (const z of [u + 1, (u + o) / 2, o - 1]) for (const k of ["me", "xp"]) { const x = bmZunahmeAus(t, k, bmBedarf({ ...t, zunahme: z })[k]); if (x.art || Math.abs(x.g - z) > .01) f.push([typ, rasse, lm, z, k, x]); }
+        for (const k of ["me", "xp"]) { if (bmZunahmeAus(t, k, 0).art !== "unter" || bmZunahmeAus(t, k, 1e5).art !== "über") f.push(["Rand", typ, lm, k]); } } return f.slice(0, 5); });
+      assert.deepStrictEqual(w, []);
+      await wahl.selectOption("1800"); assert.strictEqual(await wert(), 1800); assert(/⚠ Ration reicht/.test(await text(".bm-reicht"))); const hoch = await text(".bm-abgleich");
+      await wahl.selectOption("700"); assert.strictEqual(await wert(), 700); assert(/✓ Ration reicht/.test(await text(".bm-reicht")), await text(".bm-reicht")); assert(await text(".bm-abgleich") !== hoch);
+      await wahl.selectOption(""); assert.strictEqual(await wert(), null); assert(/^üblich \(1470 g\)$/.test((await wahl.locator("option").first().innerText()).trim())); assert.strictEqual(await page.evaluate(() => bmBedarf(bmGruppeTiere(fmGruppen().find(x => x.id === "g_bullen"))).zunahme), 1470);
+      await page.evaluate(() => { window.__k = fmCfg.komponenten.Rapsschrot; delete fmCfg.komponenten.Rapsschrot; fmBauen(); }); assert(/Futterwerte fehlen: Rapsschrot/.test(await text(".bm-reicht")), await text(".bm-reicht"));
+      await page.evaluate(() => { fmCfg.komponenten.Rapsschrot = window.__k; const e = fmCfg.eigeneStaelle.find(x => x.id === "eigen_a"); window.__kg = e.kg; delete e.kg; fmBauen(); }); assert(/etwa kg/.test(await page.locator("#bm-bullen .bm-ohne-kg").innerText()));
+      await page.evaluate(() => { fmCfg.eigeneStaelle.find(x => x.id === "eigen_a").kg = window.__kg; fmSpeichern(); fmBauen(); }); await wahl.selectOption("1400");
+      assert.deepStrictEqual(await page.evaluate(() => [1400, 1350.5, 0, -5, "1400", null, 9999].map(z => fmTeilOk("gruppen", [{ id: "g1", bmZunahme: z }]))), [true, true, false, false, false, false, false]);
+      assert.strictEqual(await mengen(), m0, "Mengen verändert"); const q = await breite(); assert(q.scroll <= 400 && !q.breit.length, JSON.stringify(q));
+      await page.evaluate(async () => { fmSendenJetzt(); await db.waitForPendingWrites(); }); assert(JSON.stringify(await sammlung(`test/${betrieb}/bereiche/bullen/daten`)).includes("bmZunahme"), "nicht im Betrieb gespeichert");
+      fs.mkdirSync(__dirname + "/.tmp/bilder", { recursive: true }); await page.locator("#bm-bullen").screenshot({ path: __dirname + "/.tmp/bilder/bullen-abgleich.png" });
     });
 
     await pruefe("Bullen: Rations-Hinweise Energie/XP knapp und zu viel TM (gleiches Aussehen wie bei Kühen), Kuh-Rohprotein-% entfällt", async () => {
       const h = await page.evaluate(() => { const g = fmGruppen().find(x => x.id === "g_bullen");
         return { wenig: fmRationHinweise({ komplett: [{ name: "Maissilage", typ: "futter", kg: 15 }] }, g), viel: fmRationHinweise({ komplett: [{ name: "Maissilage", typ: "futter", kg: 30 }, { name: "Rapsschrot", typ: "futter", kg: 2 }] }, g) }; });
-      assert(h.wenig.some(x => /^Energie knapp: 57 MJ ME je Tier, Bedarf 99 MJ \(Ø 450 kg, 1400 g\/Tag\)/.test(x)), h.wenig.join(" | "));
+      assert(h.wenig.some(x => /^Energie knapp: 57 MJ ME je Tier, Bedarf 99 MJ \(etwa 450 kg, 1400 g\/Tag\)/.test(x)), h.wenig.join(" | "));
       assert(h.wenig.some(x => /^TS der Mischung niedrig \(35,0 %, Bullen 38–42 %\)/.test(x)), "TS nach LfL: " + h.wenig.join(" | "));
       assert(!h.wenig.concat(h.viel).some(x => /g\/kg TM\)|^TS der Mischung (niedrig|hoch) \([0-9,]+ %\)$/.test(x)), "Kuh-Richtwerte bei Bullen: " + h.wenig.join(" | "));
       assert(h.wenig.some(x => /^Calcium knapp: \d+ g je Tier, Bedarf 53 g$/.test(x)) && h.wenig.some(x => /^Phosphor knapp: \d+ g je Tier, Bedarf 27 g$/.test(x)), h.wenig.join(" | "));
@@ -225,7 +252,7 @@ async function main() {
       await sel.selectOption("ochse");
       assert.strictEqual(await page.evaluate(() => fmGruppen().find(x => x.id === "g_bullen").bmTyp), "ochse");
       const k = await page.locator('#bm-bullen .bm-gruppe[data-gruppe="g_bullen"]').innerText();
-      assert(/Bedarf je Tier: \d+ MJ ME, \d+ g XP\n/.test(k + "\n") && !/g Ca/.test(k) && /1400 g\/Tag \(aus Ø kg\)/.test(k), k);
+      assert(/Energie \(MJ ME\)\s+\d+\s+\d+/.test(k) && !/Calcium/.test(k) && await page.locator('#bm-bullen .bm-gruppe[data-gruppe="g_bullen"] select.bm-wunsch').inputValue() === "1400", k);
       const h = await page.evaluate(() => fmRationHinweise({ komplett: [{ name: "Maissilage", typ: "futter", kg: 15 }] }, fmGruppen().find(x => x.id === "g_bullen")));
       assert(h.some(x => /^TS der Mischung niedrig \(35,0 %, Ochsen 38–42 %\)/.test(x)) && h.some(x => /^Energie knapp/.test(x)) && !h.some(x => /^(Calcium|Phosphor)/.test(x)), h.join(" | "));
       await page.locator('#bm-bullen .bm-gruppe[data-gruppe="g_bullen"] select.bm-typ').selectOption("bulle");

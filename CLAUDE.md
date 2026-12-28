@@ -98,6 +98,9 @@ App als APK-Link (`download.html`).
   Speichern: Stände, die vor einer eigenen, noch unbestätigten Änderung entstanden, warten (`cloud.schickt`/`cloud.spaeter`, R21); gelöschte Einstellungen mit Vermerk (R22).
   Prozent neben der Tierzahl: antippen → „+“/„−“ wählen (`fmProzentBearbeiten`). Kühe mit Resten dürfen jetzt von Hand auch ins Minus (−50 … 50); Vorschläge gehen von sich aus weiter nie unter 0 %.
   Das Video `einfuehrung.mp4` ist ein Rundgang von null durch die ganze App (für Leute, die sie noch nicht kennen); bei den Bullen nur die Unterschiede zu den Kühen. Wunsch Fritz: alles erklärt, ohne offene Fragen, aber nicht endlos. Seit 27.12. abends mit Stimme (`werkzeuge/video/sprechtext.js`; seit 28.12. freie Stimme Thorsten, CC0, Ordner `werkzeuge/video/thorsten/` nur auf Fritz' PC, siehe ANLEITUNG).
+- **28.12.2026 (Wunsch Fritz, nur Testversion):** Bullen werden **nicht gewogen**. Je Mischung wählt man die gewünschte Zunahme am Tag (`g.bmZunahme`, fehlt = üblich nach Tabelle),
+  das Gewicht beim Stall ist nur geschätzt („etwa kg“). Der Kasten „Bullen je Mischung“ stellt Bedarf und Ration gegenüber und zeigt, für wie viel Zunahme die Ration reicht
+  (`bmAbgleich`, `bmZunahmeAus` = LfL-Tabellen rückwärts). `kgVerlauf` wird nur noch gemerkt, nichts rechnet damit. An den Mengen ändert der Kasten nichts.
 - Handy-Ansicht: zweiter `<style>`-Block in index.html (nur Aussehen). Test `tests/handy.js` (nichts breiter als Bildschirm).
 - Teilen: Einladungs-Link + WhatsApp/Kopieren unter dem QR-Code, „App weitergeben“; in der App über `FutterrechnerApp.teilen`.
   App-Version bei Änderungen am Android-Teil erhöhen (`android/app/build.gradle`, zuletzt 4 / 1.3).

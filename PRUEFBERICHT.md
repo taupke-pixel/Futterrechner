@@ -280,3 +280,13 @@ Echte Handys und Tablet · echtes iPhone · echtes Internet und die echte Datenb
 ## Zurück zum alten Stand
 
 Testversion: Commit 16e9f10. Projekt: Marke `sicherung-2026-12-25-vor-paketen` (auf GitHub). Die richtige App wurde nicht angefasst.
+
+## Nachtrag 28.12.2026: Bullen ohne Wiegen (Wunsch Fritz, nur Testversion)
+
+- Vorher: Zunahme aus zwei Wiegungen mit mindestens 7 Tagen Abstand. Jetzt: gewünschte Zunahme je Mischung wählen („üblich“ = Tabellenwert wie bisher ohne Wiegung).
+- Rechenänderung: Wer schon zwei Gewichte eingetragen hatte, sieht jetzt den Bedarf für die gewählte bzw. übliche Zunahme statt für die gewogene. Beispiel 450 kg, gewogen +1400 g: 98,7 MJ ME;
+  ohne Auswahl jetzt 1470 g → 101,0 MJ ME. Bedarfstabellen, Futtermengen und „knapp“-Grenze (95 %) sind gleich geblieben.
+- Neu: „Ration reicht für etwa … g am Tag“. Das ist die Zunahme, bei der der Bedarf so groß ist wie das, was die Ration an Energie bzw. Eiweiß liefert; das Knappere zählt.
+  Unabhängig nachgerechnet: 20 kg Mais + 1,5 kg Raps bei 450 kg → 91,8 MJ → 1190 g. Rückwärts und vorwärts gleich für alle Tierarten, Rassen und Gewichte (80–800 kg).
+- Fehlen Futterwerte (ab 0,5 kg je Tier), sagt die App das, statt eine zu niedrige Zahl zu zeigen.
+- Grün: `fm-bullenmast`, `fm-bullen-regen`, `rechenfehler`, `regenzuschlag`, `einfuehrung`, `handy`, `breite`, `klassisch`, `systemlauf`, `bedienung`.
