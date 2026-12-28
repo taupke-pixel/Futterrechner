@@ -97,7 +97,7 @@ App als APK-Link (`download.html`).
   Fritz will keine kleinen Erklär- oder Zähltexte („2 geändert“, „bei 142 Tieren“). Vor dem Melden jede Seite als Käufer ansehen (360/393 px, dunkel).
   Speichern: Stände, die vor einer eigenen, noch unbestätigten Änderung entstanden, warten (`cloud.schickt`/`cloud.spaeter`, R21); gelöschte Einstellungen mit Vermerk (R22).
   Prozent neben der Tierzahl: antippen → „+“/„−“ wählen (`fmProzentBearbeiten`). Kühe mit Resten dürfen jetzt von Hand auch ins Minus (−50 … 50); Vorschläge gehen von sich aus weiter nie unter 0 %.
-  Das Video `einfuehrung.mp4` ist ein Rundgang von null durch die ganze App (für Leute, die sie noch nicht kennen); bei den Bullen nur die Unterschiede zu den Kühen. Wunsch Fritz: alles erklärt, ohne offene Fragen, aber nicht endlos. Seit 27.12. abends mit Stimme (`werkzeuge/video/sprechtext.js`, Windows-Stimme Katja).
+  Das Video `einfuehrung.mp4` ist ein Rundgang von null durch die ganze App (für Leute, die sie noch nicht kennen); bei den Bullen nur die Unterschiede zu den Kühen. Wunsch Fritz: alles erklärt, ohne offene Fragen, aber nicht endlos. Seit 27.12. abends mit Stimme (`werkzeuge/video/sprechtext.js`; seit 28.12. freie Stimme Thorsten, CC0, Ordner `werkzeuge/video/thorsten/` nur auf Fritz' PC, siehe ANLEITUNG).
 - Handy-Ansicht: zweiter `<style>`-Block in index.html (nur Aussehen). Test `tests/handy.js` (nichts breiter als Bildschirm).
 - Teilen: Einladungs-Link + WhatsApp/Kopieren unter dem QR-Code, „App weitergeben“; in der App über `FutterrechnerApp.teilen`.
   App-Version bei Änderungen am Android-Teil erhöhen (`android/app/build.gradle`, zuletzt 4 / 1.3).

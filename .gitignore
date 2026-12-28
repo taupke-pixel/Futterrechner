@@ -10,3 +10,4 @@ android/*.jks
 android/keystore.properties
 .claude/scheduled_tasks.lock
 tests/privat/
+werkzeuge/video/thorsten/

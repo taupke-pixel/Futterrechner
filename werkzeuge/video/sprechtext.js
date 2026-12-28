@@ -91,7 +91,7 @@ exports.TEXTE = [
   ["Alle Handys und Tablets", "Du kannst mehrere Handys und Tablets benutzen. Alle Geräte vom Betrieb sehen immer dieselben Zahlen."],
   ["Der Betriebsleiter legt", "Zuerst legt der Betriebsleiter eine Verwaltungs-Pin fest. Nur wer diese Pin kennt, kann Geräte hinzufügen oder entfernen."],
   ["Dann „+ Gerät", "Dann tippst du auf Gerät hinzufügen."],
-  ["Mit dem neuen Handy", "Mit dem neuen Handy scannst du den Code, oder du tippst die Pin ein. Beides gilt zehn Minuten."],
+  ["Mit dem neuen Handy", "Mit dem neuen Handy scannst du den Q R Code, oder du tippst die Pin ein. Beides gilt zehn Minuten."],
   ["Nicht zusammen auf", "Seid ihr gerade nicht zusammen auf dem Hof? Dann schickst du den Link einfach per WhatsApp."],
   ["Handy verloren", "Ist ein Handy verloren gegangen, tippst du bei dem Gerät auf Entfernen. Dann kommt es nicht mehr an eure Daten."],
   ["Alles geht weiter", "Kein Netz im Stall? Das macht nichts. Du arbeitest ganz normal weiter, und sobald wieder Netz da ist, schickt die App alles von selbst nach."],
