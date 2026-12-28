@@ -210,6 +210,28 @@ async function main() {
       fs.mkdirSync(__dirname + "/.tmp/bilder", { recursive: true }); await page.locator("#bm-bullen").screenshot({ path: __dirname + "/.tmp/bilder/bullen-abgleich.png" });
     });
 
+    await pruefe("Gewicht jeden Tag hochrechnen (28.12.2026): 450 kg + 30 Tage × 1400 g = 492 kg, Änderung gilt erst ab heute, ausschaltbar, Ende der Tabelle, ohne Datum nichts, Mengen gleich", async () => {
+      const G = '#bm-bullen .bm-gruppe[data-gruppe="g_bullen"] ', schalter = page.locator(G + ".bm-waechst"), vorher = await page.evaluate(() => JSON.stringify(fmCfg.eigeneStaelle));
+      const stand = () => page.evaluate(() => { const g = fmGruppen().find(x => x.id === "g_bullen"); return { kg: bmKgHeute("eigen_a"), gespeichert: bmKgVon("eigen_a"), lm: bmGruppeTiere(g).lm, tag: bmKgEintrag("eigen_a").kgVerlauf.slice(-1)[0].datum === fmIso(new Date()), aus: g.bmWaechst ?? null }; });
+      const vor = (tage, kg) => page.evaluate(([tage, kg]) => { const e = fmCfg.eigeneStaelle.find(x => x.id === "eigen_a"); e.kg = kg; e.kgVerlauf = [{ datum: fmTagPlus(fmIso(new Date()), -tage), kg }]; fmSpeichern(); fmBauen(); }, [tage, kg]);
+      const mengen = () => page.evaluate(() => JSON.stringify([data.bullen, fmGruppeMenge(fmCfg.gruppen[0]).kg])), m0 = await mengen();
+      const feld = page.locator('.fm-eigen-kg[data-platz="eigen_a"]').first();
+      assert(await schalter.isChecked(), "von sich aus an");
+      await vor(0, 450); assert.strictEqual((await stand()).kg, 450);
+      await vor(30, 450); let s = await stand(); assert.deepStrictEqual([s.kg, s.gespeichert, s.lm], [492, 450, 492]); assert.strictEqual(await feld.inputValue(), "492"); assert(/etwa 492 kg/.test(await page.locator('#bm-bullen .bm-gruppe[data-gruppe="g_bullen"]').innerText()));
+      await page.locator(G + "select.bm-wunsch").selectOption("1000"); s = await stand(); assert(s.kg === 492 && s.gespeichert === 492 && s.tag, "alte Zunahme bis heute festgehalten: " + JSON.stringify(s));
+      await page.locator(G + "select.bm-wunsch").selectOption(""); await vor(30, 450); s = await stand(); assert(Math.abs(s.kg - 494) <= 1, "üblich (1470 g, fällt langsam): " + s.kg);
+      await page.locator(G + "select.bm-wunsch").selectOption("1400"); await vor(30, 450); await schalter.click(); s = await stand(); assert(s.aus === false && s.kg === 492, "beim Ausschalten bleibt das heutige Gewicht: " + JSON.stringify(s));
+      await vor(30, 450); assert.strictEqual((await stand()).kg, 450, "aus = bleibt stehen"); await schalter.click(); s = await stand(); assert(s.aus === null && s.kg === 450 && s.tag, "wieder an: ab heute, nicht rückwirkend " + JSON.stringify(s));
+      await vor(30, 790); assert.strictEqual((await stand()).kg, 800, "Ende der Tabelle"); await vor(30, 900); assert.strictEqual((await stand()).kg, 900); await vor(-5, 450); assert.strictEqual((await stand()).kg, 450, "Datum in der Zukunft");
+      await page.evaluate(() => { const e = fmCfg.eigeneStaelle.find(x => x.id === "eigen_a"); e.kg = 450; delete e.kgVerlauf; fmBauen(); }); assert.strictEqual(await page.evaluate(() => bmKgHeute("eigen_a")), 450, "ohne Datum");
+      await vor(30, 450); await page.evaluate(() => { fmEinrichtungZu = false; showTab("fressmenge"); fmBauen(); }); await feld.fill("abc"); await feld.dispatchEvent("change"); assert.strictEqual(await feld.inputValue(), "492"); await feld.fill("200"); await feld.dispatchEvent("change"); s = await stand(); assert(s.kg === 200 && s.gespeichert === 200 && s.tag, "neue Gruppe eingetragen");
+      assert.deepStrictEqual(await page.evaluate(() => [true, false, "ja", 1].map(x => fmTeilOk("gruppen", [{ id: "g1", bmWaechst: x }]))), [true, true, false, false]);
+      assert.strictEqual(await mengen(), m0, "Mengen verändert"); const q = await breite(); assert(q.scroll <= 400 && !q.breit.length, JSON.stringify(q));
+      await vor(30, 450); await page.locator("#bm-bullen").screenshot({ path: __dirname + "/.tmp/bilder/bullen-hochrechnen.png" });
+      await page.evaluate(v => { fmCfg.eigeneStaelle = JSON.parse(v); fmSpeichern(); fmBauen(); }, vorher);
+    });
+
     await pruefe("Bullen: Rations-Hinweise Energie/XP knapp und zu viel TM (gleiches Aussehen wie bei Kühen), Kuh-Rohprotein-% entfällt", async () => {
       const h = await page.evaluate(() => { const g = fmGruppen().find(x => x.id === "g_bullen");
         return { wenig: fmRationHinweise({ komplett: [{ name: "Maissilage", typ: "futter", kg: 15 }] }, g), viel: fmRationHinweise({ komplett: [{ name: "Maissilage", typ: "futter", kg: 30 }, { name: "Rapsschrot", typ: "futter", kg: 2 }] }, g) }; });

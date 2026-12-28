@@ -126,7 +126,8 @@ async function main() {
       await pruefe(`${wo}: unvollständiges Backup → Meldung was fehlt, nichts geändert; vollständiges lädt`, async () => {
         await aufbauen(an); await page.evaluate(() => saveHistory("kuehe"));
         const gut = await page.evaluate(() => kopie({ data, globalCfg, historyData, lagerData, lieferungen, hiddenWarnings, historyCollapsed }));
-        const stand = () => page.evaluate(() => JSON.stringify([data, globalCfg, historyData, lagerData, lieferungen]));
+        // Felder sortiert: die Bestätigung vom Speicher kann die Reihenfolge der Felder ändern, die Werte nicht
+        const stand = () => page.evaluate(() => JSON.stringify([data, globalCfg, historyData, lagerData, lieferungen], (k, v) => v && typeof v === "object" && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([x], [y]) => x < y ? -1 : 1)) : v));
         const vor = await stand();
         const laden = async b => { const n = meldungen.length; await page.setInputFiles("#backupFile", { name: "b.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(b)) }); for (let i = 0; i < 40 && neue(n).length < 2; i++) await page.waitForTimeout(100); return neue(n)[1] || ""; };
         const faelle = [

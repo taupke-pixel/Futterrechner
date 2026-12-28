@@ -290,3 +290,12 @@ Testversion: Commit 16e9f10. Projekt: Marke `sicherung-2026-12-25-vor-paketen` (
   Unabhängig nachgerechnet: 20 kg Mais + 1,5 kg Raps bei 450 kg → 91,8 MJ → 1190 g. Rückwärts und vorwärts gleich für alle Tierarten, Rassen und Gewichte (80–800 kg).
 - Fehlen Futterwerte (ab 0,5 kg je Tier), sagt die App das, statt eine zu niedrige Zahl zu zeigen.
 - Grün: `fm-bullenmast`, `fm-bullen-regen`, `rechenfehler`, `regenzuschlag`, `einfuehrung`, `handy`, `breite`, `klassisch`, `systemlauf`, `bedienung`.
+
+## Nachtrag 28.12.2026: Gewicht hochrechnen, Milch je Kuh von Hand (Wunsch Fritz, nur Testversion)
+
+- Bullen: 450 kg eingetragen, 1400 g am Tag → nach 30 Tagen 492 kg. Schalter „Gewicht jeden Tag hochrechnen“ je Mischung, von sich aus an. Beim Umstellen (Zunahme, Tierart, Rasse, Schalter, Mischung)
+  wird das heutige Gewicht festgehalten. Hochgerechnet wird höchstens bis zum Ende der Bedarfstabelle. Schon früher mit Datum eingetragene Gewichte wachsen ebenfalls ab diesem Datum.
+- Kühe ohne Milchkontrolle: 28 kg × 45 ct − 3,28 € Futter = 9,32 € je Kuh und Tag. Mit Milchkontrolle unverändert (10,22 € im gleichen Test). Futtermengen bleiben gleich.
+- Grün: `fm-bullenmast`, `fressmenge-ration`, `fressmenge-ohne`, `fressmenge-zeiten`, `fressmenge-richtwerte`, `fm-bullen-regen`, `handy`, `breite`, `klassisch`, `systemlauf`, `einfuehrung`, `rechenfehler`, `ort-fragen`, `bedienung`.
+- `bedienung` war einmal rot, weil der Test auch die Reihenfolge der Felder verglich (gleiche Fassung danach dreimal grün). Der Test vergleicht jetzt die Werte.
+- Das Erklär-Video zeigt diese beiden Punkte noch nicht.

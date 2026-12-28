@@ -79,6 +79,26 @@ async function main() {
       assert(!(await page.textContent(".fm-drei")).includes("an Bullen"));
     });
 
+    await pruefe("Ohne Herdenmanager (28.12.2026): Milch je Kuh am Tag eintragen → Milchgeld − Futter und Hinweis „Energie knapp“; Fütterung bleibt gleich", async () => {
+      await page.evaluate(() => { window.__m = fmMlp; window.__z = fmEinrichtungZu; });
+      assert.strictEqual(await page.locator(".fm-milch-tag").count(), 0, "mit MLP kein Feld");
+      await page.evaluate(() => { fmMlp = null; fmEinrichtungZu = false; fmBauen(); });
+      const kachel = () => page.textContent(".fm-drei"), menge = () => page.evaluate(() => JSON.stringify([data.kuehe, fmReihe(fmCfg.gruppen[0])])), m0 = await menge(), feld = page.locator('.fm-milch-tag[data-gruppe="g1"]');
+      assert((await kachel()).includes("Milch je Kuh fehlt"), await kachel());
+      await feld.fill("28"); await feld.dispatchEvent("change");
+      // 28 kg × 0,45 € − 3,28 € Futter = 9,32 €
+      let k = await kachel(); assert(k.includes("9,32 €/Tag") && k.includes("Milch möglich / echt") && k.includes("/ 28,0 kg") && k.includes("Fett/Eiweiß: Standard"), k);
+      await feld.fill("45,5"); await feld.dispatchEvent("change");
+      const h = await page.evaluate(() => fmRationHinweise(fmRationVon("kuehe"), fmCfg.gruppen[0])); assert(h.some(x => /^Energie knapp: reicht für [\d,]+ kg Milch, eingetragen 45,5 kg$/.test(x)), h.join(" | "));
+      await feld.fill("500"); await feld.dispatchEvent("change"); assert.strictEqual(await feld.inputValue(), "45,5"); assert(meldungen.pop().includes("Milch je Kuh und Tag"));
+      assert.strictEqual(await menge(), m0, "Fütterung verändert");
+      assert.deepStrictEqual(await page.evaluate(() => [28, 0, -1, "28", 81].map(x => fmTeilOk("gruppen", [{ id: "g1", milchTag: x }]))), [true, false, false, false, false]);
+      await feld.fill("28"); await feld.dispatchEvent("change"); require("fs").mkdirSync(__dirname + "/.tmp/bilder", { recursive: true });
+      await page.setViewportSize({ width: 393, height: 1500 }); await page.locator("#fm-einrichtung .history-box").first().screenshot({ path: __dirname + "/.tmp/bilder/milch-eintragen.png" }); await page.locator(".fm-drei").first().screenshot({ path: __dirname + "/.tmp/bilder/milch-kachel.png" }); await page.setViewportSize({ width: 1280, height: 720 });
+      await feld.fill(""); await feld.dispatchEvent("change"); assert.strictEqual(await page.evaluate(() => "milchTag" in fmCfg.gruppen[0]), false);
+      await page.evaluate(() => { fmMlp = window.__m; fmEinrichtungZu = window.__z; fmBauen(); }); assert((await kachel()).includes("10,22 €/Tag"), "mit MLP wie vorher");
+    });
+
     await pruefe("Neue MLP → Karte „Milchpreis“ oben im Rechner (letzter vorausgefüllt), kein Fenster im Reiter Fressmenge; „passt“/neuer Preis → Karte weg", async () => {
       await page.evaluate(() => { fmMlp.mlpDatum = "2026-11-18"; fmOffen = null; fmBauen(); });
       assert.strictEqual(await page.locator("#fm-frage").count(), 0, "kein Fenster mehr");

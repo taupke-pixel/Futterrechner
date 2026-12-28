@@ -101,6 +101,8 @@ App als APK-Link (`download.html`).
 - **28.12.2026 (Wunsch Fritz, nur Testversion):** Bullen werden **nicht gewogen**. Je Mischung wählt man die gewünschte Zunahme am Tag (`g.bmZunahme`, fehlt = üblich nach Tabelle),
   das Gewicht beim Stall ist nur geschätzt („etwa kg“). Der Kasten „Bullen je Mischung“ stellt Bedarf und Ration gegenüber und zeigt, für wie viel Zunahme die Ration reicht
   (`bmAbgleich`, `bmZunahmeAus` = LfL-Tabellen rückwärts). `kgVerlauf` wird nur noch gemerkt, nichts rechnet damit. An den Mengen ändert der Kasten nichts.
+  Das geschätzte Gewicht wächst ab dem Eintragen jeden Tag um die gewählte Zunahme (`bmKgHeute`, Schalter je Mischung `g.bmWaechst`, fehlt = an; Änderungen gelten ab heute: `bmKgFesthalten`).
+  Ohne Herdenmanager: „Milch je Kuh am Tag“ unter Einrichtung (`g.milchTag`, `fmMilchAngabe`) für „Milchgeld − Futter“ und die Hinweise; eine MLP geht immer vor.
 - Handy-Ansicht: zweiter `<style>`-Block in index.html (nur Aussehen). Test `tests/handy.js` (nichts breiter als Bildschirm).
 - Teilen: Einladungs-Link + WhatsApp/Kopieren unter dem QR-Code, „App weitergeben“; in der App über `FutterrechnerApp.teilen`.
   App-Version bei Änderungen am Android-Teil erhöhen (`android/app/build.gradle`, zuletzt 4 / 1.3).
