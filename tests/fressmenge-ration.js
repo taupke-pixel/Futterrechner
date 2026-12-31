@@ -79,24 +79,40 @@ async function main() {
       assert(!(await page.textContent(".fm-drei")).includes("an Bullen"));
     });
 
-    await pruefe("Ohne Herdenmanager (28.12.2026): Milch je Kuh am Tag eintragen → Milchgeld − Futter und Hinweis „Energie knapp“; Fütterung bleibt gleich", async () => {
-      await page.evaluate(() => { window.__m = fmMlp; window.__z = fmEinrichtungZu; });
-      assert.strictEqual(await page.locator(".fm-milch-tag").count(), 0, "mit MLP kein Feld");
-      await page.evaluate(() => { fmMlp = null; fmEinrichtungZu = false; fmBauen(); });
-      const kachel = () => page.textContent(".fm-drei"), menge = () => page.evaluate(() => JSON.stringify([data.kuehe, fmReihe(fmCfg.gruppen[0])])), m0 = await menge(), feld = page.locator('.fm-milch-tag[data-gruppe="g1"]');
-      assert((await kachel()).includes("Milch je Kuh fehlt"), await kachel());
-      await feld.fill("28"); await feld.dispatchEvent("change");
-      // 28 kg × 0,45 € − 3,28 € Futter = 9,32 €
-      let k = await kachel(); assert(k.includes("9,32 €/Tag") && k.includes("Milch möglich / echt") && k.includes("/ 28,0 kg") && k.includes("Fett/Eiweiß: Standard"), k);
-      await feld.fill("45,5"); await feld.dispatchEvent("change");
-      const h = await page.evaluate(() => fmRationHinweise(fmRationVon("kuehe"), fmCfg.gruppen[0])); assert(h.some(x => /^Energie knapp: reicht für [\d,]+ kg Milch, eingetragen 45,5 kg$/.test(x)), h.join(" | "));
-      await feld.fill("500"); await feld.dispatchEvent("change"); assert.strictEqual(await feld.inputValue(), "45,5"); assert(meldungen.pop().includes("Milch je Kuh und Tag"));
-      assert.strictEqual(await menge(), m0, "Fütterung verändert");
-      assert.deepStrictEqual(await page.evaluate(() => [28, 0, -1, "28", 81].map(x => fmTeilOk("gruppen", [{ id: "g1", milchTag: x }]))), [true, false, false, false, false]);
-      await feld.fill("28"); await feld.dispatchEvent("change"); require("fs").mkdirSync(__dirname + "/.tmp/bilder", { recursive: true });
-      await page.setViewportSize({ width: 393, height: 1500 }); await page.locator("#fm-einrichtung .history-box").first().screenshot({ path: __dirname + "/.tmp/bilder/milch-eintragen.png" }); await page.locator(".fm-drei").first().screenshot({ path: __dirname + "/.tmp/bilder/milch-kachel.png" }); await page.setViewportSize({ width: 1280, height: 720 });
-      await feld.fill(""); await feld.dispatchEvent("change"); assert.strictEqual(await page.evaluate(() => "milchTag" in fmCfg.gruppen[0]), false);
-      await page.evaluate(() => { fmMlp = window.__m; fmEinrichtungZu = window.__z; fmBauen(); }); assert((await kachel()).includes("10,22 €/Tag"), "mit MLP wie vorher");
+    await pruefe("Milch, Fett und Eiweiß je Stall (31.12.2026): von Hand ohne Milchkontrolle, sonst aus der MLP; Schnitt, Milchgeld − Futter, „reicht für“ je Stall nachgerechnet; Fütterung bleibt gleich", async () => {
+      const fs = require("fs"), z = (v, d) => v.toFixed(d).replace(".", ",");
+      assert.strictEqual(await page.locator(".fm-milch-stall").count(), 0, "mit MLP keine Felder"); assert.strictEqual(await page.locator(".fm-milch-passt").count(), 0, "ein Stall: keine Tabelle");
+      await page.evaluate(() => { window.__v = { m: fmMlp, z: fmEinrichtungZu, s: fmStall, h: fmCfg.tierzahlHM, st: fmCfg.gruppen[0].staelle, a: data.kuehe.anz, mm: fmCfg.milchpreisMlp };
+        fmCfg.tierzahlHM = false; data.kuehe.anz = 60; const p = (id, name, anzahl) => ({ id, name, typ: "stall", stall: null, anzahl, gruppen: [] });
+        fmStall = { geholt: new Date().toISOString(), eintraege: { s1: p("s1", "Boxenlaufstall", 40), s2: p("s2", "Altbau", 20) } }; fmCfg.gruppen[0].staelle = ["s1", "s2"]; fmMlp = null; fmEinrichtungZu = false; fmBauen(); });
+      const kachel = () => page.textContent(".fm-drei"), menge = () => page.evaluate(() => JSON.stringify([data.kuehe, fmReihe(fmCfg.gruppen[0])])), m0 = await menge();
+      const ein = async (id, art, v) => { const f = page.locator(`.fm-milch-stall[data-platz="${id}"][data-art="${art}"]`); await f.fill(v); await f.dispatchEvent("change"); return f.inputValue(); };
+      assert.strictEqual(await page.locator(".fm-milch-stall").count(), 6); assert((await kachel()).includes("Milch je Kuh fehlt"), await kachel());
+      await ein("s1", "kg", "32"); await ein("s1", "fett", "4"); await ein("s1", "eiweiss", "3,4"); await ein("s2", "kg", "20"); await ein("s2", "fett", "4,6"); await ein("s2", "eiweiss", "3,7");
+      // Schnitt: (40×32 + 20×20) / 60 = 28 kg → 28 × 0,45 € − 3,28 € = 9,32 €; Fett (1280×4 + 400×4,6)/1680 = 4,14 %, Eiweiß 3,47 %
+      const k = await kachel(); assert(k.includes("9,32 €/Tag") && k.includes("/ 28,0 kg") && k.includes("Fett 4,14 %, Eiweiß 3,47 %"), k);
+      const c = await page.evaluate(() => [fmWert("erhaltungNxp"), fmWert("nxpJeKgMilch"), fmWert("mlpAbstand")]), tm = 48 * 17.56 / 44, nel = 119.6 / 17.56, nxp = 2648 / 17.56;
+      const reicht = (f, e, a = 1) => Math.min((tm * a * nel - 37.3) / (.38 * f + .21 * e + 1.05), (tm * a * nxp - c[0]) / c[1]);
+      const zeile = async id => (await page.locator(`.fm-milch-passt tr[data-platz="${id}"] td`).allInnerTexts()).map(x => x.trim());
+      const erw = (name, m, f, e, a) => { const r = reicht(f, e, a); return [name, z(m, 1), z(f, 2), z(e, 2), z(f / e, 2), (r < m - c[2] ? "⚠ " : "✓ ") + z(r, 1) + " kg"]; };
+      const e1 = erw("Boxenlaufstall", 32, 4, 3.4), e2 = erw("Altbau", 20, 4.6, 3.7); assert(e1[5][0] === "⚠" && e2[5][0] === "✓", JSON.stringify([e1, e2]));
+      assert.deepStrictEqual([await zeile("s1"), await zeile("s2")], [e1, e2]);
+      // Altbau bekommt je Kuh nur halb so viel: Anteile 1,2 und 0,6
+      await page.evaluate(() => { fmCfg.stallHand = { s2: { f: .5 } }; fmBauen(); }); assert.deepStrictEqual([await zeile("s1"), await zeile("s2")], [erw("Boxenlaufstall", 32, 4, 3.4, 1.2), erw("Altbau", 20, 4.6, 3.7, .6)]);
+      await page.evaluate(() => { delete fmCfg.stallHand; fmBauen(); }); assert.strictEqual(await menge(), m0, "Fütterung verändert");
+      const h = await page.evaluate(() => { fmCfg.milchStall.s1.kg = 60; const x = fmRationHinweise(fmRationVon("kuehe"), fmCfg.gruppen[0]); fmCfg.milchStall.s1.kg = 32; return x; }); assert(h.some(x => /^Energie knapp: reicht für [\d,]+ kg Milch, eingetragen 46,7 kg$/.test(x)), h.join(" | "));
+      for (const [art, v, da] of [["kg", "500", "32"], ["fett", "42", "4"], ["eiweiss", "abc", "3,4"]]) { assert.strictEqual(await ein("s1", art, v), da); assert(/bitte eine Zahl/.test(meldungen.pop())); }
+      assert.deepStrictEqual(await page.evaluate(() => [{ s1: { kg: 28, fett: 4, eiweiss: 3 } }, {}, { s1: { kg: "28" } }, { s1: { fett: 40 } }, { s1: null }, []].map(x => fmTeilOk("milchStall", x))), [true, true, false, false, false, false]);
+      fs.mkdirSync(__dirname + "/.tmp/bilder", { recursive: true });
+      for (const breit of [360, 393]) { await page.setViewportSize({ width: breit, height: 1700 }); const q = await page.evaluate(() => [...document.querySelectorAll(".fm-milch-staelle, .fm-milch-passt")].map(x => [x.className, Math.round(x.getBoundingClientRect().right), x.parentElement.getBoundingClientRect().right, x.scrollWidth - x.clientWidth])); assert(q.length === 2 && q.every(x => x[1] <= Math.ceil(x[2]) && x[1] <= breit && x[3] <= 0), breit + " " + JSON.stringify(q)); }
+      await page.locator("#fm-einrichtung .history-box").first().screenshot({ path: __dirname + "/.tmp/bilder/milch-eintragen.png" }); await page.locator(".fm-auswertung[data-gruppe='g1']").screenshot({ path: __dirname + "/.tmp/bilder/milch-passt.png" }); await page.setViewportSize({ width: 1280, height: 720 });
+      // ein Wert je Mischung von vorher: gilt für alle Ställe, bis dort etwas geändert wird
+      await page.evaluate(() => { delete fmCfg.milchStall; fmCfg.gruppen[0].milchTag = 28; fmBauen(); }); assert((await kachel()).includes("9,32 €/Tag") && (await kachel()).includes("Fett/Eiweiß: Standard"));
+      await ein("s1", "kg", ""); assert.deepStrictEqual(await page.evaluate(() => [fmCfg.milchStall, "milchTag" in fmCfg.gruppen[0]]), [{ s2: { kg: 28 } }, false]);
+      // Milchkontrolle je Stall aus dem Herdenmanager: geht vor, Tabelle auch dort
+      await page.evaluate(() => { const s = (n, m, f, e) => ({ milchSumme: n * m, anzahl: n, fettKgSumme: n * m * f / 100, eiweissKgSumme: n * m * e / 100, harnstoffMalMilchSumme: n * m * 200 }); fmMlp = { mlpDatum: "2026-10-20", staelle: { s1: s(40, 32, 4, 3.4), s2: s(20, 20, 4.6, 3.7) } }; fmBauen(); });
+      assert.strictEqual(await page.locator(".fm-milch-stall").count(), 0); assert.deepStrictEqual([await zeile("s1"), await zeile("s2")], [e1, e2]);
+      await page.evaluate(() => { const v = window.__v; delete fmCfg.milchStall; fmMlp = v.m; fmEinrichtungZu = v.z; fmStall = v.s; fmCfg.tierzahlHM = v.h; fmCfg.gruppen[0].staelle = v.st; data.kuehe.anz = v.a; fmSpeichern(); }); assert((await kachel()).includes("10,22 €/Tag"), "mit MLP wie vorher");
     });
 
     await pruefe("Neue MLP → Karte „Milchpreis“ oben im Rechner (letzter vorausgefüllt), kein Fenster im Reiter Fressmenge; „passt“/neuer Preis → Karte weg", async () => {

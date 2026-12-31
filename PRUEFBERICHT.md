@@ -299,3 +299,11 @@ Testversion: Commit 16e9f10. Projekt: Marke `sicherung-2026-12-25-vor-paketen` (
 - Grün: `fm-bullenmast`, `fressmenge-ration`, `fressmenge-ohne`, `fressmenge-zeiten`, `fressmenge-richtwerte`, `fm-bullen-regen`, `handy`, `breite`, `klassisch`, `systemlauf`, `einfuehrung`, `rechenfehler`, `ort-fragen`, `bedienung`.
 - `bedienung` war einmal rot, weil der Test auch die Reihenfolge der Felder verglich (gleiche Fassung danach dreimal grün). Der Test vergleicht jetzt die Werte.
 - Das Erklär-Video zeigt diese beiden Punkte noch nicht.
+
+## Nachtrag 31.12.2026: Milch, Fett und Eiweiß je Stall (Wunsch Fritz, nur Testversion)
+
+- Ohne Milchkontrolle trägt man die drei Werte je Stall ein; mit Milchkontrolle kommen sie wie bisher aus dem Herdenmanager. Schnitt der Mischung: Milch nach Tieren, Fett/Eiweiß nach Milchmenge gewichtet.
+- Neu ab zwei Ställen (von Hand und mit Milchkontrolle): Tabelle „Ration reicht für … kg“ je Stall. Es zählt das Knappere von Energie und nXP, gewarnt wird mit demselben Abstand wie bisher.
+  Beispiel: 40 Kühe mit 32 kg und 20 Kühe mit 20 kg, im Schnitt 28 kg: Schnitt passt (27,8 kg), aber der erste Stall ist knapp (28,4 kg für 32 kg Milch).
+- Annahme: Was die Mischung im Schnitt frisst, wird wie „kg am Tag“ auf die Ställe verteilt. Gemessen wird der Rest je Mischung, nicht je Stall.
+- Mit Milchkontrolle bleiben alle bisherigen Zahlen gleich, Futtermengen immer.

@@ -102,7 +102,8 @@ App als APK-Link (`download.html`).
   das Gewicht beim Stall ist nur geschätzt („etwa kg“). Der Kasten „Bullen je Mischung“ stellt Bedarf und Ration gegenüber und zeigt, für wie viel Zunahme die Ration reicht
   (`bmAbgleich`, `bmZunahmeAus` = LfL-Tabellen rückwärts). `kgVerlauf` wird nur noch gemerkt, nichts rechnet damit. An den Mengen ändert der Kasten nichts.
   Das geschätzte Gewicht wächst ab dem Eintragen jeden Tag um die gewählte Zunahme (`bmKgHeute`, Schalter je Mischung `g.bmWaechst`, fehlt = an; Änderungen gelten ab heute: `bmKgFesthalten`).
-  Ohne Herdenmanager: „Milch je Kuh am Tag“ unter Einrichtung (`g.milchTag`, `fmMilchAngabe`) für „Milchgeld − Futter“ und die Hinweise; eine MLP geht immer vor.
+  Seit 31.12.: Milch, Fett und Eiweiß **je Stall** (`fmCfg.milchStall`, `fmMilchStaelle`, Eingabe unter Einrichtung nur ohne MLP; eine MLP geht immer vor). Ab zwei Ställen zeigt die Tabelle in der Auswertung
+  je Stall, für wie viel Milch die Ration reicht (`fmMilchTabelleHtml`, gefressene TM verteilt wie „kg am Tag“). `g.milchTag` (ein Wert je Mischung) wird nur noch gelesen.
 - Handy-Ansicht: zweiter `<style>`-Block in index.html (nur Aussehen). Test `tests/handy.js` (nichts breiter als Bildschirm).
 - Teilen: Einladungs-Link + WhatsApp/Kopieren unter dem QR-Code, „App weitergeben“; in der App über `FutterrechnerApp.teilen`.
   App-Version bei Änderungen am Android-Teil erhöhen (`android/app/build.gradle`, zuletzt 4 / 1.3).
