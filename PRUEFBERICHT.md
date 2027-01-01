@@ -307,3 +307,13 @@ Testversion: Commit 16e9f10. Projekt: Marke `sicherung-2026-12-25-vor-paketen` (
   Beispiel: 40 Kühe mit 32 kg und 20 Kühe mit 20 kg, im Schnitt 28 kg: Schnitt passt (27,8 kg), aber der erste Stall ist knapp (28,4 kg für 32 kg Milch).
 - Annahme: Was die Mischung im Schnitt frisst, wird wie „kg am Tag“ auf die Ställe verteilt. Gemessen wird der Rest je Mischung, nicht je Stall.
 - Mit Milchkontrolle bleiben alle bisherigen Zahlen gleich, Futtermengen immer.
+
+## Nachtrag 01.01.2027: Ställe frei benennen, alles noch einmal geprüft (Wunsch Fritz, nur Testversion)
+
+- Stallname antippen ändert den Namen, bei eigenen Ställen und bei Ställen und Buchten aus dem Herdenmanager. Nur die Anzeige ändert sich: Zuordnung, Tierzahl, Milchkontrolle und Mengen hängen weiter an der Kennung.
+  Im Herdenmanager ändert sich nichts. Leeres Feld = wieder der Name aus dem Herdenmanager. Doppelte Namen werden abgelehnt.
+- Milch, Fett und Eiweiß von Hand gibt es jetzt auch für andere Mischungen mit Resten, in denen Milchkühe stehen (z. B. wenn „Färsen“ in „Kühe Gruppe 3“ umbenannt ist).
+- Beim Prüfen gefunden und behoben: R25 (neues Gerät ohne Netz) und R26 (neues Gerät bei schlechtem Netz neu geladen, Backup ohne Schalter), siehe FEHLER.md. Keine Rechnung betroffen.
+- `klassisch` war im ersten Lauf einmal rot: 24 Bildpunkte an den Knöpfen des Taschenrechners anders geglättet, auf den Bildern nicht zu sehen. Zwei weitere Läufe grün.
+- Auswertung mit Resten gibt es für höchstens zwei Mischungen gleichzeitig (Einstellungen › „Reste für die Restmischung“). Alle anderen werden ohne Reste ausgewertet.
+- Ergebnis: alle 91 Tests grün mit der hochgeladenen Fassung, dazu 14.000 wahllose Tipper (5 Startzahlen) ohne Fund. Nicht geprüft: echtes iPhone, echte Waage, Bullenmast im Alltag.

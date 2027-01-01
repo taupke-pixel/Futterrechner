@@ -15,7 +15,8 @@ const GRUND = ["regeln.test.js", "vergleich.js", "sync.js", "freigabe.js", "gera
 const WEITERE = ["nachrechnen.js", "dauertest.js", "erster-start.js", "testversion-backup.js", "schlechtes-netz.js", "breite.js", "systemlauf.js", "zusammen.js", "testversion.js", "timer.js", "kategorien.js", "kuehe2.js", "restziel.js", "restmischung.js",
   "restmischung-eigen.js", "testversion-tablet.js", "wasser.js", "fehler-abcd.js", "f12.js", "f14.js", "regen-rest.js", "hitze-rest.js", "lager-speichern.js", "einfuehrung.js", "daten-sicher.js", "rechenfehler.js",
   "klassisch.js", "offline.js", "regenzuschlag.js", "bedienung.js", "sicherung.js", "alt-und-neu.js", "gleichzeitig.js", "gemerkte-tage.js",
-  "fuetterungszeit.js", "neuer-betrieb.js", "startzuschlag.js"];
+  "fuetterungszeit.js", "neuer-betrieb.js", "startzuschlag.js",
+  "erster-abgleich.js", "gelernt-aufgeloest.js", "hitze-je-futter.js", "kg-am-tag.js", "lager-zusammen.js", "ort-fragen.js", "spaeter-stand.js", "stall-name.js", "umbenennen-regen.js", "zahlen-komma.js"];
 const MUSTER = fs.readdirSync(HIER).filter(f => /^(fressmenge|fm)-.*\.js$/.test(f)).sort();
 
 const filter = process.argv.slice(2);

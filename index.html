@@ -80,7 +80,7 @@ var FRESSMENGE_START = (function(){ try{ return (JSON.parse(bereichRoh("fressmen
   if (BEREICH === "bullen" && !FRESSMENGE_START){ BEREICH = "milch"; try{ localStorage.removeItem("bereich"); }catch(e){} }
   if (BEREICH !== "bullen") return;
   try{ var c = JSON.parse(localStorage.getItem("gCfg~bullen") || "{}"); BEREICH_LAGER = (c && typeof c.lagerGetrennt === "string" && /^[a-z0-9]{1,20}$/.test(c.lagerGetrennt)) ? c.lagerGetrennt : ""; }catch(e){}
-  var EIGEN = ["futter","gCfg","history","fressmenge","fressmengeZeiten","fressmengeStand","fressmengeVorAbgleich","fressmengeBetrieb",
+  var EIGEN = ["futter","gCfg","history","fressmenge","fressmengeZeiten","fressmengeStand","fressmengeFrueh","fressmengeVorAbgleich","fressmengeBetrieb",
     "fmTage","fmTageOffen","fmRestZuletzt","fmZu","datenVorUmbau","datenVorUmbauUebernommen","betriebVorUebernahme","neueWerte"];
   var LAGER = ["lager","lieferungen","lagerEigene"];
   var S = Storage.prototype, g = S.getItem, s = S.setItem, r = S.removeItem;
@@ -852,6 +852,10 @@ html.dunkel .ru-stall1{background:#17351f;color:#9be3a8}
 .link-knopf{font-size:14px;min-height:44px;padding:0 6px}
 .ansicht-knopf{width:44px;height:44px;min-width:44px}
 .fm-eigen-weg{min-width:44px;min-height:44px}
+.fm-stall-name{display:inline-block;padding:8px 6px 8px 0;margin-top:-8px;cursor:pointer;overflow-wrap:anywhere}
+.fm-stall-kopf{display:flex;align-items:center;gap:4px;margin-bottom:4px}
+.fm-stall-kopf .fm-stall-name{margin-top:0;min-width:0}
+.fm-stall-name::after{content:"\00a0✎";font-size:15px;opacity:.6}
 .zusammen-wahl button,#fressmenge select{min-height:44px}
 .ts-zu{min-width:44px;min-height:44px}
 #bereich-kopf .bereich-knopf{min-height:44px;font-size:15px;padding:5px 18px}
@@ -1017,7 +1021,7 @@ function testEigeneDaten(){ try{ return istTestversion && (!!localStorage.getIte
 function fmNurAnsehen(){ return istTestversion && (!testEigeneDaten() || testTabletAnsehen()); }
 // Diese Einträge gehören zum Gerät und werden nicht vom Tablet übernommen
 const TABLET_EIGENE=["deviceID","betriebId","eigeneDaten","hiddenWarnings","calcHist","timer","einstellungenZu","einstGruppenZu","fmZu","fmFehler","lagerEigene",
-  "fressmengeZeiten","fressmengeStand","fressmengeVorAbgleich","fressmengeBetrieb","tabletAnsehen","vorTabletAnsehen","ansichtGross","ansichtDunkel","tsSeite",
+  "fressmengeZeiten","fressmengeStand","fressmengeFrueh","fressmengeVorAbgleich","fressmengeBetrieb","tabletAnsehen","vorTabletAnsehen","ansichtGross","ansichtDunkel","tsSeite",
   "bereich","kopieMerker","nurSpiegel","einfuehrung","einfuehrungSchritt","datenBetrieb","cloudLeer","nochOffen","neueWerte","fmTageOffen"];
 const kopieStamm=k=>String(k).split("~")[0];   // "futter~bullen" → "futter"
 // „nurSpiegel“: dieses Gerät bleibt bewusst im Spiegel (selbst gewählt mit „Zurück zum Spiegel“) – kein automatisches Anschließen
@@ -7025,7 +7029,7 @@ async function pruefeGeraetNochDa(){
 }
 
 // Gerät wurde entfernt: Daten des Betriebs von diesem Gerät löschen, Zugangsseite zeigen
-const BETRIEB_EINTRAEGE=["futter","gCfg","history","lager","lieferungen","lagerEigene","hiddenWarnings","fressmenge","fressmengeZeiten","fressmengeStand",
+const BETRIEB_EINTRAEGE=["futter","gCfg","history","lager","lieferungen","lagerEigene","hiddenWarnings","fressmenge","fressmengeZeiten","fressmengeStand","fressmengeFrueh",
   "fressmengeVorAbgleich","fressmengeBetrieb","fmTage","fmTageOffen","fmRestZuletzt","fmZu","fmMlp","fmStallzahlen","fmFehler","tsSeite","bereich","bereichBullenDa","bereichImport",
   "bereichLagerWechsel","bereichLagerZusammen","betriebVorUebernahme","cloudLeer","nochOffen","neueWerte","standVon","eigeneDaten","kopieMerker","tabletAnsehen","vorTabletAnsehen","datenBetrieb"];
 function betriebDatenWeg(){
@@ -7584,8 +7588,9 @@ const FM_RW_PAARE=[["rwTsMin","rwTsMax","TS"],["rwRnbMin","rwRnbMax","RNB"],["rw
 const FM_SCHALTER=[["tierzahlHM","Tierzahl aus den Ställen"],["regen","Regen-Vorschlag zeigen"],["hitze","Hitze-Vorschlag zeigen"],["rationsvergleich","Rationsvergleich"]];
 // Neue Betriebe starten mit AUS; die Testversion (nur Fritz' Betrieb) einmalig AN. Der Bereich Bullenmast startet mit AN (26.12.2026): Es gibt
 // ihn nur, wenn der Schalter bei Milchvieh an ist – und seine Einführung erklärt den Reiter Fressmenge, der sonst fehlte.
+function fmStartwerte(){ return { an:istTestversion || BEREICH==="bullen", tierzahlHM:true, regen:true, hitze:true, rationsvergleich:true, werte:{} }; }
 let fmCfg=(()=>{ let c=null; try{ c=JSON.parse(localStorage.getItem("fressmenge")||"null"); }catch(e){}
-  return (c && typeof c==="object") ? c : { an:istTestversion || BEREICH==="bullen", tierzahlHM:true, regen:true, hitze:true, rationsvergleich:true, werte:{} }; })();
+  return (c && typeof c==="object") ? c : fmStartwerte(); })();
 
 /* === ☁️ FRESSMENGE-EINSTELLUNGEN FÜR ALLE GERÄTE DES BETRIEBS (Wunsch Fritz 03.12.2026) ===
    fmCfg (Einrichtung, Erweitert, Futterwerte, Futtergruppen, Gelerntes, Antworten …) liegt zusätzlich im Betrieb unter
@@ -7618,7 +7623,7 @@ const FM_TEIL_NAME=/^[A-Za-z][A-Za-z0-9_]{0,99}$/;
 // Erwartete Art je bekanntem Teil (Sicherheitscheck S6): ein Teil mit falscher Art (von einem anderen Gerät oder aus einem Backup)
 // wird nicht übernommen – es bleibt der Stand im Gerät. Unbekannte Teile werden nicht geprüft (neuere Fassung).
 const FM_TEIL_ART={ objekt:["komponenten","tagesZuschlag","tsZuordnung","stallHand","erledigt","wechsel","tsZuordnungNein","regenLernen",
-    "antworten","standardTm","lern","heuteAus","lernfragen","restNass","hmKg","regenZuschlag","hitzeZuschlag","milchStall"],
+    "antworten","standardTm","lern","heuteAus","lernfragen","restNass","hmKg","regenZuschlag","hitzeZuschlag","milchStall","stallNamen"],
   liste:["varianten","nichtFuettern","gruppen","protokoll","korrekturen","eigeneStaelle"],
   text:["kopplung","fvCodes","wetterOrt","draussen","restNullBereinigt","milchpreisMlp"],
   zahl:["milchpreis"], schalter:["an","tierzahlHM","regen","hitze","rationsvergleich","ortFragen"] };
@@ -7635,6 +7640,7 @@ function fmTeilOk(u, wert){
     if(u==="stallHand") return Object.keys(wert).every(k=>fmIstObjekt(wert[k]) && (!("tm" in wert[k]) || fmEndlich(wert[k].tm)) && (!("f" in wert[k]) || (fmEndlich(wert[k].f) && wert[k].f>=0)));
     if(u==="tagesZuschlag") return !("prozent" in wert) || fmEndlich(wert.prozent);
     // Ø kg der Herdenmanager-Ställe (Bullenmast, 22.12.2026): je Platz kg > 0 oder leer, Verlauf mit Datum
+    if(u==="stallNamen") return Object.keys(wert).every(k=>fmIdOk(k) && typeof wert[k]==="string" && wert[k].trim()!=="" && wert[k].length<=60);
     if(u==="milchStall") return Object.keys(wert).every(k=>fmIdOk(k) && fmIstObjekt(wert[k]) && FM_MILCH_FELDER.every(([f,,von,bis])=>wert[k][f]===undefined || (fmEndlich(wert[k][f]) && wert[k][f]>=von && wert[k][f]<=bis)));
     if(u==="hmKg") return Object.keys(wert).every(k=>fmIdOk(k) && fmIstObjekt(wert[k]) && (wert[k].kg===undefined || (fmEndlich(wert[k].kg) && wert[k].kg>0))
       && (wert[k].kgVerlauf===undefined || (Array.isArray(wert[k].kgVerlauf) && wert[k].kgVerlauf.every(v=>fmIstObjekt(v) && typeof v.datum==="string" && fmEndlich(v.kg) && v.kg>0))));
@@ -7676,9 +7682,13 @@ const fmSync=(()=>{
   const lesen=k=>{ try{ return JSON.parse(localStorage.getItem(k)||"null"); }catch(e){ return null; } };
   let hatteLokal=false; try{ hatteLokal=localStorage.getItem("fressmenge")!==null; }catch(e){}
   const zeiten=lesen("fressmengeZeiten");
-  return { zeiten:(zeiten && typeof zeiten==="object") ? zeiten : {}, erst:!zeiten, hatteLokal,
+  // R26 (01.01.2027): Neu geladen, bevor der Server zum ersten Mal geantwortet hat? „fressmengeFrueh“ sagt, was bis dahin wirklich eingetragen wurde.
+  // Ohne diesen Merker galten die Voreinstellungen eines neuen Geräts nach dem Neuladen als Daten von früher und konnten die des Betriebs ersetzen.
+  const f=zeiten ? null : lesen("fressmengeFrueh"), merk=fmIstObjekt(f) ? f : null, fz=merk && fmIstObjekt(merk.zeiten) ? merk.zeiten : {};
+  if(merk && merk.neu===true) hatteLokal=false;
+  return { zeiten:(zeiten && typeof zeiten==="object") ? zeiten : fz, erst:!zeiten, hatteLokal,
     umfang: hatteLokal ? JSON.stringify(fmCfg).length : 0, letzte:lesen("fressmengeStand"),
-    ref:null, stand:null, timer:null, gestartet:false, offen:new Set(), umfangSenden:false, zuletzt:0, wartet:false };
+    ref:null, stand:null, timer:null, gestartet:false, offen:new Set(Object.keys(fz)), frueh:new Set(merk && Array.isArray(merk.teile) ? merk.teile : []), umfangSenden:false, zuletzt:0, wartet:false };
 })();
 // fmCfg → { Teil: Wert als Text } (ohne die gerätelokalen Teile)
 function fmTeile(c){
@@ -7701,6 +7711,12 @@ function fmLokalZeit(u, lokal){
 }
 function fmCloudZeit(u){ const s=fmSync.stand; return (u in s.zeiten) ? s.zeiten[u] : (u in s.teile ? 0 : -1); }
 function fmZeitenMerken(){ try{ localStorage.setItem("fressmengeZeiten", JSON.stringify(fmSync.zeiten)); }catch(e){} }
+function fmFruehMerken(){ try{ localStorage.setItem("fressmengeFrueh", JSON.stringify({ neu:!fmSync.hatteLokal, teile:[...fmSync.frueh], zeiten:fmSync.zeiten })); }catch(e){} }
+// Vor dem ersten Abgleich bewusst gesetzt (Schalter, Backup geladen): gilt mit Uhrzeit für den ganzen Betrieb
+function fmFruehStempeln(teile){
+  teile.forEach(u=>{ fmSync.zuletzt=Math.max(Date.now(), fmSync.zuletzt+1); fmSync.zeiten[u]=fmSync.zuletzt; fmSync.offen.add(u); });
+  fmFruehMerken();
+}
 function fmStandMerken(){ try{ localStorage.setItem("fressmengeStand", JSON.stringify(fmSync.letzte||{})); }catch(e){} }
 // Speichern im Gerät (statt localStorage.setItem("fressmenge", …)) – geänderte Teile bekommen eine Zeit und gehen in den Betrieb
 function fmCfgMerken(){ fmCfgKuerzen(); try{ localStorage.setItem("fressmenge", JSON.stringify(fmCfg)); }catch(e){} fmStempeln(); fmTageMelden(false, true); }
@@ -7735,9 +7751,13 @@ function fmStempeln(){
       fmSync.zeiten[u]=fmSync.zuletzt; fmSync.offen.add(u); geaendert=true;
     });
     if(geaendert){ fmZeitenMerken(); fmSenden(); }
+  } else if(!fmSync.hatteLokal){
+    // R25 (01.01.2027): neues Gerät ohne Netz – was vor dem allerersten Abgleich eingetragen wird, merken. Beim Abgleich geht es in den Betrieb,
+    // aber nur, wenn dort noch nichts dazu steht (vorhandene Daten gewinnen immer). Von selbst angelegte leere Gruppen zählen nicht.
+    Object.keys(neu).forEach(u=>{ if(neu[u]!==alt[u] && (u!=="gruppen" || (fmCfg.gruppen||[]).some(g=>g && (g.staelle||[]).length))) fmSync.frueh.add(u); });
   }
   fmSync.letzte=neu;
-  if(!fmSync.erst) fmStandMerken();
+  if(!fmSync.erst) fmStandMerken(); else fmFruehMerken();
 }
 // Beim Laden: Änderungen, die seit dem letzten Abgleich nur im Gerät gemacht wurden (z. B. mit einer älteren Fassung), merken
 if(!fmSync.erst && fmSync.letzte) fmStempeln(); else fmSync.letzte=fmTeile(fmCfg);
@@ -7765,6 +7785,10 @@ function fmAbgleichen(){
       if(!(u in fmSync.zeiten)) fmSync.zeiten[u]=lt;
       return;
     }
+    if(ct<0 && fmSync.erst && fmSync.frueh.has(u) && lokal[u]!==undefined){   // R25: vor dem ersten Abgleich eingetragen, im Betrieb gibt es dazu nichts
+      fmSync.zuletzt=Math.max(Date.now(), fmSync.zuletzt+1); fmSync.zeiten[u]=fmSync.zuletzt; fmSync.offen.add(u); senden=true;
+      return;
+    }
     if(ct<0) return;                                   // weder hier noch im Betrieb
     if(FM_TAGES_TEILE.includes(u) && lokal[u]!==s.teile[u] && fmTagesteilBehalten(lokal[u], s.teile[u])){
       fmSync.zuletzt=Math.max(Date.now(), fmSync.zuletzt+1, ct+1);
@@ -7785,7 +7809,7 @@ function fmAbgleichen(){
   if(fmSync.erst){
     if(vorher){ try{ localStorage.setItem("fressmengeVorAbgleich", JSON.stringify({ zeit:new Date().toISOString(), cfg:vorher, anders:vorAnders })); }catch(e){} }
     if(gleichstandLokal || (fmSync.hatteLokal && !(s.umfang>0) && senden)){ fmSync.umfangSenden=true; senden=true; }
-    fmSync.erst=false;
+    fmSync.erst=false; fmSync.frueh.clear(); try{ localStorage.removeItem("fressmengeFrueh"); }catch(e){}
   } else if(vorAnders){
     try{ const v=JSON.parse(localStorage.getItem("fressmengeVorAbgleich")||"null"); if(v && v.cfg && !v.anders){ v.anders=true; localStorage.setItem("fressmengeVorAbgleich", JSON.stringify(v)); } }catch(e){}
   }
@@ -7850,7 +7874,7 @@ function fmCloudStarten(){
   fmSync.gestartet=true;
   // Gerät gehört jetzt zu einem anderen Betrieb (entfernt und neu aufgenommen): die gemerkten Zeiten gelten dort nicht
   let frueher=null; try{ frueher=localStorage.getItem("fressmengeBetrieb"); localStorage.setItem("fressmengeBetrieb", betriebId); }catch(e){}
-  if(frueher && frueher!==betriebId){ fmSync.zeiten={}; fmSync.erst=true; fmSync.offen.clear(); try{ localStorage.removeItem("fressmengeZeiten"); }catch(e){} }
+  if(frueher && frueher!==betriebId){ fmSync.zeiten={}; fmSync.erst=true; fmSync.offen.clear(); fmSync.frueh.clear(); ["fressmengeZeiten","fressmengeFrueh"].forEach(k=>{ try{ localStorage.removeItem(k); }catch(e){} }); }
   // Testversion eigenes Dokument: alle Testversion-Geräte teilen ihre Einstellungen, die normale App bleibt davon unberührt (Spiegel)
   fmSync.ref=(BEREICH==="bullen" ? bereichBasis() : db.collection("test").doc(betriebId)).collection("daten").doc(istTestversion ? "fressmengeTestversion" : "fressmenge");
   cloud.abos.push(fmSync.ref.onSnapshot({ includeMetadataChanges:true }, s=>{
@@ -8189,9 +8213,15 @@ function fmStallDa(){ return !!fmStall || fmEigene().length>0; }
 function fmQuelleName(){ return fmStall ? "Herdenmanager" : "Ställe"; }
 // Name der Restmischungs-Karte, wie der Betrieb sie genannt hat (statt fest „Restmischung“)
 function fmRestName(){ return String(globalCfg.restbullenName||"Restmischung").trim() || "Restmischung"; }
-function fmPlaetze(){ return [...(fmStall ? Object.values(fmStall.eintraege||{}).filter(p=>p && !p.entfernt) : []), ...fmEigene()]; }
+// Eigener Name für Ställe und Buchten aus dem Herdenmanager (Wunsch Fritz 01.01.2027): fmCfg.stallNamen[platzId], nur für die Anzeige hier.
+// Zugeordnet wird weiter über die Kennung, im Herdenmanager ändert sich nichts. Eigene Ställe tragen ihren Namen selbst.
+function fmMitName(p){
+  const l=fmCfg.stallNamen; if(!p || !l || !Object.prototype.hasOwnProperty.call(l, p.id) || typeof l[p.id]!=="string" || !l[p.id].trim()) return p;
+  return { ...p, name:l[p.id], nameHM:p.name };
+}
+function fmPlaetze(){ return [...(fmStall ? Object.values(fmStall.eintraege||{}).filter(p=>p && !p.entfernt).map(fmMitName) : []), ...fmEigene()]; }
 function fmPlatz(id){
-  if(fmStall && fmStall.eintraege && Object.prototype.hasOwnProperty.call(fmStall.eintraege, id)) return fmStall.eintraege[id];
+  if(fmStall && fmStall.eintraege && Object.prototype.hasOwnProperty.call(fmStall.eintraege, id)) return fmMitName(fmStall.eintraege[id]);
   return fmEigene().find(x=>x.id===id) || null;
 }
 let fmNeuStallOffen=false;
@@ -8203,6 +8233,17 @@ function fmEigenerStallNeu(){
   if(fmPlaetze().some(p=>p.typ==="stall" && !p.stall && String(p.name).trim().toLowerCase()===name.toLowerCase())){ alert("Einen Stall „"+name+"“ gibt es schon."); return; }
   fmCfg.eigeneStaelle=[...(Array.isArray(fmCfg.eigeneStaelle) ? fmCfg.eigeneStaelle : []), { id:"eigen_"+Date.now().toString(36), name:name.slice(0,60), anzahl:Math.round(anz), klasse:k && k.value ? k.value : "laktierend" }];
   fmNeuStallOffen=false; fmTiereMerken(); fmSpeichern(); fmRechnerNeu();
+}
+function fmStallUmbenennen(id){
+  const p=fmPlatz(id); if(!p) return;
+  const a=prompt(p.nameHM!==undefined ? `Name des Stalls\n(leer = wieder „${p.nameHM}“ aus dem Herdenmanager)` : p.stall ? "Name der Bucht" : "Name des Stalls", p.name||""); if(a===null) return;
+  const name=nameSauber(a.trim().replace(/\s+/g," ").slice(0,60)).slice(0,60).trim(), e=p.eigen && (fmCfg.eigeneStaelle||[]).find(x=>x.id===id), hm=p.nameHM!==undefined ? p.nameHM : p.name;
+  if(name===p.name || (!name && (e || p.nameHM===undefined))) return;
+  const wird=name || hm;
+  if(fmPlaetze().some(x=>x.id!==id && x.typ===p.typ && (x.stall||null)===(p.stall||null) && String(x.name).trim().toLowerCase()===String(wird).trim().toLowerCase())){ alert(`${p.stall ? "Eine Bucht" : "Einen Stall"} „${wird}“ gibt es schon.`); return; }
+  if(e) e.name=name;
+  else { const l=fmCfg.stallNamen=fmIstObjekt(fmCfg.stallNamen) ? fmCfg.stallNamen : {}; if(!name || name===hm) delete l[id]; else l[id]=name; }
+  fmSpeichern(); fmRechnerNeu();
 }
 function fmEigeneAnzahl(id, feld){
   const v=zahlLesen(feld.value);
@@ -8360,7 +8401,7 @@ function fmGruppenHtml(){
     const l=geteilt.map(b=>{ const g=fmGruppeVon(b.id); return g && b.anzahl>0 ? fmStallKgJetzt(g, b) : null; }).filter(x=>x!==null);
     return l.length ? `<span class="fm-stall-summe">${fmZahl(String(Math.round(l.reduce((s,x)=>s+x,0)*10)/10))}</span>` : fmStallKgFeld(null, p, true); };
   const zeile=(p, wert, einzug, teilbar, zusatz, buchten)=>`<tr class="fm-zeile" data-platz="${fmEsc(p.id)}" style="border-bottom:1px solid #eee${wert===""?";color:#b36b00;font-weight:bold":""}">
-      <td style="padding:6px 4px 6px ${einzug?18:4}px">${p.eigen ? `<button class="fm-eigen-weg"${aus} onclick="fmEigenerStallWeg(${fmJs(p.id)})" title="Stall entfernen" style="border:none;background:#f3c6c6;border-radius:6px;padding:0 6px;margin-right:4px">✕</button>` : ""}${einzug ? fmEsc(p.name) : fmPlatzName(p)}${zusatz||""}${p.eigen ? `<br>${fmArtWahl("", p.klasse, `data-platz="${fmEsc(p.id)}" onchange="fmEigeneArt(${fmJs(p.id)},this.value)"`)}` : ""}<div class="fm-zuordnung-zeile" style="margin-top:3px">${wahl(p, wert, teilbar)}</div></td>
+      <td style="padding:6px 4px 6px ${einzug?18:4}px">${p.eigen ? `<div class="fm-stall-kopf"><button class="fm-eigen-weg"${aus} onclick="fmEigenerStallWeg(${fmJs(p.id)})" title="Stall entfernen" style="border:none;background:#f3c6c6;border-radius:6px;padding:0 6px;margin-right:4px">✕</button>` : ""}<span class="fm-stall-name" role="button" tabindex="0" title="Namen ändern" onclick="fmStallUmbenennen(${fmJs(p.id)})">${einzug ? fmEsc(p.name) : fmPlatzName(p)}</span>${zusatz||""}${p.eigen ? `</div>${fmArtWahl("", p.klasse, `data-platz="${fmEsc(p.id)}" onchange="fmEigeneArt(${fmJs(p.id)},this.value)"`)}` : ""}<div class="fm-zuordnung-zeile" style="margin-top:3px">${wahl(p, wert, teilbar)}</div></td>
       <td style="text-align:right;vertical-align:top;padding-top:6px">${p.eigen ? `<input class="fm-eigen-anz" data-platz="${fmEsc(p.id)}" type="text" inputmode="numeric" value="${p.anzahl||0}"${aus} onchange="fmEigeneAnzahl(${fmJs(p.id)},this)" style="width:48px;margin:0;text-align:right">` : (p.anzahl||0)}</td>
       ${fmBullenmast() ? `<td style="text-align:right;vertical-align:top;padding-top:6px">${bmKgZelle(p)}</td>` : ""}<td style="text-align:right;vertical-align:top;padding-top:6px">${kgFeld(p, buchten)}</td></tr>`;
   const rang=w=>w==="" ? -1 : w==="nf" ? 99 : karten.indexOf(w.slice(2));
@@ -8812,7 +8853,7 @@ function fmDemoReihe(g){
 function fmDemoUmschalten(){ fmDemo=!fmDemo; fmBauen(); }
 function fmTestdatenZuruecksetzen(){
   if(!confirm("Alle Testdaten der Fressmengen-Auswertung auf diesem Gerät löschen (Gruppen, Einstellungen, gemerkte Tage)? Deine echten Futterrechner-Daten bleiben unberührt. Die gemeinsamen Fressmenge-Einstellungen des Betriebs bleiben und werden neu geladen.")) return;
-  ["fressmenge","fressmengeZeiten","fressmengeStand","fressmengeVorAbgleich","fmTage","fmTageOffen","fmStallzahlen","fmRestZuletzt"].forEach(k=>{ try{ localStorage.removeItem(k); }catch(e){} });
+  ["fressmenge","fressmengeZeiten","fressmengeStand","fressmengeFrueh","fressmengeVorAbgleich","fmTage","fmTageOffen","fmStallzahlen","fmRestZuletzt"].forEach(k=>{ try{ localStorage.removeItem(k); }catch(e){} });
   location.reload();
 }
 
@@ -8936,7 +8977,8 @@ function fmMilchAngabe(g){
   const m=g ? fmMlpGruppe(g) : null; if(m || !g) return m;
   const h=fmMilchHand(g); return h && h.milchJeKuh ? { milchJeKuh:h.milchJeKuh, hand:true } : null;
 }
-function fmMilchGruppen(){ return fmBullenmast() ? [] : fmGruppen().filter(g=>["kuehe","kuehe2"].includes(g.karte) && !fmMlpGruppe(g) && (g.staelle||[]).some(id=>{ const p=fmPlatz(id); return p && !p.entfernt; })); }
+function fmMitMilch(g){ return ["kuehe","kuehe2"].includes(g.karte) || (g.art==="rest" && (g.staelle||[]).some(id=>fmLaktierend(fmPlatz(id))>0)); }
+function fmMilchGruppen(){ return fmBullenmast() ? [] : fmGruppen().filter(g=>fmMitMilch(g) && !fmMlpGruppe(g) && (g.staelle||[]).some(id=>{ const p=fmPlatz(id); return p && !p.entfernt; })); }
 function fmMilchStallSetzen(id, art, feld){
   const g=fmGruppeVon(id), [,name,von,bis,einheit,bsp]=FM_MILCH_FELDER.find(f=>f[0]===art); if(!g) return;
   const alle=fmCfg.milchStall=fmIstObjekt(fmCfg.milchStall) ? fmCfg.milchStall : {}, text=String(feld.value).trim(), v=parseFloat(text.replace(",","."));
@@ -9027,7 +9069,7 @@ function fmDreiZahlenHtml(g, reihe){
   return `<div class="fm-drei" style="display:flex;gap:6px;flex-wrap:wrap;margin:6px 0 10px">
     ${fmBullenmast() ? kachel("Futter je Tier", kosten.euro>0 ? fmZahl(kosten.euro.toFixed(2))+" €/Tag" : "–", kosten.ohnePreis ? kosten.ohnePreis+" Futter ohne Preis" : "") : kachel(m && m.hand ? "Milch möglich / echt" : fmMlp ? "Milch möglich / MLP" : "Milch möglich", mitMilch ? `${milch!==null?fmZahl(milch.toFixed(1)):"–"} / ${m?fmZahl(m.milchJeKuh.toFixed(1)):"–"} kg` : `${milch!==null?fmZahl(milch.toFixed(1)):"–"} kg`, `<div class="fm-nxp">Energie ${milch!==null?fmZahl(milch.toFixed(1)):"–"} · nXP ${milchN!==null?fmZahl(milchN.toFixed(1)):"–"} kg</div>` + (fe.ausMlp || fe.hand ? `Fett ${fmZahl(fe.fett.toFixed(2))} %, Eiweiß ${fmZahl(fe.eiweiss.toFixed(2))} %` : "Fett/Eiweiß: Standard")
       + (m && fe.ausMlp && typeof m.ecmJeKuh==="number" ? `<div class="fm-ecm">ECM: ${milch!==null?fmZahl(fmEcm(milch, fe.fett, fe.eiweiss).toFixed(1)):"–"} / ${fmZahl(m.ecmJeKuh.toFixed(1))} kg</div>` : ""))}
-    ${fmBullenmast() || (!mitMilch && (typeof preis!=="number" || !["kuehe","kuehe2"].includes(g.karte))) ? "" : kachel("Milchgeld − Futter je Kuh", geld!==null ? fmZahl(geld.toFixed(2))+" €/Tag" : "–", !m && !fmMlp ? "Milch je Kuh fehlt" : typeof preis==="number" ? `Futter ${fmZahl(kosten.euro.toFixed(2))} €, Milch ${fmZahl(preis)} ct` : "Milchpreis fehlt")}
+    ${fmBullenmast() || (!mitMilch && (typeof preis!=="number" || !fmMitMilch(g))) ? "" : kachel("Milchgeld − Futter je Kuh", geld!==null ? fmZahl(geld.toFixed(2))+" €/Tag" : "–", !m && !fmMlp ? ((g.staelle||[]).length ? "Milch je Kuh fehlt" : "Stall fehlt") : typeof preis==="number" ? `Futter ${fmZahl(kosten.euro.toFixed(2))} €, Milch ${fmZahl(preis)} ct` : "Milchpreis fehlt")}
     ${kachel("Reste verwertet", restEuro!==null ? fmZahl(restEuro.toFixed(0))+" €" : "–", restKg>0 ? monatName+" · "+fmZahl(restKg.toFixed(0))+" kg" : monatName)}
   </div>${fmMilchTabelleHtml(g, tm, nel, nxpTm.tm>0 ? nxpTm.nxp/nxpTm.tm : null)}`;
 }
@@ -11575,9 +11617,11 @@ importBackup=function(event){
     // Fressmenge-Einstellungen gelten für alle Geräte des Betriebs: nur nach Rückfrage ersetzen (Sicherheitscheck S12),
     // Teile mit falscher Art fallen weg (S6)
     const fm=z.fressmenge!==undefined ? fmCfgPruefen(z.fressmenge) : null;
+    // Schalter, die im Backup fehlen (im Betrieb hat sie nie jemand geändert): wie am Anfang, nicht aus (R26). Milchvieh: Hauptschalter bleibt, wie er ist.
+    if(fm){ const st=fmStartwerte(); if(BEREICH!=="bullen") st.an=fmAn(); Object.keys(st).forEach(k=>{ if(typeof st[k]==="boolean" && fm[k]===undefined) fm[k]=st[k]; }); }
     const fmJa=!!fm && (zurueck || confirm("Fressmenge-Einstellungen aus dem Backup übernehmen?\n\nSie gelten danach für ALLE Geräte des Betriebs."));
     FM_BACKUP_SPEICHER.forEach(k=>{ if(k==="fressmenge") return; if(z[k]!==undefined) try{ localStorage.setItem(k, JSON.stringify(z[k])); }catch(x){} });
-    if(fmJa){ try{ localStorage.setItem("fressmenge", JSON.stringify(fm)); }catch(x){} fmCfg=fm; }
+    if(fmJa){ try{ localStorage.setItem("fressmenge", JSON.stringify(fm)); }catch(x){} fmCfg=fm; if(fmSync.erst) fmFruehStempeln(Object.keys(fmTeile(fm))); }
     else if(fm && fmIstObjekt(fm.tagesZuschlag)){
       let zurueckgerechnet=false;
       Object.entries(fm.tagesZuschlag.karten||{}).forEach(([k,l])=>{ const items=data[k] && data[k].items; if(items && Array.isArray(l)) l.forEach(x=>{ const it=fmZuschlagZeile(items, x); if(it && Math.abs(it.kg-x.nachher)<1e-9){ it.kg=x.vorher; zurueckgerechnet=true; } }); });
@@ -12350,7 +12394,7 @@ function fmRestNassZurueck(){
 // Gerätespeicher der Testversion nach test/{betriebId}/kopie/… geschrieben – je Eintrag ein Dokument (große in Teilen),
 // nur geänderte Einträge. Dazu ein Fehlerprotokoll (fmFehler). Lesen/schreiben dürfen dort nur Geräte des Betriebs (Regel).
 let fmKopieTimer=null, fmKopieLaeuft=false;
-const KOPIE_NICHT_HOCH=["kopieMerker","datenBetrieb","cloudLeer","standVon","nochOffen","neueWerte","fmTageOffen"];   // Merker der gemeinsamen Testdaten (gehört zum Gerät)
+const KOPIE_NICHT_HOCH=["kopieMerker","datenBetrieb","cloudLeer","standVon","nochOffen","neueWerte","fmTageOffen","fressmengeFrueh"];   // Merker der gemeinsamen Testdaten (gehört zum Gerät)
 function fmKopieAktiv(){ return istTestversion && testEigeneDaten() && !testTabletAnsehen() && !!betriebId && !!(auth && auth.currentUser); }
 function fmKopieAnstossen(sofort, ms){
   if(!istTestversion || !testEigeneDaten() || testTabletAnsehen()) return;   // „Tablet ansehen“: nie hochladen
@@ -13889,7 +13933,7 @@ function bmAndereAbo(){
     // schlechtes Netz)? Nachreichen – sonst kämen die anderen Geräte nicht in den Bullen-Bereich. Sonst gilt der Betrieb: aus = zurück zu Milchvieh.
     if(BEREICH==="bullen" && !s.metadata.fromCache && !s.metadata.hasPendingWrites){
       const d=fmStandPruefen(s.exists ? s.data() : {}), im=d.zeiten.an!==undefined ? d.zeiten.an : d.teile.an!==undefined ? 0 : -1; let hier=-1;
-      try{ if((JSON.parse(bereichRoh("fressmenge")||"{}")||{}).an===true){ const z=(JSON.parse(bereichRoh("fressmengeZeiten")||"{}")||{}).an; hier=fmEndlich(z) ? z : 0; } }catch(e){}
+      try{ if((JSON.parse(bereichRoh("fressmenge")||"{}")||{}).an===true){ const z=(JSON.parse(bereichRoh("fressmengeZeiten")||"null")||(JSON.parse(bereichRoh("fressmengeFrueh")||"{}")||{}).zeiten||{}).an; hier=fmEndlich(z) ? z : 0; } }catch(e){}
       if(hier>im){ if(!nachgereicht && d.teile.an!=="true"){ nachgereicht=true; ref.set({ teile:{ an:"true" }, zeiten:{ an:hier||Date.now() }, geaendert:firebase.firestore.FieldValue.serverTimestamp(), von:geraeteUid||null }, { mergeFields:["teile.an","zeiten.an","geaendert","von"] }).catch(e=>console.log("Schalter nachreichen:", e && (e.code||e.message))); } }
       else if(d.teile.an==="false") bmBereichSchliessen();
     }
@@ -14224,7 +14268,7 @@ const EINF_MILCH=[
   ["📜 History", `Alle gespeicherten Tage, der <b>Lagerbestand</b> und die <b>Lieferungen</b>. Hier auch regelmäßig <b>Backup erstellen</b>.`],
   ["🧺 Reste", `Bleibt bei den Kühen Futter übrig, trägst du die kg im Rechner bei der <b>Restmischung</b> ein und speicherst sie.
     War es zu viel oder zu wenig, steht danach <b>gelb</b> an der Karte, wie viel du ändern kannst. Antippen übernimmt es.`],
-  ["🐄 Fressmenge", `Zeigt, was die Tiere wirklich fressen. Unter <b>Einrichtung</b> legst du die Ställe mit Tierzahl an und wählst die Mischung dazu.
+  ["🐄 Fressmenge", `Zeigt, was die Tiere wirklich fressen. Unter <b>Einrichtung</b> legst du die Ställe mit Tierzahl an und wählst die Mischung dazu. Auf den Stallnamen tippen ändert den Namen.
     Unter <b>Futtermittel</b> lädst du das PDF vom Berater hoch oder trägst die Werte von Hand ein.
     Ohne Milchkontrolle aus dem Herdenmanager trägst du unter Einrichtung den Milchpreis und je Stall <b>Milch, Fett und Eiweiß</b> ein, dann steht dort auch <b>Milchgeld − Futter</b>.`],
   ["💧 Regen und Hitze", `Regnet es auf die Silage, steht ein blauer Kasten an der Karte: mehr nasses Futter, weniger Wasser. <b>Übernehmen</b> gilt nur für diesen Tag.
@@ -14510,10 +14554,7 @@ neuZeichnen=function(){ const x=_neuZeichnenVorBedienung.apply(this, arguments);
   window[name]=function(...werte){
     if(!fmSync.erst) return setzen.apply(this, werte);
     const vor=fmTeile(fmCfg), x=setzen.apply(this, werte), nach=fmTeile(fmCfg);
-    new Set([...Object.keys(vor), ...Object.keys(nach)]).forEach(u=>{
-      if(vor[u]===nach[u]) return;
-      fmSync.zuletzt=Math.max(Date.now(), fmSync.zuletzt+1); fmSync.zeiten[u]=fmSync.zuletzt; fmSync.offen.add(u);
-    });
+    fmFruehStempeln([...new Set([...Object.keys(vor), ...Object.keys(nach)])].filter(u=>vor[u]!==nach[u]));
     return x;
   };
 });
