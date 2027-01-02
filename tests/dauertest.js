@@ -33,6 +33,7 @@ async function main() {
     await page.goto(`http://localhost:${PORT}/?emulator=1`); await zugang.warteAufApp(page, "emulator"); await page.waitForFunction(() => cloud.aktiv);
     if (runde % 2 === 0) { await page.evaluate(t => _importBackupVorBereiche({ target: { files: [new File([t], "b.json", { type: "application/json" })] } }), JSON.stringify(szenarien[0].backup)); await page.waitForTimeout(1500); }
     if (runde !== 3) await page.evaluate(() => { fmHauptschalter(true); einfMerken("milch"); einfOffen = null; einfBauen(); });
+    if (runde === 1 || runde === 2) await page.evaluate(() => REST_ALLE.forEach(k => { if (!restQuellen().includes(k)) restQuelleSetzen(k, true); }));   // alle Mischungen mit Resten (02.01.2027)
     const betrieb = await page.evaluate(() => betriebId); let langsam = 0, n = 0, offline = false;
     const bereit = async () => { await page.waitForFunction(() => document.readyState === "complete" && typeof cloud !== "undefined" && document.querySelector("html:not(.laedt) #calc") && getComputedStyle(document.getElementById("accessBlock")).display === "none", null, { timeout: 40000 }); };
     // Zustand der Seite beim Fund „Start hängt“ – sonst weiß man nicht, ob es die App oder der Test war

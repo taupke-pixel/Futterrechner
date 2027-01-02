@@ -131,14 +131,16 @@ async function main() {
       assert(Math.abs((vorher - nachher) - agf) < 1e-6, `AGF-Abzug ${vorher - nachher}, erwartet ${agf}`);
     });
 
-    await pruefe("Höchstens zwei, mindestens eine Mischung", async () => {
+    await pruefe("Beliebig viele Mischungen, auch keine (Wunsch Fritz 02.01.2027; vorher eine oder zwei)", async () => {
       await page.evaluate(() => showTab("settings"));
-      await page.locator("#restquellen-wahl label", { hasText: "Kälber" }).locator("input").click();
-      assert(meldungen.some(m => m.includes("Höchstens zwei")));
-      assert.deepStrictEqual(await page.evaluate(() => restQuellen()), ["kuehe", "faersen"]);
-      await page.locator("#restquellen-wahl label").filter({ hasText: /^\s*Kühe\s*$/ }).locator("input").click();
-      await page.locator("#restquellen-wahl label", { hasText: "Färsen" }).locator("input").click();
-      assert(meldungen.some(m => m.includes("Mindestens eine")));
+      const klick = async (f, an) => { await page.locator("#restquellen-wahl label").filter({ hasText: f }).locator("input").click(); assert.strictEqual(await page.locator("#restquellen-wahl label").filter({ hasText: f }).locator("input").isChecked(), an); };
+      await klick("Kälber", true);
+      assert(!meldungen.some(m => /Höchstens zwei|Mindestens eine/.test(m)));
+      assert.deepStrictEqual(await page.evaluate(() => restQuellen()), ["kuehe", "faersen", "kaelber"]);
+      await klick("Kälber", false); await klick("Färsen", false); await klick(/^\s*Kühe\s*$/, false);
+      assert.deepStrictEqual(await page.evaluate(() => restQuellen()), []);
+      await klick("Färsen", true);
+      assert(!meldungen.some(m => /Höchstens zwei|Mindestens eine/.test(m)));
       assert.deepStrictEqual(await page.evaluate(() => restQuellen()), ["faersen"]);
     });
 
@@ -204,7 +206,7 @@ async function main() {
         data.restbullen.restTag = "01.01.2000"; buildCalc();
         const nachher = [data.restbullen.rest, data.restbullen.anz, data.restbullen.ziel];
         // Wasser: steht bei Kühe mitten drin, bei Bullen auch → in der Restmischung als letzte Zeile
-        globalCfg.restQuellen = ["kuehe"];
+        globalCfg.restQuellen = ["kuehe"]; delete data.restbullen.restVon;
         const w = data.kuehe.items.find(i => i.type === "wasser"); if (w) w.kg = 2; else data.kuehe.items.splice(1, 0, { type: "wasser", kg: 2 });
         const wb = data.bullen.items.find(i => i.type === "wasser"); if (wb) wb.kg = 1; else data.bullen.items.splice(1, 0, { type: "wasser", kg: 1 });
         data.restbullen.rest = 300; buildCalc();

@@ -327,7 +327,7 @@ async function main() {
       const ab = await page.locator("#calc .fm-abladen").first().innerText().catch(() => "");
       assert(ab.includes("Stall Nord") && ab.includes("Stall Süd"), "Abladen: " + ab);
       assert(!/Kopplung|Herdenmanager nicht|Milchpreis|Milchkontrolle/.test(t));
-      await page.evaluate(() => { fmDemo = true; fmCfg.gruppen.push({ id: "g_kuehe", name: globalCfg.kueheName, karte: "kuehe", art: "rest", staelle: [], auswerten: true });
+      await page.evaluate(() => { fmDemo = true; globalCfg.restQuellen = ["kuehe"]; /* seit 02.01.2027 bei den Bullen erst nach dem Einschalten */ fmCfg.gruppen.push({ id: "g_kuehe", name: globalCfg.kueheName, karte: "kuehe", art: "rest", staelle: [], auswerten: true });
         const k = data.kuehe.items; k.forEach(i => i.kg = 0); k[0].name = "Maissilage"; k[0].kg = 30; k[1].name = "Rapsschrot"; k[1].kg = 3;
         fmOffen = "g_kuehe"; fmAnsicht = "diagramm"; showTab("fressmenge"); fmBauen(); });
       await page.waitForFunction(() => window.Chart && fmCharts.length >= 2, null, { timeout: 30000 });
@@ -336,7 +336,7 @@ async function main() {
       assert(/TM/.test(await page.evaluate(() => fmCharts.map(c => c.data.datasets.map(d => d.label).join("|")).join(" / "))));
       const rot = await page.evaluate(() => [...document.querySelectorAll("#fressmenge [style*='c40000']")].map(e => e.innerText).filter(x => /Kopplung|Herdenmanager/.test(x)));
       assert.deepStrictEqual(rot, []);
-      await page.evaluate(() => { fmDemo = false; fmOffen = null; fmAnsicht = "liste"; fmCfg.gruppen = fmCfg.gruppen.filter(g => g.id !== "g_kuehe"); fmSpeichern(); });
+      await page.evaluate(() => { fmDemo = false; fmOffen = null; fmAnsicht = "liste"; delete globalCfg.restQuellen; fmCfg.gruppen = fmCfg.gruppen.filter(g => g.id !== "g_kuehe"); fmSpeichern(); });
     });
 
     await pruefe("Zurück auf Milchvieh: alles genau wie vorher (Reiter Fressmenge, Rechner, Betrieb, Gerät); wieder Bullenmast: Bullen-Daten noch da", async () => {

@@ -317,3 +317,12 @@ Testversion: Commit 16e9f10. Projekt: Marke `sicherung-2026-12-25-vor-paketen` (
 - `klassisch` war im ersten Lauf einmal rot: 24 Bildpunkte an den Knöpfen des Taschenrechners anders geglättet, auf den Bildern nicht zu sehen. Zwei weitere Läufe grün.
 - Auswertung mit Resten gibt es für höchstens zwei Mischungen gleichzeitig (Einstellungen › „Reste für die Restmischung“). Alle anderen werden ohne Reste ausgewertet.
 - Ergebnis: alle 91 Tests grün mit der hochgeladenen Fassung, dazu 14.000 wahllose Tipper (5 Startzahlen) ohne Fund. Nicht geprüft: echtes iPhone, echte Waage, Bullenmast im Alltag.
+
+## Nachtrag 02.01.2027: Auswertung mit Resten für beliebig viele Mischungen (Wunsch Fritz, nur Testversion)
+
+- Je Mischung gibt es einen Schalter „mit Resten“ (Fressmenge › Einrichtung › Mischungen). In der Karte Restmischung steht dann je Mischung ein Feld für den Rest, auch im Bullen-Bereich.
+- Umschalten ändert keine Futtermenge. Eingetragene Reste bleiben bei ihrer Mischung, auch wenn ein zweites Gerät umschaltet.
+- Alt gegen neu mit einer und zwei Mischungen: 150 gewürfelte Betriebe, 1958 Ergebnisse, kein Unterschied.
+- Von Hand nachgerechnet mit drei Resten (90 kg Endmast, 20 kg Mittelmast, 30 kg Anfangsmast): Mais 109,1, Raps 11,9, Weizen 16,1, Stroh 2,9 kg im Rest, Summe 163,0 kg nach dem Zumischen.
+- Beim Ansehen aller Seiten (Kühe und Bullen, 360 px, 20 Tage Betrieb nachgestellt) gefunden und behoben: R27 und R28, siehe FEHLER.md.
+- Ergebnis: alle 92 Tests grün mit der hochgeladenen Fassung, dazu 14.000 wahllose Tipper (Startzahlen 301–305, zur Hälfte mit allen Mischungen „mit Resten“) ohne Fund. Nicht geprüft: echtes iPhone, echte Waage, Bullenmast im Alltag.

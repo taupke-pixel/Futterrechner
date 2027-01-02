@@ -293,3 +293,7 @@ Das war auch der offene Punkt vom 27.12. („Hauptschalter im Bullen-Bereich ein
 gehen – seltener als heute mit zwei alten Geräten, vorbei, sobald alle neu geladen haben. Löschen alt und neu denselben Eintrag, bucht das Lager doppelt zurück.
 Derselbe **History-Eintrag** wird auf zwei Geräten gleichzeitig berichtigt → es gilt eine Fassung, ohne Hinweis. Geht die Uhr eines Geräts
 falsch vor, kann seine Eingabe eine spätere von einem Gerät ohne Netz schlagen (mit Hinweis dort).
+
+**R27 (02.01.2027, behoben, nur Testversion, keine Rechnung betroffen):** ✅ Bullen-Bereich: „Endmast“ galt von sich aus als Mischung mit Resten, obwohl die Karte Restmischung dort ausgeblendet ist. Die Auswertung blieb deshalb für immer bei „sammelt noch Werte (noch kein Rest eingetragen)“. Jetzt ist dort von sich aus keine Mischung „mit Resten“; einschalten mit dem Schalter je Mischung. Test `viele-reste.js`.
+
+**R28 (02.01.2027, behoben, nur Anzeige, nur Testversion):** ✅ Einrichtung › Ställe auf schmalen Handys im Bullen-Bereich: Der Stallname stand Buchstabe für Buchstabe untereinander. Jetzt steht er in einer eigenen Zeile. Außerdem zeigten Färsen, Trockensteher und Kälber in der Auswertung „Milch möglich“; jetzt stehen dort die Futterkosten je Tier.

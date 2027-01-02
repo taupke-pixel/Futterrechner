@@ -75,7 +75,7 @@ const messen = page => page.evaluate(() => {
       }
       // Große Schrift umschalten, während ein Diagramm offen ist
       if (await page.evaluate(() => fmAn())) for (const gross of [true, false, true]) {
-        await page.evaluate(g => { showTab("fressmenge"); fmDemo = true; fmAnsicht = "diagramm"; fmOffen = fmGruppen()[0].id; if (g) fmBauen(); ansichtGrossSetzen(g); }, gross);
+        await page.evaluate(g => { showTab("fressmenge"); fmDemo = true; fmAnsicht = "diagramm"; fmOffen = (fmGruppen()[0] || {}).id; if (g) fmBauen(); ansichtGrossSetzen(g); }, gross);
         await page.waitForTimeout(400); const m = await messen(page);
         if (m.seite > 1) funde.push(`Diagramm offen, Schrift umgeschaltet auf ${gross ? "groß" : "normal"}: ${m.seite} px zu breit – ${m.liste.join(" | ")}`);
       }
@@ -109,6 +109,7 @@ const messen = page => page.evaluate(() => {
       einfOffen = null; einfBauen();
       for (const k of ["kuehe", "kuehe2", "faersen", "trocken", "kaelber"]) { if (!data[k]) continue; globalCfg[k + "Name"] = lang; data[k].items.forEach(i => { if (!i.type) i.name = lang; }); }
       globalCfg.agfName = lang; globalCfg.mlfName = lang; globalCfg.wasserName = lang; globalCfg.restbullenName = lang; saveGlobal(); save(); buildCalc(); buildSettings(); buildHistory();
+      ["kuehe", "kuehe2", "bullen"].forEach(k => restQuelleSetzen(k, true));   // Reste auch bei den Bullen auswerten (02.01.2027)
     }, LANG); await page.waitForTimeout(900);
     if (!(await page.evaluate(() => { showTab("settings"); buildSettings(); return !!document.getElementById("bm-start-agf"); }))) schreiben(false, breite + " px: Felder „Startbestand“ nicht da");
     await runde("Bullen, Lager getrennt, sehr lange Namen");

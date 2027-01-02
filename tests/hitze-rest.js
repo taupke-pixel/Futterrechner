@@ -13,10 +13,10 @@ function hol(name) {
   for (; k < src.length; k++) { if (src[k] === "{") d++; else if (src[k] === "}") { d--; if (d === 0) break; } }
   return src.slice(i, k + 1);
 }
-const namen = ["num", "futterGleich", "futterEinmal", "futterFaktor", "futterName", "restQuellen", "restZiel", "restMenge", "restMischungZeilen", "restZusammensetzung", "restZielTiere", "restRationSicher", "restRation", "restRationSumme", "restHmTiere", "restTiere", "restRechenTiere", "kopie", "defItems",
+const namen = ["num", "futterGleich", "futterEinmal", "futterFaktor", "futterName", "restQuellen", "restZiel", "restMenge", "restSumme", "restMischungZeilen", "restZusammensetzung", "restZielTiere", "restRationSicher", "restRation", "restRationSumme", "restHmTiere", "restTiere", "restRechenTiere", "kopie", "defItems",
   "restAuffuellen", "restWasserNormal", "fmRestPro0", "zusammenPlan", "zusammenPlanFest", "zusammenPlanRechnen", "kuehe2Zusammen", "zusammenSpeichern", "zusammenEintraege", "zusammenEcht2", "futterNameMerken", "fmIso", "fmZuschlagZeile", "fmRegenFaktoren", "fmMitRegen", "fmMitHitze", "fmOhneRegen", "hzSchluessel", "fmWetterRunden", "fmSilageName",
   "fmRestNassWasser", "fmRestWaageFaktor", "fmRestAbladenGesamt", "fmRegenEchteMengen"];
-const code = `const RESTMISCHUNG_GRUPPEN = ["kuehe","kuehe2","faersen","trocken","kaelber"];
+const code = `const RESTMISCHUNG_GRUPPEN = ["kuehe","kuehe2","faersen","trocken","kaelber"]; const REST_ALLE = [...RESTMISCHUNG_GRUPPEN,"bullen"], REST_FELDER = ["rest","rest2","rest3","rest4","rest5","rest6"];
 const RESTMISCHUNG_ZIELE = ["bullen","kuehe","kuehe2","faersen","trocken","kaelber"];
 function fmWert(n){ return n==="waageToleranz" ? 50 : 0; }
 function fmAn(){ return fmCfg.an===true; }

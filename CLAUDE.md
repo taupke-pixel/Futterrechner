@@ -105,7 +105,11 @@ App als APK-Link (`download.html`).
   Seit 31.12.: Milch, Fett und Eiweiß **je Stall** (`fmCfg.milchStall`, `fmMilchStaelle`, Eingabe unter Einrichtung nur ohne MLP; eine MLP geht immer vor). Ab zwei Ställen zeigt die Tabelle in der Auswertung
   je Stall, für wie viel Milch die Ration reicht (`fmMilchTabelleHtml`, gefressene TM verteilt wie „kg am Tag“). `g.milchTag` (ein Wert je Mischung) wird nur noch gelesen.
   Seit 01.01.2027: Ställe und Buchten frei benennen (Name antippen, `fmStallUmbenennen`; eigene Ställe `e.name`, Herdenmanager-Ställe `fmCfg.stallNamen` über `fmMitName`, nur Anzeige). R25: Eingaben vor dem
-  allerersten Abgleich gehen mit (`fmSync.frueh`), vorhandene Betriebsdaten gewinnen. Reste auswerten geht bei höchstens **zwei** Mischungen (`restQuellen`), alle anderen laufen ohne Reste.
+  allerersten Abgleich gehen mit (`fmSync.frueh`), vorhandene Betriebsdaten gewinnen. Reste auswerten: seit 02.01.2027 bei **beliebig vielen** Mischungen, auch keiner (siehe unten).
+  Seit 02.01.2027 (Wunsch Fritz): Schalter „mit Resten“ je Mischung (Fressmenge › Einrichtung › Mischungen, `restQuelleSetzen`), auch Färsen, Trockensteher, Kälber, Bullen. Reste stehen in `data.restbullen` in `REST_FELDER` (rest … rest6),
+  `restVon` sagt, zu welchen Mischungen sie gehören (`restZuordnen` zieht die kg beim Umschalten mit). Immer `restMenge(i)`/`restSumme()` benutzen, nie `rest`/`rest2` direkt. `g.resteSeit` = ab wann nach fehlenden Resten gefragt wird.
+  Mit einer oder zwei Mischungen rechnet alles genau wie vorher; klassisch (Fressmenge aus) bleibt bei höchstens zwei ohne Bullen. Bullen-Bereich: von sich aus keine Mischung mit Resten.
+  Mischungen ohne Milchkühe zeigen in der Auswertung „Futter je Tier“ statt Milch. Test `viele-reste.js`.
   R26: Was vor der ersten Antwort des Servers wirklich eingetragen wurde, steht in `fressmengeFrueh` (`fmFruehMerken`, `fmFruehStempeln`) – Voreinstellungen eines neuen Geräts sind nie Daten des Betriebs. Test `erster-abgleich.js`.
 - Handy-Ansicht: zweiter `<style>`-Block in index.html (nur Aussehen). Test `tests/handy.js` (nichts breiter als Bildschirm).
 - Teilen: Einladungs-Link + WhatsApp/Kopieren unter dem QR-Code, „App weitergeben“; in der App über `FutterrechnerApp.teilen`.
